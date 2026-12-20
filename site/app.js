@@ -36,7 +36,7 @@ const chips = () => `<div class="chips" role="group" aria-label="Country"><butto
 const picker = (id, label) => `<div class="tools"><label class="sr" for="${id}">${label}</label><input id="${id}" list="names" placeholder="${label}" autocomplete="off"><datalist id="names">${data.players.map(p => `<option value="${esc(p.name)}">`).join('')}</datalist></div>`;
 const more = (total, size, label) => total > size ? `<button class="btn more" data-more>${label}</button>` : '';
 const missing = text => ({ title: 'Not found', html: `<div class="wrap">${head('Nothing here', text)}<a href="#/leaderboard">Back to the leaderboard</a></div>` });
-// Signed in, you are your osu! account; otherwise whoever this browser picked with "This is me"
+// Signed in, you are your osu! account; otherwise whoever this browser picked with "Use as my view"
 const myId = () => session.user?.id ?? (+store.get('me') || null);
 
 // ---------- leaderboard
@@ -236,7 +236,8 @@ const pages = {
     return {
       title: p.name,
       html: `<div class="wrap"><div class="profile"><img src="https://a.ppy.sh/${p.id}" alt="" width="96" height="96"><div><h1>${named(p)}</h1><p>${place(p.country)}</p></div>
-        <div class="actions">${session.user || APART.has(p.id) ? '' : `<button class="btn" data-me="${mine ? '' : p.id}">${mine ? 'This isn’t me' : 'This is me'}</button>`}<a class="btn" href="https://osu.ppy.sh/users/${p.id}/fruits">osu! profile</a></div></div>
+        <div class="actions">${session.user || APART.has(p.id) ? '' : `<button class="btn" data-me="${mine ? '' : p.id}">${mine ? 'Stop using as my view' : 'Use as my view'}</button>`}<a class="btn" href="https://osu.ppy.sh/users/${p.id}/fruits">osu! profile</a>
+        ${session.user || APART.has(p.id) ? '' : `<p class="note">Saved in this browser only.${session.ready ? ' <a href="/api/login">Sign in</a> to make it yours for real.' : ''}</p>`}</div></div>
         <dl class="facts">${Object.entries(facts).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
         <section><h2>Top plays</h2>${list.length ? `${picker('versus', 'Compare with…')}<ul class="list">${list.slice(0, size).map(s => `<li>${cover(data.maps[s.map])}${mapText(s.map, data.maps[s.map], `, ${scoreLine(s)}`)}<div class="side"><span class="pp">${n(s.pp)} pp</span><span class="opt">${shortDay(s.date)}</span></div></li>`).join('')}</ul>${more(list.length, size, 'Show more plays')}` : '<p class="empty">Top plays are collected for the 25 best players in each country. The osu! profile has the rest.</p>'}</section></div>`,
     };

@@ -133,7 +133,8 @@ tbody tr.me { background: var(--you); }
 
 .profile { display: flex; gap: 1.25rem; align-items: center; flex-wrap: wrap; padding: 2.75rem 0 1.5rem; }
 .profile > img { width: 6rem; height: 6rem; border-radius: 12px; object-fit: cover; background: var(--line); }
-.actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: .5rem; }
+.actions { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+.actions .note { flex: 1 0 100%; margin: 0; text-align: right; font-size: .85rem; color: var(--soft); }
 .facts { display: flex; flex-wrap: wrap; gap: .75rem 2.5rem; padding: 1rem 0; margin: 0 0 2rem; border-block: 1px solid var(--line); }
 .facts div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
 .facts dt { font-size: .875rem; color: var(--soft); }
@@ -181,7 +182,8 @@ footer { border-top: 1px solid var(--line); color: var(--soft); font-size: .875r
   th, td { padding-inline: .625rem; }
   .pos { width: 2.5rem; }
   .actions { margin: 0; width: 100%; }
-  .actions > * { flex: 1; }
+  .actions > .btn { flex: 1; }
+  .actions .note { text-align: left; }
   .lineups li { grid-template-columns: 1fr; }
   .names { grid-column: 1; }
   .cover { width: 3rem; }
