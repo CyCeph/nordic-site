@@ -194,15 +194,24 @@ footer { border-top: 1px solid var(--line); color: var(--soft); font-size: .875r
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 /* the Nordic map on the home page */
-.atlas { display: grid; grid-template-columns: minmax(0, 3fr) minmax(14rem, 1fr); gap: 1.5rem; align-items: start; margin: 1rem 0 .5rem; }
+.atlas { display: grid; grid-template-columns: minmax(0, 3fr) minmax(16rem, 2fr); gap: 1.5rem; align-items: start; margin: 1rem 0 .5rem; }
 .atlas svg { width: 100%; height: auto; display: block; }
-.atlas path { fill: var(--action); stroke: var(--bg); stroke-width: 1; stroke-linejoin: round; transition: fill-opacity .15s; }
-.atlas path.none { fill: var(--line); }
-.atlas a:hover path, .atlas a:focus-visible path { fill-opacity: 1 !important; stroke: var(--ink); }
+.atlas path { fill: var(--action); stroke: var(--bg); stroke-width: 1; stroke-linejoin: round; transition: fill-opacity .15s; cursor: pointer; }
+.atlas a:hover path, .atlas a:focus-visible path { fill-opacity: 1 !important; }
+.atlas a[aria-current] path { stroke: var(--ink); stroke-width: 2; }
 .atlas a:focus { outline: none; }
+.atlas a:focus-visible path { stroke: var(--ink); stroke-width: 2.5; }
 .atlas .spot { fill: none; stroke: var(--ink); stroke-width: 1.5; }
 .atlas .inset { fill: none; stroke: var(--line); }
-.atlas text { fill: var(--soft); font-size: 11px; text-anchor: middle; font-weight: 600; }
-.ranks li { display: flex; justify-content: space-between; gap: 1rem; padding: .6rem .875rem; }
-.ranks a { display: inline-flex; align-items: center; gap: .35rem; }
+.atlas .inset.on { stroke: var(--ink); }
+.atlas text { fill: var(--soft); font-size: 11px; text-anchor: middle; font-weight: 600; pointer-events: none; }
+.atlas .chips { margin: .75rem 0 .5rem; min-width: 0; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 1.25rem; }
+.card h3 { margin: 0 0 .25rem; font-size: 1.35rem; display: flex; align-items: center; gap: .4rem; }
+.card .small { margin: .5rem 0; }
+.podium { list-style: none; padding: 0; margin: 1rem 0; display: grid; gap: .5rem; }
+.podium li { display: flex; align-items: center; gap: .5rem; }
+.podium .pos { width: 1.5rem; color: var(--soft); }
+.podium .pp { margin-left: auto; white-space: nowrap; }
+.card .links { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0 0; }
 @media (max-width: 760px) { .atlas { grid-template-columns: 1fr; } }
