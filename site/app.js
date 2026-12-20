@@ -330,7 +330,7 @@ try {
   for (const s of data.scores.map(score)) { add(plays, s.uid, s); add(boards, s.map, s); }
   for (const l of [...plays.values(), ...boards.values()]) l.sort((a, b) => b.pp - a.pp);
   document.getElementById('updated').textContent = `Updated ${new Date(data.updated).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.`;
-  document.getElementById('account').innerHTML = session.user ? `<span class="me-name">${esc(session.user.name)}</span> <form action="/api/logout" method="post"><button class="icon">Sign out</button></form>` : session.ready ? '<a class="icon" href="/api/login">Sign in</a>' : '';
+  document.getElementById('account').innerHTML = session.user ? `<a class="me-name icon" href="${byId.has(session.user.id) ? `#/player/${session.user.id}` : `https://osu.ppy.sh/users/${session.user.id}/fruits`}" title="Your profile">${esc(session.user.name)}</a> <form action="/api/logout" method="post"><button class="icon">Sign out</button></form>` : session.ready ? '<a class="icon" href="/api/login">Sign in</a>' : '';
   render();
   addEventListener('hashchange', render);
   json('/api/live').then(l => { live = l; if (location.hash.startsWith('#/community')) render(); }, () => {});
