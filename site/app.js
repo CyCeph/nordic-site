@@ -76,7 +76,7 @@ function nextUp(me) {
   for (const p of near) for (const s of plays.get(p.id)) if (!have.has(s.map)) found.set(s.map, [...(found.get(s.map) ?? []), s.pp]);
   const best = [...found].map(([map, pps]) => ({ map, count: pps.length, pp: pps.sort((a, b) => a - b)[pps.length >> 1] }))
     .filter(x => x.pp >= floor).sort((a, b) => b.count - a.count || b.pp - a.pp).slice(0, 10);
-  return `<p>Maps that the ${near.length} players closest to you in pp have in their top plays${mine.length ? ', and you don’t' : '. We don’t have your own plays, so you may know some already'}.</p>
+  return `<p>Maps that the ${near.length} players closest to you in pp have in their top plays${mine.length ? ' and that aren’t in your top 100. Some you may have played, just for less pp' : '. We don’t have your own plays, so you may know some already'}.</p>
     ${best.length ? `<ul class="list">${best.map(x => `<li>${cover(data.maps[x.map])}${mapText(x.map, data.maps[x.map], `, ${clock(data.maps[x.map].len)}`)}<div class="side"><span class="pp">about ${n(x.pp)} pp</span>${x.count} of ${near.length} have it</div></li>`).join('')}</ul>` : '<p class="empty">You already have everything the players around you have.</p>'}`;
 }
 
