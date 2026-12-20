@@ -87,7 +87,9 @@ section > h2 + p:not(.empty) { margin-top: .35rem; max-width: 65ch; color: var(-
 .chip, .btn { cursor: pointer; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: .4rem; text-decoration: none; transition: background .15s, border-color .15s; }
 .chip:hover, .btn:hover { background: var(--hover); border-color: var(--soft); }
 .btn:active, .chip:active { transform: translateY(1px); }
-.chip[aria-pressed=true], .btn.main { background: var(--action); border-color: var(--action); color: var(--on-action); }
+.seg { display: flex; flex-wrap: wrap; gap: .375rem; margin-top: 1.5rem; }
+.seg + .tools, .seg + .you { margin-top: 1rem; }
+.chip[aria-pressed=true], .chip[aria-current=page], .btn.main { background: var(--action); border-color: var(--action); color: var(--on-action); }
 .btn.main:hover { filter: brightness(1.1); }
 input { border-color: var(--soft); width: 14rem; }
 input::placeholder { color: var(--soft); opacity: 1; }
@@ -190,3 +192,17 @@ footer { border-top: 1px solid var(--line); color: var(--soft); font-size: .875r
   .list > li { gap: .75rem; padding-inline: .75rem; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* the Nordic map on the home page */
+.atlas { display: grid; grid-template-columns: minmax(0, 3fr) minmax(14rem, 1fr); gap: 1.5rem; align-items: start; margin: 1rem 0 .5rem; }
+.atlas svg { width: 100%; height: auto; display: block; }
+.atlas path { fill: var(--action); stroke: var(--bg); stroke-width: 1; stroke-linejoin: round; transition: fill-opacity .15s; }
+.atlas path.none { fill: var(--line); }
+.atlas a:hover path, .atlas a:focus-visible path { fill-opacity: 1 !important; stroke: var(--ink); }
+.atlas a:focus { outline: none; }
+.atlas .spot { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.atlas .inset { fill: none; stroke: var(--line); }
+.atlas text { fill: var(--soft); font-size: 11px; text-anchor: middle; font-weight: 600; }
+.ranks li { display: flex; justify-content: space-between; gap: 1rem; padding: .6rem .875rem; }
+.ranks a { display: inline-flex; align-items: center; gap: .35rem; }
+@media (max-width: 760px) { .atlas { grid-template-columns: 1fr; } }

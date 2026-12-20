@@ -52,6 +52,16 @@ async function ranking(country) {
   return ranking.map((s, i) => ({ id: s.user.id, name: s.user.username, country, rank: i + 1, acc: +s.hit_accuracy.toFixed(2), plays: s.play_count, pp: Math.round(s.pp) }));
 }
 
+// The top 50 by ranked score, for the score leaderboard (API only)
+async function scoreRanking(country) {
+  const { ranking } = JSON.parse(await get(`https://osu.ppy.sh/api/v2/rankings/fruits/score?country=${country}`));
+  return ranking.map((s, i) => {
+    if (!extra.has(s.user.id)) extra.set(s.user.id, { pp: s.pp, globalRank: s.global_rank ?? null, countryRank: s.country_rank ?? null, acc: s.hit_accuracy,
+      plays: s.play_count, playTime: s.play_time ?? null, hits: s.total_hits ?? null, score: s.ranked_score ?? null });
+    return { id: s.user.id, name: s.user.username, country, rank: i + 1, score: s.ranked_score, pp: Math.round(s.pp), acc: +s.hit_accuracy.toFixed(2), plays: s.play_count };
+  });
+}
+
 async function scores(id, type) {
   const base = token ? 'https://osu.ppy.sh/api/v2' : 'https://osu.ppy.sh';
   const text = await get(`${base}/users/${id}/scores/${type}?mode=fruits&limit=100`);
@@ -104,6 +114,7 @@ async function main() {
   const now = new Date();
   const only = process.argv.slice(2), refresh = only.length ? COUNTRIES.filter(c => only.includes(c)) : COUNTRIES;
   const old = await load('nordic.json', { players: [], maps: {}, scores: [] });
+  const byScore = (old.byScore ?? []).filter(p => !refresh.includes(p.country));
   const players = old.players.filter(p => !refresh.includes(p.country)), kept = new Set(players.map(p => p.id));
   const best = old.scores.filter(s => kept.has(s[0])), maps = {}, recent = [], quiet = [];
   for (const c of refresh) {
@@ -115,6 +126,7 @@ async function main() {
       for (const s of await scores(p.id, 'best') ?? []) { best.push(row(s)); maps[s.beatmap.id] = mapOf(s); }
       recent.push(...(await scores(p.id, 'recent') ?? []).filter(s => s.passed !== false));
     }
+    if (token) byScore.push(...await scoreRanking(c));
     quiet.push(...goneQuiet(old.players, list, c));
     console.log(c, list.length, 'players');
   }
@@ -155,7 +167,8 @@ async function main() {
   }
   for (const k of Object.keys(weekly.weeks).sort().slice(0, -52)) delete weekly.weeks[k];
 
-  await save('nordic.json', { updated: now.toISOString(), players, maps, scores: best });
+  byScore.sort((a, b) => b.score - a.score);
+  await save('nordic.json', { updated: now.toISOString(), players, maps, scores: best, byScore });
   await save('weekly.json', weekly);
   await save('history.json', history);
   console.log(players.length, 'players,', best.length, 'top plays,', Object.keys(maps).length, 'maps');
@@ -163,7 +176,7 @@ async function main() {
   // A full refresh through the API also records today's stats per player (for the year summary)
   if (!only.length && token) {
     try {
-      if (await writeSnapshot(snapshotRows(players, extra, today))) console.log('saved stats for', today);
+      if (await writeSnapshot(snapshotRows([...players, ...byScore.filter(s => !players.some(p => p.id === s.id))], extra, today))) console.log('saved stats for', today);
     } catch (e) {
       console.error('Could not save the daily stats:', e.message);
       process.exitCode = 1; // the data above is saved and committed anyway

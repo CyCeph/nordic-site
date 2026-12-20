@@ -12,7 +12,7 @@ const store = {
 let data, weekly, tournaments, session = { ready: false, user: null };
 let byId, plays, boards; // player by id, scores by player, scores by map
 let live = { ready: false }; // CatchLog's live feed from /api/live, see db/schema.sql
-const view = { country: 'all', find: '', pages: 1 };
+const view = { country: 'all', find: '', pages: 1, by: 'pp', stat: 'team' };
 
 // ---------- helpers
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -59,6 +59,20 @@ function rows() {
     ${list.slice(0, size).map(({ p, i }) => `<tr${p.id === me ? ' class="me"' : ''}><td class="pos">${i}</td><td>${who(p)}</td><td class="opt">${place(p.country)}</td><td class="r pp">${n(p.pp)}</td>${change(p)}<td class="r opt">${p.acc.toFixed(2)}%</td><td class="r opt">${n(p.plays)}</td></tr>`).join('')}
     </tbody></table>${more(list.length, size, 'Show more players')}`;
 }
+
+// Ranked score: osu!'s own top 50 per country by ranked score (data.byScore), not only pp players
+function scoreRows() {
+  const q = view.find.trim().toLowerCase(), size = view.pages * 50, me = myId();
+  const list = (data.byScore ?? []).filter(p => view.country === 'all' || p.country === view.country)
+    .map((p, i) => ({ p, i: i + 1 })).filter(({ p }) => !q || p.name.toLowerCase().includes(q));
+  if (!data.byScore) return '<p class="empty">The ranked score list fills in at the next data refresh.</p>';
+  if (!list.length) return `<p class="empty">No player called “${esc(view.find)}” here. This list covers the top 50 by ranked score in each country.</p>`;
+  const link = p => byId.has(p.id) ? `#/player/${p.id}` : `https://osu.ppy.sh/users/${p.id}/fruits`;
+  return `<table><thead><tr><th>#</th><th>Player</th><th class="opt">Country</th><th class="r">Ranked score</th><th class="r opt">pp</th><th class="r opt">Accuracy</th><th class="r opt">Plays</th></tr></thead><tbody>
+    ${list.slice(0, size).map(({ p, i }) => `<tr${p.id === me ? ' class="me"' : ''}><td class="pos">${i}</td><td><span class="who"><img src="https://a.ppy.sh/${p.id}" alt="" loading="lazy" width="36" height="36"><a href="${link(p)}">${esc(p.name)}</a></span></td><td class="opt">${place(p.country)}</td><td class="r pp">${n(p.score)}</td><td class="r opt">${n(p.pp)}</td><td class="r opt">${p.acc.toFixed(2)}%</td><td class="r opt">${n(p.plays)}</td></tr>`).join('')}
+    </tbody></table>${more(list.length, size, 'Show more players')}`;
+}
+const board = () => view.by === 'score' ? scoreRows() : rows();
 
 function youBar() {
   const p = byId.get(myId());
@@ -131,6 +145,37 @@ const teamsToday = () => Object.keys(COUNTRY).map(c => {
   return { c, six, avg: six.reduce((a, p) => a + p.pp, 0) / six.length };
 }).filter(t => t.six.length === 6).sort((a, b) => b.avg - a.avg);
 
+// ---------- the Nordic map on the home page (outlines: tools/make-map.py, Natural Earth)
+let atlas; // site/data/nordic-map.json, loaded the first time the home page opens
+const STATS = {
+  team: { label: 'Team strength', about: 'Average pp of each country’s best six active players.', value: c => teamsToday().find(t => t.c === c)?.avg ?? null, show: v => `${n(v)} pp` },
+  week: { label: 'Top plays this week', about: 'Top plays set in the last 7 days by each country’s tracked players.', show: v => plural(v, 'top play'),
+    value: c => { const since = Date.now() - 7 * 864e5; return data.players.filter(p => p.country === c).reduce((a, p) => a + (plays.get(p.id) ?? []).filter(s => s.date >= since).length, 0); } },
+  score: { label: 'Ranked score', about: 'Ranked score of each country’s top 50 by ranked score, added up.', value: c => data.byScore ? data.byScore.filter(p => p.country === c).reduce((a, p) => a + p.score, 0) : null,
+    show: v => new Intl.NumberFormat('en-GB', { notation: 'compact', maximumFractionDigits: 1 }).format(v) },
+};
+
+function showAtlas() {
+  const box = document.getElementById('atlas');
+  if (!box) return;
+  if (!atlas) { json('data/nordic-map.json').then(m => { atlas = m; showAtlas(); }, () => { box.innerHTML = '<p class="empty">The map didn’t load. Refresh to try again.</p>'; }); return; }
+  const stat = STATS[view.stat] ?? STATS.team, vals = Object.fromEntries(Object.keys(COUNTRY).map(c => [c, stat.value(c)]));
+  const top = Math.max(...Object.values(vals).filter(v => v != null), 1);
+  const order = Object.keys(COUNTRY).sort((a, b) => (vals[b] ?? -1) - (vals[a] ?? -1));
+  const shade = c => vals[c] == null ? 'class="none"' : `style="fill-opacity:${(0.2 + 0.8 * vals[c] / top).toFixed(2)}"`;
+  const tip = c => `${COUNTRY[c]}: ${vals[c] == null ? 'under 6 players' : stat.show(vals[c])}`;
+  const land = (c, d) => `<a href="#/leaderboard?country=${c}" aria-label="${tip(c)}"><path d="${d}" ${shade(c)}><title>${tip(c)}</title></path></a>`;
+  box.innerHTML = `<div class="seg" role="group" aria-label="Colour the map by">${Object.entries(STATS).map(([k, s]) => `<button class="chip" data-stat="${k}" aria-pressed="${s === stat}">${s.label}</button>`).join('')}</div>
+    <p class="soft small">${stat.about}</p>
+    <div class="atlas"><svg viewBox="${atlas.viewBox}" role="img" aria-label="Map of the Nordic countries, shaded by ${stat.label.toLowerCase()}">
+      ${Object.entries(atlas.shapes).map(([c, d]) => land(c, d)).join('')}
+      ${Object.entries(atlas.spots).map(([c, [x, y]]) => `<circle class="spot" cx="${x}" cy="${y}" r="4"/>`).join('')}
+      ${Object.entries(atlas.insets).map(([c, { box: [x, y, w, h], d }]) => `<rect class="inset" x="${x}" y="${y}" width="${w}" height="${h}" rx="8"/>${land(c, d)}<text x="${x + w / 2}" y="${y + h - 7}">${COUNTRY[c]}</text>`).join('')}
+    </svg>
+    <ol class="list ranks">${order.map(c => `<li><a href="#/leaderboard?country=${c}">${place(c)}</a><span class="${vals[c] == null ? 'soft' : 'pp'}">${vals[c] == null ? 'under 6 players' : stat.show(vals[c])}</span></li>`).join('')}</ol></div>
+    <p class="soft small">${atlas.credit}. Greenland, the Faroe Islands and Åland are drawn in their own boxes, not to scale.</p>`;
+}
+
 const pages = {
   '': () => {
     const first = data.players[0], team = teamsToday()[0], week = weekly.weeks[Object.keys(weekly.weeks).sort().pop()];
@@ -148,15 +193,25 @@ const pages = {
       html: `<div class="band tall">${TALL.replace('"print"', '"print tall-art"')}${PRINT.replace('"print"', '"print wide-art"')}<div class="wrap"><div class="pitch"><h1>Nordic osu!catch, all in one place</h1>
         ${known ? youBar() : `<p>${n(data.players.length)} players from ${Object.keys(COUNTRY).length} countries and territories. Where do you stand?</p><form id="me-form"><label class="sr" for="me-name">Your osu! name</label><input id="me-name" list="names" placeholder="Your osu! name" autocomplete="off" required><datalist id="names">${data.players.map(p => `<option value="${esc(p.name)}">`).join('')}</datalist><button class="btn main">Find me</button></form><p id="me-miss" class="small" role="status"></p>`}
         </div></div></div>
-        <div class="wrap"><section style="margin-top:2.5rem"><h2>Right now</h2><ul class="list now">${now.map(([text, to, label]) => `<li><span>${text}</span><a href="#/${to}">${label}</a></li>`).join('')}</ul></section></div>`,
+        <div class="wrap"><section style="margin-top:2.5rem"><h2>The Nordics on a map</h2><div id="atlas"><p class="soft">Loading the map…</p></div></section>
+        <section style="margin-top:2.5rem"><h2>Right now</h2><ul class="list now">${now.map(([text, to, label]) => `<li><span>${text}</span><a href="#/${to}">${label}</a></li>`).join('')}</ul></section></div>`,
+      after: showAtlas,
     };
   },
 
-  leaderboard: () => ({
-    title: 'Leaderboard',
-    html: `<div class="band">${PRINT}<div class="wrap"><h1>Nordic leaderboard</h1><p>The best osu!catch players in the Nordics, on one list.</p></div></div>
-      <div class="wrap">${youBar()}<div class="tools">${chips()}<label class="sr" for="find">Find a player</label><input id="find" type="search" placeholder="Find a player" value="${esc(view.find)}"></div><div id="rows">${rows()}</div></div>`,
-  }),
+  leaderboard: q => {
+    view.by = q.get('by') === 'score' ? 'score' : 'pp';
+    if (COUNTRY[q.get('country')]) { // from the map: pick the country once, then drop it from the address
+      view.country = q.get('country');
+      history.replaceState(null, '', `#/leaderboard${view.by === 'score' ? '?by=score' : ''}`);
+    }
+    const tab = (by, label) => `<a class="chip" href="#/leaderboard${by === 'pp' ? '' : '?by=' + by}" aria-current="${view.by === by ? 'page' : 'false'}">${label}</a>`;
+    return {
+    title: view.by === 'score' ? 'Ranked score' : 'Leaderboard',
+    html: `<div class="band">${PRINT}<div class="wrap"><h1>Nordic leaderboard</h1><p>${view.by === 'score' ? 'Who has farmed the most ranked score in the Nordics.' : 'The best osu!catch players in the Nordics, on one list.'}</p></div></div>
+      <div class="wrap"><div class="seg" role="group" aria-label="Rank by">${tab('pp', 'pp')}${tab('score', 'Ranked score')}</div>${view.by === 'pp' ? youBar() : ''}<div class="tools">${chips()}<label class="sr" for="find">Find a player</label><input id="find" type="search" placeholder="Find a player" value="${esc(view.find)}"></div><div id="rows">${board()}</div></div>`,
+    };
+  },
 
   challenges: () => {
     const key = Object.keys(weekly.weeks).sort().pop(), week = weekly.weeks[key], me = byId.get(myId());
@@ -294,13 +349,14 @@ function render() {
 main.addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
-  if (b.dataset.country) { view.country = b.dataset.country; view.pages = 1; render(); main.querySelector(`[data-country="${view.country}"]`).focus(); }
+  if (b.dataset.stat) { view.stat = b.dataset.stat; showAtlas(); main.querySelector(`[data-stat="${view.stat}"]`).focus(); }
+  else if (b.dataset.country) { view.country = b.dataset.country; view.pages = 1; render(); main.querySelector(`[data-country="${view.country}"]`).focus(); }
   else if ('more' in b.dataset) { view.pages++; render(); main.querySelector('[data-more]')?.focus({ preventScroll: true }); }
   else if ('me' in b.dataset) { store.set('me', b.dataset.me); render(); main.querySelector('[data-me]').focus(); }
 });
 main.addEventListener('input', e => {
   const { id, value } = e.target;
-  if (id === 'find') { view.find = value; view.pages = 1; document.getElementById('rows').innerHTML = rows(); return; }
+  if (id === 'find') { view.find = value; view.pages = 1; document.getElementById('rows').innerHTML = board(); return; }
   const p = data.players.find(p => p.name.toLowerCase() === value.trim().toLowerCase());
   if (!p) return;
   if (id === 'claim') { store.set('me', p.id); render(); }
