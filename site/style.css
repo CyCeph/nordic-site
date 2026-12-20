@@ -214,4 +214,5 @@ footer { border-top: 1px solid var(--line); color: var(--soft); font-size: .875r
 .podium .pos { width: 1.5rem; color: var(--soft); }
 .podium .pp { margin-left: auto; white-space: nowrap; }
 .card .links { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0 0; }
-@media (max-width: 760px) { .atlas { grid-template-columns: 1fr; } }
+.atlas > * { min-width: 0; }
+@media (max-width: 760px) { .atlas { grid-template-columns: minmax(0, 1fr); } }
