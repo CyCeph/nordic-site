@@ -4,6 +4,7 @@
 // Without keys it reads the same public pages a visitor sees, slowly; fine for trying things out.
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
+import { snapshotRows, writeSnapshot } from './snapshot.mjs';
 
 const COUNTRIES = ['NO', 'SE', 'FI', 'DK', 'IS', 'FO', 'GL', 'AX'];
 const DATA = new URL('../site/data/', import.meta.url);
@@ -11,6 +12,7 @@ const WITH_SCORES = 25; // players per country whose top plays are fetched
 const ALWAYS = new Set([7297777]); // stays on the leaderboard whatever osu! does with the account
 const PAUSE = 1100; // ms between requests: osu! asks for 60 a minute at most
 const { OSU_CLIENT_ID: cid, OSU_CLIENT_SECRET: secret } = process.env;
+const extra = new Map(); // osu!'s full figures per player this run, for the daily snapshot
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 let token;
@@ -45,6 +47,8 @@ export function parseRankingPage(html, country) {
 async function ranking(country) {
   if (!token) return parseRankingPage(await get(`https://osu.ppy.sh/rankings/fruits/global/performance?country=${country}`), country);
   const { ranking } = JSON.parse(await get(`https://osu.ppy.sh/api/v2/rankings/fruits/performance?country=${country}`));
+  ranking.forEach((s, i) => extra.set(s.user.id, { pp: s.pp, globalRank: s.global_rank ?? null, countryRank: s.country_rank ?? i + 1, acc: s.hit_accuracy,
+    plays: s.play_count, playTime: s.play_time ?? null, hits: s.total_hits ?? null, score: s.ranked_score ?? null }));
   return ranking.map((s, i) => ({ id: s.user.id, name: s.user.username, country, rank: i + 1, acc: +s.hit_accuracy.toFixed(2), plays: s.play_count, pp: Math.round(s.pp) }));
 }
 
@@ -155,6 +159,16 @@ async function main() {
   await save('weekly.json', weekly);
   await save('history.json', history);
   console.log(players.length, 'players,', best.length, 'top plays,', Object.keys(maps).length, 'maps');
+
+  // A full refresh through the API also records today's stats per player (for the year summary)
+  if (!only.length && token) {
+    try {
+      if (await writeSnapshot(snapshotRows(players, extra, today))) console.log('saved stats for', today);
+    } catch (e) {
+      console.error('Could not save the daily stats:', e.message);
+      process.exitCode = 1; // the data above is saved and committed anyway
+    }
+  }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) await main();

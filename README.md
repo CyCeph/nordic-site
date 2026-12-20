@@ -32,6 +32,7 @@ Never put the secret or the invite links in the code.
 ## Good to know
 
 - Community shows CatchLog's live top plays and milestones when TURSO_URL and TURSO_READ_TOKEN are set (a read-only token for the Turso database nordic-catch, tables in db/schema.sql). Without them, or if Turso is down, it shows the site's own data as before.
+- Each full data refresh also saves one row per player per day to the table daily_stats in nordic-catch (pp, ranks, plays, hours played), for a year summary. It needs the GitHub secret TURSO_WRITE_TOKEN, a write token kept apart from the website's read-only one. Without it the refresh works as before.
 
 - Farm picks (Challenges) and "Which mods farm best" (map pages) come live from CyCeph's farm list, https://track.cyceph.xyz/api. If that site is down, those two boxes say so and link to it; the rest works.
 

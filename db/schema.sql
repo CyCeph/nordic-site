@@ -36,3 +36,22 @@ CREATE TABLE milestones (
 
 CREATE INDEX idx_top_plays_set_at ON top_plays (set_at DESC);
 CREATE INDEX idx_milestones_reached_at ON milestones (reached_at DESC);
+
+-- One row per player per day, written by the data refresh (tools/snapshot.mjs) for the year summary
+CREATE TABLE daily_stats (
+  day           TEXT    NOT NULL,              -- YYYY-MM-DD (UTC); the day's last refresh wins
+  user_id       INTEGER NOT NULL,
+  username      TEXT    NOT NULL,
+  country       TEXT    NOT NULL,
+  pp            REAL    NOT NULL,
+  global_rank   INTEGER,                       -- null when osu! didn't give one
+  country_rank  INTEGER,                       -- osu!'s own country rank that day
+  accuracy      REAL,                          -- 0-100
+  play_count    INTEGER,
+  play_time     INTEGER,                       -- seconds
+  total_hits    INTEGER,
+  ranked_score  INTEGER,
+  inactive      INTEGER NOT NULL DEFAULT 0,    -- 1: off osu!'s ranking, last known pp kept
+  PRIMARY KEY (day, user_id)
+);
+CREATE INDEX idx_daily_stats_user ON daily_stats (user_id, day);
