@@ -112,14 +112,18 @@ async function showModStats(id) {
   }
 }
 
+// The whole-Nordic server first (INVITES key "NORDIC"), then one per country
+const SERVERS = [['NORDIC', 'osu!catch nordic'], ...Object.entries(COUNTRY)];
+const serverIcon = c => c === 'NORDIC' ? '<img class="flag" src="icon.svg" alt="">' : flag(c);
+
 async function showInvites() {
   const set = (c, html) => { const el = main.querySelector(`[data-invite="${c}"]`); if (el) el.innerHTML = html; };
   try {
     const res = await fetch('/api/invites');
     if (!res.ok) throw new Error(res.status);
     const links = await res.json();
-    for (const c in COUNTRY) set(c, /^https:\/\/discord\.(gg|com)\//.test(links[c] ?? '') ? `<a class="btn main" href="${esc(links[c])}" rel="noreferrer">Join<span class="sr"> the ${COUNTRY[c]} server</span></a>` : 'No server listed yet');
-  } catch { for (const c in COUNTRY) set(c, 'Couldn’t load. Refresh to try again.'); }
+    for (const [c, name] of SERVERS) set(c, /^https:\/\/discord\.(gg|com)\//.test(links[c] ?? '') ? `<a class="btn main" href="${esc(links[c])}" rel="noreferrer">Join<span class="sr"> the ${name} server</span></a>` : 'No server listed yet');
+  } catch { for (const [c] of SERVERS) set(c, 'Couldn’t load. Refresh to try again.'); }
 }
 
 const teamsToday = () => Object.keys(COUNTRY).map(c => {
@@ -223,7 +227,7 @@ const pages = {
       html: `<div class="wrap">${head('Discord servers', signedIn ? 'Pick your country, or visit a neighbour.' : 'The Nordic osu! servers in one place. Sign in with osu! to see the invites.')}
         ${why && !signedIn ? `<p class="you" role="alert">${why}</p>` : ''}
         ${signedIn ? '' : session.ready ? '<a class="btn main" href="/api/login">Sign in with osu!</a><p class="soft small" style="margin-top:.6rem">We only see your osu! name, id and country.</p>' : '<p class="empty">Sign-in opens soon.</p>'}
-        <ul class="list" style="margin-top:1.5rem">${Object.keys(COUNTRY).map(c => `<li class="server">${flag(c)}<b>${COUNTRY[c]}</b><span data-invite="${c}" class="soft">${signedIn ? 'Loading…' : 'Sign in to see'}</span></li>`).join('')}</ul></div>`,
+        <ul class="list" style="margin-top:1.5rem">${SERVERS.map(([c, name]) => `<li class="server">${serverIcon(c)}<b>${c === 'NORDIC' ? `${name} <span class="soft small">all countries</span>` : name}</b><span data-invite="${c}" class="soft">${signedIn ? 'Loading…' : 'Sign in to see'}</span></li>`).join('')}</ul></div>`,
       after: signedIn && showInvites,
     };
   },
