@@ -1,0 +1,160 @@
+// Refreshes site/data from osu!. Run: node tools/update.mjs
+// With OSU_CLIENT_ID + OSU_CLIENT_SECRET set it uses the official API (do this for scheduled runs).
+// Name countries to refresh only those: node tools/update.mjs FO GL
+// Without keys it reads the same public pages a visitor sees, slowly; fine for trying things out.
+import { readFile, writeFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+
+const COUNTRIES = ['NO', 'SE', 'FI', 'DK', 'IS', 'FO', 'GL', 'AX'];
+const DATA = new URL('../site/data/', import.meta.url);
+const WITH_SCORES = 25; // players per country whose top plays are fetched
+const ALWAYS = new Set([7297777]); // stays on the leaderboard whatever osu! does with the account
+const PAUSE = 1100; // ms between requests: osu! asks for 60 a minute at most
+const { OSU_CLIENT_ID: cid, OSU_CLIENT_SECRET: secret } = process.env;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+let token;
+async function get(url, tries = 3) {
+  await sleep(PAUSE);
+  const headers = token ? { Authorization: `Bearer ${token}`, Accept: 'application/json', 'x-api-version': '20240728' } : {};
+  try {
+    const res = await fetch(url, { headers });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`${res.status} from ${url}`);
+    return await res.text();
+  } catch (e) {
+    if (tries <= 1) throw e;
+    await sleep(15000);
+    return get(url, tries - 1);
+  }
+}
+
+const decode = s => s.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+const num = s => +s.replace(/[^\d.]/g, '');
+
+export function parseRankingPage(html, country) {
+  return html.split('<tr class="ranking-page-table__row').slice(1).map(row => {
+    const id = +row.match(/data-user-id="(\d+)"/)[1];
+    const name = decode(row.match(/data-ellipsis-tooltip="0">\s*([\s\S]*?)\s*<\/span>/)[1]);
+    const c = [...row.matchAll(/<td class="([^"]*)">\s*([^<]*?)\s*<\/td>/g)].map(m => m[2]).filter(Boolean);
+    // rank, accuracy, play count, ranked score, pp, SS, S, A
+    return { id, name, country, rank: num(c[0]), acc: num(c[1]), plays: num(c[2]), pp: num(c[4]) };
+  });
+}
+
+async function ranking(country) {
+  if (!token) return parseRankingPage(await get(`https://osu.ppy.sh/rankings/fruits/global/performance?country=${country}`), country);
+  const { ranking } = JSON.parse(await get(`https://osu.ppy.sh/api/v2/rankings/fruits/performance?country=${country}`));
+  return ranking.map((s, i) => ({ id: s.user.id, name: s.user.username, country, rank: i + 1, acc: +s.hit_accuracy.toFixed(2), plays: s.play_count, pp: Math.round(s.pp) }));
+}
+
+async function scores(id, type) {
+  const base = token ? 'https://osu.ppy.sh/api/v2' : 'https://osu.ppy.sh';
+  const text = await get(`${base}/users/${id}/scores/${type}?mode=fruits&limit=100`);
+  return text ? JSON.parse(text) : null; // null: no such account
+}
+
+export function isoWeek(d) {
+  const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
+  const week = Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7);
+  return `${t.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
+}
+
+// One map per level, the same for everyone, not repeated within the year.
+export function pickWeekly(maps, week, used = []) {
+  const bands = [['easy', 3, 4.5], ['medium', 4.5, 6.2], ['hard', 6.2, 8]];
+  let seed = [...week].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
+  return bands.flatMap(([level, lo, hi]) => {
+    const pool = Object.entries(maps).filter(([id, m]) => !m.convert && m.len <= 240 && m.sr >= lo && m.sr < hi && !used.includes(+id)).sort((a, b) => a[0] - b[0]);
+    seed = Math.imul(seed ^ (seed >>> 13), 1274126177) >>> 0;
+    return pool.length ? [{ level, map: +pool[seed % pool.length][0] }] : [];
+  });
+}
+
+// Players osu! no longer ranks, most likely because they went inactive. Someone who was simply
+// passed and fell out of a full top 50 is not one of them.
+export function goneQuiet(before, ranked, country) {
+  const now = new Set(ranked.map(p => p.id)), last = ranked.length >= 50 ? ranked.at(-1).pp : 0;
+  return before.filter(p => p.country === country && !now.has(p.id) && (ALWAYS.has(p.id) || p.pp > last));
+}
+
+// They keep their last pp, unless the account is gone or has moved to a country outside the Nordics.
+export function keepPlayer(p, best) {
+  if (!ALWAYS.has(p.id) && (!best || (best[0] && !COUNTRIES.includes(best[0].user?.country_code ?? p.country)))) return null;
+  const { change, ...rest } = p;
+  return { ...rest, inactive: true };
+}
+
+const row = s => [s.user_id, s.beatmap_id ?? s.beatmap.id, Math.round((s.pp ?? 0) * 10) / 10, Math.round(s.accuracy * 1e4) / 100, s.max_combo, s.statistics.miss ?? 0, s.mods.map(m => m.acronym).filter(m => m !== 'CL').join(''), s.ended_at.slice(0, 16), s.rank];
+const mapOf = s => ({ set: s.beatmapset.id, title: s.beatmapset.title, artist: s.beatmapset.artist, diff: s.beatmap.version, mapper: s.beatmapset.creator, sr: Math.round(s.beatmap.difficulty_rating * 100) / 100, len: s.beatmap.total_length, bpm: Math.round(s.beatmap.bpm), convert: !!s.beatmap.convert });
+const load = async (name, fallback) => { try { return JSON.parse(await readFile(new URL(name, DATA), 'utf8')); } catch (e) { if (e.code === 'ENOENT') return fallback; throw e; } };
+const save = (name, data) => writeFile(new URL(name, DATA), JSON.stringify(data));
+
+async function main() {
+  if (cid && secret) {
+    const res = await fetch('https://osu.ppy.sh/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ client_id: cid, client_secret: secret, grant_type: 'client_credentials', scope: 'public' }) });
+    if (!res.ok) throw new Error(`osu! refused the API key (${res.status}). Check OSU_CLIENT_ID and OSU_CLIENT_SECRET.`);
+    token = (await res.json()).access_token;
+  }
+  const now = new Date();
+  const only = process.argv.slice(2), refresh = only.length ? COUNTRIES.filter(c => only.includes(c)) : COUNTRIES;
+  const old = await load('nordic.json', { players: [], maps: {}, scores: [] });
+  const players = old.players.filter(p => !refresh.includes(p.country)), kept = new Set(players.map(p => p.id));
+  const best = old.scores.filter(s => kept.has(s[0])), maps = {}, recent = [], quiet = [];
+  for (const c of refresh) {
+    const list = await ranking(c);
+    if (!list.length) throw new Error(`No players found for ${c}; keeping the old data.`);
+    players.push(...list);
+    for (const p of list.slice(0, WITH_SCORES)) {
+      p.tracked = true;
+      for (const s of await scores(p.id, 'best') ?? []) { best.push(row(s)); maps[s.beatmap.id] = mapOf(s); }
+      recent.push(...(await scores(p.id, 'recent') ?? []).filter(s => s.passed !== false));
+    }
+    quiet.push(...goneQuiet(old.players, list, c));
+    console.log(c, list.length, 'players');
+  }
+  for (const p of quiet) {
+    if (players.some(x => x.id === p.id)) continue; // moved to another Nordic country
+    const now = await scores(p.id, 'best'), stays = keepPlayer(p, now);
+    if (!stays) { console.log('dropped', p.name); continue; }
+    players.push(stays);
+    if (now?.length) for (const s of now) { best.push(row(s)); maps[s.beatmap.id] = mapOf(s); }
+    else best.push(...old.scores.filter(s => s[0] === p.id));
+    console.log('kept', p.name);
+  }
+  for (const [, id] of best) maps[id] ??= old.maps[id];
+  players.sort((a, b) => b.pp - a.pp);
+  const seen = {};
+  for (const p of players) p.rank = seen[p.country] = (seen[p.country] ?? 0) + 1;
+
+  // pp change over the last week, once there is a week of history
+  const history = await load('history.json', {});
+  const today = now.toISOString().slice(0, 10);
+  const weekAgo = new Date(now - 7 * 864e5).toISOString().slice(0, 10);
+  const then = history[Object.keys(history).filter(d => d <= weekAgo).sort().pop()];
+  for (const p of players) if (then?.[p.id]) p.change = p.pp - then[p.id];
+  history[today] = Object.fromEntries(players.map(p => [p.id, p.pp]));
+  for (const d of Object.keys(history).sort().slice(0, -60)) delete history[d];
+
+  // Weekly maps: keep this week's picks and collect passes of them
+  const weekly = await load('weekly.json', { weeks: {} });
+  const key = isoWeek(now);
+  const used = Object.values(weekly.weeks).flatMap(w => w.picks.map(p => p.map));
+  const week = weekly.weeks[key] ??= { picks: pickWeekly(maps, key, used), maps: {}, scores: [] };
+  for (const p of week.picks) week.maps[p.map] ??= maps[p.map];
+  for (const s of recent) {
+    const id = s.beatmap_id ?? s.beatmap.id;
+    if (!week.maps[id] || isoWeek(new Date(s.ended_at)) !== key || s.mods.some(m => m.acronym === 'NF')) continue;
+    const r = row(s), i = week.scores.findIndex(o => o[0] === r[0] && o[1] === r[1]);
+    if (i < 0) week.scores.push(r); else if (r[3] > week.scores[i][3]) week.scores[i] = r;
+  }
+  for (const k of Object.keys(weekly.weeks).sort().slice(0, -52)) delete weekly.weeks[k];
+
+  await save('nordic.json', { updated: now.toISOString(), players, maps, scores: best });
+  await save('weekly.json', weekly);
+  await save('history.json', history);
+  console.log(players.length, 'players,', best.length, 'top plays,', Object.keys(maps).length, 'maps');
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) await main();

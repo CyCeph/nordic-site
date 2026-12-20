@@ -1,0 +1,1 @@
+{"version":"0.0.1","configurations":[{"name":"nordic-catch","runtimeExecutable":"node","runtimeArgs":["--env-file-if-exists=.env","tools/dev.mjs"],"port":4173}]}

@@ -1,0 +1,1 @@
+{ "name": "nordic-catch", "private": true, "type": "module", "scripts": { "dev": "node --env-file-if-exists=.env tools/dev.mjs", "update": "node tools/update.mjs", "test": "node --test" } }

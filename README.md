@@ -1,0 +1,42 @@
+# Nordic Catch
+
+The osu!catch leaderboard for Norway, Sweden, Finland, Denmark, Iceland, the Faroe Islands, Greenland and Åland.
+
+Run it locally with `node tools/dev.mjs` (Node 22, nothing to install), then open http://localhost:4173.
+
+## Going live
+
+1. **osu! key.** One of you opens osu! → Settings → OAuth → New OAuth Application.
+   Callback URL: `https://YOUR-SITE/api/callback`. You get a client ID and a secret.
+2. **Hosting.** Put this folder in a GitHub repo and import it in Vercel. Set these environment variables there:
+
+   | Name | Value |
+   |---|---|
+   | `OSU_CLIENT_ID`, `OSU_CLIENT_SECRET` | from step 1 |
+   | `SESSION_SECRET` | 32 or more random characters |
+   | `SITE_URL` | `https://YOUR-SITE` |
+   | `INVITES` | `{"NO":"https://discord.gg/…","SE":"https://discord.gg/…"}` (leave out countries without a server) |
+
+3. **Fresh data.** Add `OSU_CLIENT_ID` and `OSU_CLIENT_SECRET` as repository secrets on GitHub too.
+   The "Refresh osu! data" action then updates the leaderboard four times a day, and Vercel publishes it.
+
+Never put the secret or the invite links in the code.
+
+## Changing things
+
+- **Tournaments:** edit `site/data/tournaments.json`:
+  `[{ "name": "…", "date": "2027-02-14", "url": "https://…", "note": "Sign-ups close 1 Feb" }]`
+- **Colours:** the variables at the top of `site/style.css`.
+- **Pages and text:** `site/app.js`, one entry per page under `pages`.
+
+## Good to know
+
+- Community shows CatchLog's live top plays and milestones when TURSO_URL and TURSO_READ_TOKEN are set (a read-only token for the Turso database nordic-catch, tables in db/schema.sql). Without them, or if Turso is down, it shows the site's own data as before.
+
+- Farm picks (Challenges) and "Which mods farm best" (map pages) come live from CyCeph's farm list, https://track.cyceph.xyz/api. If that site is down, those two boxes say so and link to it; the rest works.
+
+- The leaderboard holds the top 50 per country. Top plays are collected for the top 25 per country.
+- Players osu! stops ranking for inactivity stay on our list with their last pp, marked "inactive". Accounts that are removed, or move out of the Nordics, are dropped.
+- Weekly passes are read from osu!'s recent plays, which only go back 24 hours, so the refresh has to keep running.
+- Any osu! account can sign in and see the invites, not only Nordic ones.
+- `node --test` checks the sign-in and the weekly map picker.

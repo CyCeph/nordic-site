@@ -1,0 +1,34 @@
+// Signed cookies: no database, nothing stored about anyone on the server.
+import { createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
+
+const key = () => {
+  const s = process.env.SESSION_SECRET;
+  if (!s || s.length < 32) throw new Error('SESSION_SECRET must be set to at least 32 characters');
+  return s;
+};
+const mac = text => createHmac('sha256', key()).update(text).digest('base64url');
+
+export const seal = (data, seconds) => {
+  const body = Buffer.from(JSON.stringify({ ...data, exp: Date.now() + seconds * 1000 })).toString('base64url');
+  return `${body}.${mac(body)}`;
+};
+
+export const open = token => {
+  const [body, sig] = (token ?? '').split('.');
+  if (!body || !sig) return null;
+  const a = Buffer.from(sig), b = Buffer.from(mac(body));
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  const data = JSON.parse(Buffer.from(body, 'base64url'));
+  return data.exp > Date.now() ? data : null;
+};
+
+export const cookie = (req, name) => (req.headers.cookie ?? '').split('; ').find(c => c.startsWith(name + '='))?.slice(name.length + 1);
+
+const local = req => /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host);
+export const origin = req => process.env.SITE_URL?.replace(/\/$/, '') ?? `${local(req) ? 'http' : 'https'}://${req.headers.host}`;
+export const setCookie = (req, name, value, seconds) => `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${local(req) ? '' : '; Secure'}`;
+export const redirect = (res, to, cookies = []) => { res.writeHead(302, { Location: to, 'Set-Cookie': cookies, 'Cache-Control': 'no-store' }); res.end(); };
+export const json = (res, status, data) => { res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(data)); };
+export const nonce = () => randomBytes(24).toString('base64url');
+export const ready = () => !!(process.env.OSU_CLIENT_ID && process.env.OSU_CLIENT_SECRET && process.env.SESSION_SECRET?.length >= 32);
+export const osu = () => process.env.OSU_URL ?? 'https://osu.ppy.sh'; // OSU_URL is only for the tests

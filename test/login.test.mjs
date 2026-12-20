@@ -1,0 +1,77 @@
+// Runs the whole sign-in against a stand-in osu! server: node --test
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import login from '../api/login.js';
+import callback from '../api/callback.js';
+import invites from '../api/invites.js';
+import me from '../api/me.js';
+import { seal } from '../api/_session.js';
+import { goneQuiet, isoWeek, keepPlayer, pickWeekly } from '../tools/update.mjs';
+
+const routes = { login, callback, invites, me };
+const listen = s => new Promise(r => s.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${s.address().port}`)));
+const osu = createServer((req, res) => {
+  res.setHeader('Content-Type', 'application/json');
+  res.end(JSON.stringify(req.url === '/oauth/token' ? { access_token: 't' } : { id: 7, username: 'Tester', country_code: 'NO' }));
+});
+const site = createServer((req, res) => routes[new URL(req.url, 'http://x').pathname.slice(5)](req, res));
+let base;
+const go = (path, cookie = '') => fetch(base + path, { redirect: 'manual', headers: { cookie } });
+
+test.before(async () => {
+  Object.assign(process.env, { OSU_CLIENT_ID: '1', OSU_CLIENT_SECRET: 'test', SESSION_SECRET: 'x'.repeat(32), INVITES: '{"NO":"https://discord.gg/example"}', OSU_URL: await listen(osu) });
+  base = await listen(site);
+});
+test.after(() => { osu.close(); site.close(); });
+
+test('invites are refused without a session', async () => {
+  const r = await go('/api/invites');
+  assert.equal(r.status, 401);
+  assert.ok(!(await r.text()).includes('discord.gg'));
+});
+
+test('forged, tampered and expired sessions are refused', async () => {
+  const good = seal({ id: 7 }, 60), [body, sig] = good.split('.');
+  const other = Buffer.from(JSON.stringify({ id: 8, exp: Date.now() + 1e6 })).toString('base64url');
+  for (const c of [`${other}.${sig}`, `${body}.`, `${body}.abc`, 'junk', seal({ id: 7 }, -1)]) assert.equal((await go('/api/invites', `session=${c}`)).status, 401);
+});
+
+test('signing in gives the invites', async () => {
+  const start = await go('/api/login');
+  const state = new URL(start.headers.get('location')).searchParams.get('state');
+  const jar = start.headers.getSetCookie()[0].split(';')[0];
+  const done = await go(`/api/callback?code=abc&state=${state}`, jar);
+  const session = done.headers.getSetCookie().find(c => c.startsWith('session='));
+  assert.match(session, /HttpOnly; SameSite=Lax/);
+  const r = await go('/api/invites', session.split(';')[0]);
+  assert.deepEqual(await r.json(), { NO: 'https://discord.gg/example' });
+  assert.equal((await (await go('/api/me', session.split(';')[0])).json()).user.name, 'Tester');
+});
+
+test('a callback with the wrong state does not sign in', async () => {
+  const r = await go('/api/callback?code=abc&state=evil', 'login_state=mine');
+  assert.ok(!r.headers.getSetCookie().some(c => c.startsWith('session=')));
+  assert.match(r.headers.get('location'), /login=expired/);
+});
+
+test('inactive players keep their pp', () => {
+  const ash = { id: 7297777, country: 'IS', pp: 19729 }, quiet = { id: 1, country: 'IS', pp: 5000, change: 12 }, passed = { id: 2, country: 'IS', pp: 90 };
+  const ranked = Array.from({ length: 50 }, (_, i) => ({ id: 100 + i, country: 'IS', pp: 1000 - i }));
+  assert.deepEqual(goneQuiet([ash, quiet, passed], ranked, 'IS').map(p => p.id), [7297777, 1]);
+  assert.deepEqual(keepPlayer(quiet, [{ user: { country_code: 'IS' } }]), { id: 1, country: 'IS', pp: 5000, inactive: true });
+  assert.equal(keepPlayer(quiet, null), null); // account removed
+  assert.equal(keepPlayer(quiet, [{ user: { country_code: 'DE' } }]), null); // moved away
+  assert.equal(keepPlayer(ash, null).pp, 19729); // always stays
+  assert.equal(goneQuiet([{ ...ash, pp: 1 }], ranked, 'IS').length, 1);
+});
+
+test('weeks and weekly picks', () => {
+  assert.equal(isoWeek(new Date('2026-12-20T23:00Z')), '2026-W51');
+  assert.equal(isoWeek(new Date('2027-01-01T00:00Z')), '2026-W53');
+  const maps = Object.fromEntries([3, 4, 5, 6, 7, 7.5].map((sr, i) => [i + 1, { sr, len: 100, convert: false }]));
+  const a = pickWeekly(maps, '2026-W51');
+  assert.deepEqual(a, pickWeekly(maps, '2026-W51'));
+  assert.deepEqual(a.map(p => p.level), ['easy', 'medium', 'hard']);
+  assert.ok(!pickWeekly(maps, '2026-W52', a.map(p => p.map)).some(p => a.some(q => q.map === p.map)));
+});

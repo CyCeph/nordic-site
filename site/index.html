@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nordic Catch</title>
+<meta name="description" content="The osu!catch leaderboard for the Nordic countries.">
+<meta name="theme-color" content="#14443a">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script>try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- Fruit for the logo and the header art -->
+  <symbol id="NO" viewBox="0 0 64 64"><g fill="#f29a1f"><circle cx="32" cy="23" r="10"/><circle cx="19" cy="30" r="10"/><circle cx="45" cy="30" r="10"/><circle cx="25" cy="43" r="10"/><circle cx="40" cy="43" r="10"/><circle cx="32" cy="34" r="10"/></g><g fill="#ffc45c"><circle cx="30" cy="20" r="3.4"/><circle cx="16" cy="28" r="3.4"/><circle cx="43" cy="27" r="3.4"/><circle cx="23" cy="42" r="3.4"/><circle cx="38" cy="42" r="3.4"/><circle cx="30" cy="32" r="3.4"/></g><path d="M32 18C25 17 19 13 16 8c6-1 11 0 14 3l2-8 2 8c3-3 8-4 14-3-3 5-9 9-16 10Z" fill="#2f7a4f"/></symbol>
+  <symbol id="SE" viewBox="0 0 64 64"><circle cx="32" cy="36" r="22" fill="#d0202e"/><path d="M17 33a15 15 0 0 1 9-11" fill="none" stroke="#f47b78" stroke-width="5" stroke-linecap="round"/><path d="M33 15C34 7 41 3 51 4c0 8-8 13-18 11Z" fill="#2f7a4f"/></symbol>
+  <symbol id="FI" viewBox="0 0 64 64"><circle cx="32" cy="34" r="24" fill="#3f63c9"/><path d="m32 14 4 7 8-3-2 8 7 4-8 3 1 8-8-4-5 6-3-7-9 1 4-7-6-6 8-2 0-8 6 4Z" fill="#203678"/><circle cx="32" cy="28" r="5" fill="#3f63c9"/><path d="M14 38a18 18 0 0 0 9 13" fill="none" stroke="#8fa9f0" stroke-width="5" stroke-linecap="round"/></symbol>
+  <symbol id="DK" viewBox="0 0 64 64"><path d="M32 60C18 52 8 38 10 26c2-9 13-12 22-7 9-5 20-2 22 7 2 12-8 26-22 34Z" fill="#ee5f86"/><g fill="#ffe3ea"><ellipse cx="22" cy="30" rx="2" ry="3"/><ellipse cx="42" cy="30" rx="2" ry="3"/><ellipse cx="32" cy="35" rx="2" ry="3"/><ellipse cx="24" cy="42" rx="2" ry="3"/><ellipse cx="40" cy="42" rx="2" ry="3"/><ellipse cx="32" cy="49" rx="2" ry="3"/></g><path d="M32 24c-6 2-13 1-18-5 6-4 11-4 15-2l1-11h4l1 11c4-2 9-2 15 2-5 6-12 7-18 5Z" fill="#2f7a4f"/></symbol>
+  <symbol id="IS" viewBox="0 0 64 64"><circle cx="21" cy="40" r="15" fill="#4b4660"/><circle cx="43" cy="42" r="14" fill="#393449"/><circle cx="33" cy="23" r="13" fill="#5d5775"/><g fill="#aca6c6"><circle cx="16" cy="35" r="3.5"/><circle cx="39" cy="37" r="3.5"/><circle cx="29" cy="18" r="3.5"/></g></symbol>
+  <symbol id="AX" viewBox="0 0 64 64"><path d="M32 20c8-6 23-3 23 14 0 14-9 26-16 26-3 0-4-2-7-2s-4 2-7 2C18 60 9 48 9 34c0-17 15-20 23-14Z" fill="#e8d24a"/><path d="M41 18c9 0 14 6 14 16 0 14-9 26-16 26 8-12 9-28 2-42Z" fill="#e0703c"/><path d="M32 22c0-7 1-12 4-17" stroke="#6b4426" stroke-width="4" stroke-linecap="round" fill="none"/><path d="M35 14c3-7 9-10 17-9-1 8-9 12-17 9Z" fill="#2f7a4f"/></symbol>
+  <symbol id="leaf" viewBox="0 0 100 48"><path d="M2 24C22-4 68-6 98 24 68 54 22 52 2 24Z"/><path d="M8 24h78M30 24 42 11M30 24l12 13M52 24l12-12M52 24l12 12" stroke="var(--band)" stroke-width="2.5" fill="none" stroke-linecap="round"/></symbol>
+  <symbol id="crown" viewBox="0 0 24 20"><path d="M4 17 2 5.5l5.5 4L12 2l4.5 7.5 5.5-4L20 17Z" fill="#f2b632" stroke="#94620a" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  <symbol id="star" viewBox="0 0 16 16"><path fill="currentColor" d="m8 1 2.1 4.6 5 .6-3.7 3.4 1 4.9L8 12l-4.4 2.5 1-4.9L.9 6.2l5-.6Z"/></symbol>
+  <symbol id="half" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 2.5a7.5 7.5 0 0 1 0 15Z" fill="currentColor"/></symbol>
+</svg>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#/"><svg aria-hidden="true"><use href="#NO"/></svg>Nordic Catch</a>
+    <nav aria-label="Main">
+      <a href="#/leaderboard">Leaderboard</a>
+      <a href="#/challenges">Challenges</a>
+      <a href="#/community">Community</a>
+      <a href="#/tournaments">Tournaments</a>
+      <a href="#/discords">Discords</a>
+    </nav>
+    <div class="account">
+      <button id="theme" class="icon" aria-label="Switch light and dark"><svg aria-hidden="true"><use href="#half"/></svg></button>
+      <span id="account"></span>
+    </div>
+  </div>
+</header>
+<main id="main" tabindex="-1"><div class="wrap loading" role="status">Loading the leaderboard…</div></main>
+<footer><div class="wrap">Scores come from osu!. Not affiliated with ppy Pty Ltd. Flags by <a href="https://github.com/jdecked/twemoji">Twemoji</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. <span id="updated"></span></div></footer>
+<noscript>This site needs JavaScript to show the leaderboard.</noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>
