@@ -15,7 +15,7 @@ Run it locally with `node tools/dev.mjs` (Node 22, nothing to install), then ope
    | `OSU_CLIENT_ID`, `OSU_CLIENT_SECRET` | from step 1 |
    | `SESSION_SECRET` | 32 or more random characters |
    | `SITE_URL` | `https://YOUR-SITE` |
-   | `INVITES` | `{"NO":"https://discord.gg/…","SE":"https://discord.gg/…"}` (leave out countries without a server) |
+   | `INVITES` | `{"NO":"https://discord.gg/…","SE":"https://discord.gg/…"}` (leave out countries without a server; `"NORDIC"` is the osu!catch nordic server, shown first) |
 
 3. **Fresh data.** Add `OSU_CLIENT_ID` and `OSU_CLIENT_SECRET` as repository secrets on GitHub too.
    The "Refresh osu! data" action then updates the leaderboard four times a day, and Vercel publishes it.
