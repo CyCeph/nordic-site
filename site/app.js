@@ -114,7 +114,7 @@ async function showModStats(id) {
 
 // The whole-Nordic server first (INVITES key "NORDIC"), then one per country
 const SERVERS = [['NORDIC', 'osu!catch nordic'], ...Object.entries(COUNTRY)];
-const serverIcon = c => c === 'NORDIC' ? '<img class="flag" src="icon.svg" alt="">' : flag(c);
+const serverIcon = c => c === 'NORDIC' ? '<img class="flag" src="img/nordic-server.webp" alt="" width="40" height="40">' : flag(c);
 
 async function showInvites() {
   const set = (c, html) => { const el = main.querySelector(`[data-invite="${c}"]`); if (el) el.innerHTML = html; };
