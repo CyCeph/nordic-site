@@ -1,4 +1,5 @@
 import { starKey } from './mods.js';
+import { next, past } from './events.js';
 const COUNTRY = { NO: 'Norway', SE: 'Sweden', FI: 'Finland', DK: 'Denmark', IS: 'Iceland', FO: 'Faroe Islands', GL: 'Greenland', AX: 'Åland' };
 const inCountry = c => (c === 'FO' ? 'the ' : '') + COUNTRY[c];
 const LEVEL = { easy: 'Under 4.5 stars', medium: '4.5 to 6.2 stars', hard: '6.2 stars and up' };
@@ -212,6 +213,55 @@ function showCompletion() {
     <p class="soft small note">Counts come from osu!’s monthly data dump of ${shortDay(new Date(done.day))}, plus Nordic top plays on this site. Passes with NoFail don’t count. The dump covers the top 10,000 players and not scores set in lazer, so the real number may be higher.</p>`;
 }
 
+// ---------- speedmapping: rounds in events.js, songs and votes from /api/event
+const LOGIN = { off: 'Sign-in isn’t switched on yet.', cancelled: 'You cancelled the sign-in. Nothing was shared.', expired: 'That sign-in took too long. Try again.', failed: 'osu! didn’t answer. Try again in a minute.' };
+const userLink = (id, name) => byId.has(id) ? `<a href="#/player/${id}">${named(byId.get(id))}</a>` : `<a href="https://osu.ppy.sh/users/${+id}/fruits">${esc(name)}</a>`;
+function speedmapping() {
+  const when = next.date && new Date(next.date).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });
+  const round = r => `<li><img src="https://assets.ppy.sh/beatmaps/${r.set}/covers/card.jpg" alt="" loading="lazy"><div><h4>Round ${r.round}: <a href="https://osu.ppy.sh/beatmapsets/${r.set}#fruits">${esc(r.artist)} – ${esc(r.title)}</a></h4>
+    <p class="soft small">${shortDay(new Date(r.date))}, ${plural(new Set(r.maps.map(m => m[1])).size, 'mapper')}</p>
+    <details><summary>See the ${plural(r.maps.length, 'difficulty', 'difficulties')}</summary><ul>${r.maps.map(([id, uid, name, diff, sr]) => `<li><a href="https://osu.ppy.sh/beatmapsets/${r.set}#fruits/${id}">${esc(diff)}</a><span class="small">${stars({ sr })} by ${userLink(uid, name)}</span></li>`).join('')}</ul></details></div></li>`;
+  return `<section><h2>Speedmapping</h2><p>Everyone maps the same song for 90 minutes in a Discord voice chat. Afterwards we play all the difficulties together in multiplayer.</p>
+    <div class="next"><h3>Round ${next.round}</h3><p>${when ? `Starts ${when}.` : 'The date isn’t set yet.'} ${next.song ? `The song is <b>${esc(next.song)}</b>.` : next.voting ? 'Help pick the song below.' : ''}</p>
+    <ul class="soft small"><li>Map the part you think is the peak, or more if you have time. Any difficulty, any AR and CS, any gimmick.</li><li>Put your name in the difficulty name, like a guest difficulty.</li><li>You must be willing to have your map submitted to osu!.</li></ul>
+    <div id="songs"></div></div>
+    <h3 class="gap">Earlier rounds</h3><ul class="rounds">${past.map(round).join('')}</ul></section>`;
+}
+
+let vote; // the last answer from /api/event
+async function askSongs(body) {
+  try {
+    const r = await fetch('/api/event', body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), d = await r.json();
+    if (r.ok) vote = d;
+    return d.error ?? '';
+  } catch { return 'That didn’t go through. Check your connection and try again.'; }
+}
+async function showSongs() {
+  const error = await askSongs();
+  drawSongs(error);
+}
+function drawSongs(error = '') {
+  const box = document.getElementById('songs');
+  if (!box) return;
+  if (!vote?.ready) { box.innerHTML = error ? `<p class="soft" role="alert">${esc(error)}</p>` : next.voting ? '<p class="soft">Voting opens soon.</p>' : ''; return; }
+  const { songs, joins, admin } = vote, me = session.user, can = next.voting && joins, top = Math.max(1, ...songs.map(s => s.votes));
+  const mine = songs.find(s => s.user_id === me?.id);
+  box.innerHTML = `<h4>${next.voting ? 'Vote for the song' : 'How the vote ended'}</h4><p class="soft small">${next.voting ? 'Vote for as many as you like. Everyone can suggest one song.' : ''}</p>
+    ${songs.length ? `<ul class="songs">${songs.map(s => `<li><div class="map"><b>${esc(s.artist)} – ${esc(s.title)}</b><p>Suggested by ${userLink(s.user_id, s.username)}${s.url ? `. <a href="${esc(s.url)}" rel="nofollow noopener">Listen</a>` : ''}${next.voting && me && (s.user_id === me.id || admin) ? ` <button class="plain" data-drop="${s.id}">Remove<span class="sr"> ${esc(s.title)}</span></button>` : ''}</p><span class="bar" aria-hidden="true"><i style="width:${s.votes / top * 100}%"></i></span></div>
+      ${can ? `<button class="chip" data-vote="${s.id}" aria-pressed="${!!s.voted}" aria-label="${s.voted ? 'Take back your vote for' : 'Vote for'} ${esc(s.title)}, ${plural(s.votes, 'vote')}">${s.voted ? '✓ ' : ''}${plural(s.votes, 'vote')}</button>` : `<span class="num">${plural(s.votes, 'vote')}</span>`}</li>`).join('')}</ul>` : `<p class="soft">No songs yet.${can ? ' Suggest the first one!' : ''}</p>`}
+    <p class="miss" role="alert">${esc(error)}</p>
+    ${!next.voting ? '' : !me ? '<a class="btn main" href="/api/login?to=events">Sign in with osu! to vote</a>' : !joins ? '<p class="soft small">Voting is for Nordic players and people who have mapped in an earlier round.</p>' : mine ? '' : `<form id="song-form"><h4>Suggest a song</h4><label>Artist<input name="artist" required maxlength="100" autocomplete="off"></label><label>Title<input name="title" required maxlength="100" autocomplete="off"></label><label>Link to listen (optional)<input name="url" type="url" maxlength="300" placeholder="https://youtu.be/…" autocomplete="off"></label><button class="btn main">Suggest song</button></form>`}`;
+}
+async function changeSongs(body, focus) {
+  const buttons = main.querySelectorAll('#songs button');
+  for (const b of buttons) b.disabled = true;
+  const typed = [...main.querySelectorAll('#song-form input')].map(i => [i.name, i.value]);
+  const error = await askSongs(body);
+  drawSongs(error);
+  if (body.do !== 'suggest' || error) for (const [k, v] of typed) { const i = main.querySelector(`#song-form [name="${k}"]`); if (i) i.value = v; } // keep what was being typed
+  main.querySelector(focus)?.focus({ preventScroll: true });
+}
+
 const pages = {
   '': () => {
     const first = data.players[0], team = teamsToday()[0], week = weekly.weeks[Object.keys(weekly.weeks).sort().pop()];
@@ -221,7 +271,7 @@ const pages = {
       [`<b>${named(first)}</b> leads the Nordics with ${n(first.pp)} pp.`, 'leaderboard', 'Leaderboard'],
       [`This week’s maps are ${week.picks.map(p => `<b>${esc(week.maps[p.map].title)}</b>`).join(', ').replace(/, (?!.*, )/, ' and ')}.`, 'challenges', 'Challenges'],
       [`Newest top play: <b>${named(byId.get(latest.uid))}</b> got ${n(latest.pp)} pp on ${esc(data.maps[latest.map].title)}.`, 'feed', 'Feed'],
-      [`<b>${COUNTRY[team.c]}</b> has the strongest six players right now.`, 'tournaments', 'Tournaments'],
+      [`<b>${COUNTRY[team.c]}</b> has the strongest six players right now.`, 'events', 'Events'],
       ['Want people to play with? There’s a server for that.', 'discords', 'Discords'],
     ];
     return {
@@ -299,23 +349,27 @@ const pages = {
     };
   },
 
-  tournaments: () => {
+  events: q => {
+    const why = LOGIN[q.get('login')];
     const teams = teamsToday();
     const top = teams[0].avg;
     const today = new Date().toISOString().slice(0, 10);
     const coming = tournaments.filter(t => t.date >= today).sort((a, b) => a.date.localeCompare(b.date));
     const name = t => /^https:\/\//.test(t.url ?? '') ? `<a href="${esc(t.url)}">${esc(t.name)}</a>` : `<b>${esc(t.name)}</b>`;
     return {
-      title: 'Tournaments',
-      html: `<div class="wrap">${head('Tournaments', 'Catch tournaments to sign up for, and how each country’s team would look today.')}
-        <section><h2>Coming up</h2>${coming.length ? `<ul class="list">${coming.map(t => `<li><div class="map">${name(t)}<p>${esc(t.note ?? '')}</p></div><div class="side">${shortDay(new Date(t.date))}</div></li>`).join('')}</ul>` : '<p class="empty">Nothing listed yet. Know of one? Tell an admin and it goes here.</p>'}</section>
+      title: 'Events',
+      html: `<div class="wrap">${head('Events', 'Map a song together, and find tournaments to play in.')}
+        ${why && !session.user ? `<p class="you" role="alert">${why}</p>` : ''}
+        ${speedmapping()}
+        <section><h2>Tournaments coming up</h2>${coming.length ? `<ul class="list">${coming.map(t => `<li><div class="map">${name(t)}<p>${esc(t.note ?? '')}</p></div><div class="side">${shortDay(new Date(t.date))}</div></li>`).join('')}</ul>` : '<p class="empty">Nothing listed yet. Know of one? Tell an admin and it goes here.</p>'}</section>
         <section><h2>If teams were picked today</h2><p>The six highest-ranked players in each country. The bar is the team’s average pp. Greenland and Åland don’t have six ranked players yet.</p>
         <ul class="lineups">${teams.map(t => `<li><h3>${place(t.c)}</h3><div class="bar"><span class="heap" aria-hidden="true" style="width:${t.avg / top * 72}%"></span><span class="pp">${n(t.avg)} pp</span></div><p class="names">${t.six.map(p => `<a href="#/player/${p.id}">${esc(p.name)}</a>`).join(', ')}</p></li>`).join('')}</ul></section></div>`,
+      after: showSongs,
     };
   },
 
   discords: q => {
-    const why = { off: 'Sign-in isn’t switched on yet.', cancelled: 'You cancelled the sign-in. Nothing was shared.', expired: 'That sign-in took too long. Try again.', failed: 'osu! didn’t answer. Try again in a minute.' }[q.get('login')];
+    const why = LOGIN[q.get('login')];
     const signedIn = !!session.user;
     return {
       title: 'Discords',
@@ -373,7 +427,7 @@ const pages = {
 // ---------- routing
 let lastPath;
 function render() {
-  if (location.hash.startsWith('#/community')) history.replaceState(null, '', location.hash.replace('community', 'feed')); // the page's old name
+  for (const [old, now] of [['community', 'feed'], ['tournaments', 'events']]) if (location.hash.startsWith(`#/${old}`)) history.replaceState(null, '', location.hash.replace(old, now)); // the pages' old names
   const [path, query] = location.hash.slice(2).split('?');
   const [name, ...args] = path.split('/');
   const first = lastPath === undefined, moved = path !== lastPath;
@@ -392,7 +446,9 @@ main.addEventListener('click', e => {
   if (a) { e.preventDefault(); view.place = a.dataset.place; showAtlas(); main.querySelector(`a[data-place="${view.place}"]`)?.focus(); return; }
   const b = e.target.closest('button');
   if (!b) return;
-  if (b.dataset.place) { view.place = b.dataset.place; showAtlas(); main.querySelector(`button[data-place="${view.place}"]`).focus(); }
+  if (b.dataset.vote) changeSongs({ do: 'vote', song: +b.dataset.vote, on: b.getAttribute('aria-pressed') !== 'true' }, `[data-vote="${b.dataset.vote}"]`);
+  else if (b.dataset.drop) { if (confirm('Remove this song and its votes?')) changeSongs({ do: 'remove', song: +b.dataset.drop }, '#song-form input, [data-vote]'); }
+  else if (b.dataset.place) { view.place = b.dataset.place; showAtlas(); main.querySelector(`button[data-place="${view.place}"]`).focus(); }
   else if (b.dataset.country) { view.country = b.dataset.country; view.pages = 1; render(); main.querySelector(`[data-country="${view.country}"]`).focus(); }
   else if ('left' in b.dataset) { view.left++; showCompletion(); main.querySelector(`#left li:nth-child(${(view.left - 1) * 10 + 1}) a`)?.focus({ preventScroll: true }); }
   else if ('more' in b.dataset) { view.pages++; render(); main.querySelector('[data-more]')?.focus({ preventScroll: true }); }
@@ -408,6 +464,7 @@ main.addEventListener('input', e => {
   if (id === 'versus' && String(p.id) !== self) location.hash = `#/compare/${self}/${p.id}`;
 });
 main.addEventListener('submit', e => {
+  if (e.target.id === 'song-form') { e.preventDefault(); changeSongs({ do: 'suggest', ...Object.fromEntries(new FormData(e.target)) }, '#song-form input, [data-vote]'); return; }
   if (e.target.id !== 'me-form') return; // not the sign-out form
   e.preventDefault();
   const name = document.getElementById('me-name').value.trim(), p = data.players.find(p => p.name.toLowerCase() === name.toLowerCase());

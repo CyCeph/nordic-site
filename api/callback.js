@@ -4,11 +4,11 @@ const MONTH = 30 * 24 * 3600;
 
 export default async function handler(req, res) {
   const clear = setCookie(req, 'login_state', '', 0);
-  const fail = why => redirect(res, `/#/discords?login=${why}`, [clear]);
+  const state = cookie(req, 'login_state'), back = `/#/${state?.endsWith('.events') ? 'events' : 'discords'}`;
+  const fail = why => redirect(res, `${back}?login=${why}`, [clear]);
   if (!ready()) return fail('off');
   const q = new URL(req.url, 'http://x').searchParams;
   if (q.get('error')) return fail('cancelled');
-  const state = cookie(req, 'login_state');
   if (!q.get('code') || !state || q.get('state') !== state) return fail('expired');
   try {
     const t = await fetch(`${osu()}/oauth/token`, {
@@ -21,7 +21,7 @@ export default async function handler(req, res) {
     const u = await fetch(`${osu()}/api/v2/me`, { headers: { Authorization: `Bearer ${access_token}`, Accept: 'application/json' } });
     if (!u.ok) throw new Error(`me ${u.status}`);
     const { id, username, country_code } = await u.json();
-    redirect(res, '/#/discords', [clear, setCookie(req, 'session', seal({ id, name: username, country: country_code }, MONTH), MONTH)]);
+    redirect(res, back, [clear, setCookie(req, 'session', seal({ id, name: username, country: country_code }, MONTH), MONTH)]);
   } catch (e) {
     console.error('osu! login failed:', e.message);
     fail('failed');

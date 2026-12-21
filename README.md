@@ -24,6 +24,7 @@ Never put the secret or the invite links in the code.
 
 ## Changing things
 
+- **Speedmapping:** edit `site/events.js` to set the next round's date, open or close song voting, name the winner, or add a finished round. When a round is over, move it to `past` and raise `round`: the new round starts with an empty vote.
 - **Tournaments:** edit `site/data/tournaments.json`:
   `[{ "name": "…", "date": "2027-02-14", "url": "https://…", "note": "Sign-ups close 1 Feb" }]`
 - **Colours:** the variables at the top of `site/style.css`.
@@ -44,3 +45,4 @@ Never put the secret or the invite links in the code.
 - Any osu! account can sign in and see the invites, not only Nordic ones.
 - `node --test` checks the sign-in and the weekly map picker.
 - Star ratings next to a play include its mods (DT, HR, EZ, HT). The refresh asks osu! for each map and mod combination once and keeps the answer in `nordic.json` under `stars`; `site/mods.js` names the combinations. The feed's newly ranked maps come from the same refresh (`ranked`).
+- Song voting (`api/event.js`) keeps suggestions and votes in its own Turso database, nordic-events (tables in `db/events.sql`). The host needs `EVENTS_URL` and `EVENTS_TOKEN`, a token that can write to that database only. Without them the page says voting opens soon. To try it locally: `node test/turso.mjs 4180`, then start the site with `EVENTS_URL=http://127.0.0.1:4180` and any `EVENTS_TOKEN`.

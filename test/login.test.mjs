@@ -75,3 +75,11 @@ test('weeks and weekly picks', () => {
   assert.deepEqual(a.map(p => p.level), ['easy', 'medium', 'hard']);
   assert.ok(!pickWeekly(maps, '2026-W52', a.map(p => p.map)).some(p => a.some(q => q.map === p.map)));
 });
+
+test('signing in to vote leads back to Events', async () => {
+  const start = await go('/api/login?to=events'), state = new URL(start.headers.get('location')).searchParams.get('state');
+  const jar = start.headers.getSetCookie()[0].split(';')[0];
+  assert.equal((await go(`/api/callback?code=abc&state=${state}`, jar)).headers.get('location'), '/#/events');
+  assert.equal((await go('/api/callback?error=x', jar)).headers.get('location'), '/#/events?login=cancelled');
+  assert.doesNotMatch(new URL((await go('/api/login?to=https://evil.com')).headers.get('location')).searchParams.get('state'), /evil/);
+});
