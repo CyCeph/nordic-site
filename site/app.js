@@ -37,7 +37,9 @@ const cover = m => `<img class="cover" src="https://assets.ppy.sh/beatmaps/${m.s
 // The rating with the play's own mods, or without mods while osu!'s number for them isn't in yet
 const starsOf = s => ({ sr: data.stars?.[`${s.map}:${starKey(s.mods)}`]?.[0] ?? data.maps[s.map]?.sr ?? s.m?.sr });
 const mapText = (id, m, extra = '', rated = m) => `<div class="map"><a href="#/map/${id}">${esc(m.artist)} – ${esc(m.title)}</a><p>${stars(rated)} ${esc(m.diff)}${extra}</p></div>`;
-const scoreLine = s => [s.mods && `+${s.mods}`, `${s.acc.toFixed(2)}%`, s.miss ? plural(s.miss, 'miss', 'misses') : 'no misses'].filter(Boolean).join(', ');
+const ORDER = ['EZ', 'NF', 'HT', 'DC', 'HD', 'DT', 'NC', 'HR', 'FL']; // osu! sends the same mods as both DTEZ and EZDT
+const modLine = mods => (mods.match(/../g) ?? []).sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99)).join('');
+const scoreLine = s => [s.mods && `+${modLine(s.mods)}`, `${s.acc.toFixed(2)}%`, s.miss ? plural(s.miss, 'miss', 'misses') : 'no misses'].filter(Boolean).join(', ');
 const date = (d, o) => d.toLocaleDateString('en-GB', { timeZone: 'UTC', ...o });
 const longDay = d => date(d, { weekday: 'long', day: 'numeric', month: 'long' });
 const shortDay = d => date(d, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -66,7 +68,7 @@ function rows() {
   const moved = data.players.some(p => p.change != null); // needs a week of history
   const change = p => moved ? `<td class="r opt ${p.change > 0 ? 'up' : 'soft'}">${p.change > 0 ? '+' : ''}${n(p.change ?? 0)}</td>` : '';
   return `<table><thead><tr><th>#</th><th>Player</th><th class="opt">Country</th><th class="r">pp</th>${moved ? '<th class="r opt">This week</th>' : ''}<th class="r opt">Accuracy</th><th class="r opt">Plays</th></tr></thead><tbody>
-    ${list.slice(0, size).map(({ p, i }) => `<tr${p.id === me ? ' class="me"' : ''}><td class="pos">${i}</td><td>${who(p, marked(p))}</td><td class="opt">${place(p.country)}</td><td class="r pp">${n(p.pp)}</td>${change(p)}<td class="r opt">${p.acc.toFixed(2)}%</td><td class="r opt">${n(p.plays)}</td></tr>`).join('')}
+    ${list.slice(0, size).map(({ p, i }) => `<tr${p.id === me ? ' class="me"' : ''}><td class="pos">${i}</td><td>${who(p, marked(p))}</td><td class="opt">${place(p.country)}</td><td class="r pp">${n(p.pp)}</td>${change(p)}<td class="r pct opt">${p.acc.toFixed(2)}%</td><td class="r opt">${n(p.plays)}</td></tr>`).join('')}
     </tbody></table>${more(list.length, size, 'Show more players')}`;
 }
 
@@ -79,7 +81,7 @@ function scoreRows() {
   if (!list.length) return `<p class="empty">No player called “${esc(view.find)}” here. This list covers the top 50 by ranked score in each country.</p>`;
   const link = p => byId.has(p.id) ? `#/player/${p.id}` : `https://osu.ppy.sh/users/${p.id}/fruits`;
   return `<table><thead><tr><th>#</th><th>Player</th><th class="opt">Country</th><th class="r">Ranked score</th><th class="r opt">pp</th><th class="r opt">Accuracy</th><th class="r opt">Plays</th></tr></thead><tbody>
-    ${list.slice(0, size).map(({ p, i }) => `<tr${p.id === me ? ' class="me"' : ''}><td class="pos">${i}</td><td><span class="who"><img src="https://a.ppy.sh/${p.id}" alt="" loading="lazy" width="36" height="36"><a href="${link(p)}">${esc(p.name)}</a></span></td><td class="opt">${place(p.country)}</td><td class="r pp">${n(p.score)}</td><td class="r opt">${n(p.pp)}</td><td class="r opt">${p.acc.toFixed(2)}%</td><td class="r opt">${n(p.plays)}</td></tr>`).join('')}
+    ${list.slice(0, size).map(({ p, i }) => `<tr${p.id === me ? ' class="me"' : ''}><td class="pos">${i}</td><td><span class="who"><img src="https://a.ppy.sh/${p.id}" alt="" loading="lazy" width="36" height="36"><a href="${link(p)}">${esc(p.name)}</a></span></td><td class="opt">${place(p.country)}</td><td class="r pp">${n(p.score)}</td><td class="r opt">${n(p.pp)}</td><td class="r pct opt">${p.acc.toFixed(2)}%</td><td class="r opt">${n(p.plays)}</td></tr>`).join('')}
     </tbody></table>${more(list.length, size, 'Show more players')}`;
 }
 const board = () => view.by === 'score' ? scoreRows() : rows();
@@ -380,7 +382,7 @@ const pages = {
     const card = ({ level, map }) => {
       const m = week.maps[map], s = week.scores.map(score).filter(s => s.map === map && byId.has(s.uid)).sort((a, b) => b.acc - a.acc);
       return `<article><img src="https://assets.ppy.sh/beatmaps/${m.set}/covers/card.jpg" alt=""><h3>${LEVEL[level]}</h3>${mapText(map, m, `, ${clock(m.len)}`)}
-        ${s.length ? `<ol>${s.slice(0, 5).map(s => `<li>${who(byId.get(s.uid))}<span class="num">${s.acc.toFixed(2)}%</span></li>`).join('')}</ol>` : '<p class="soft small">No passes yet. The first one is up for grabs.</p>'}</article>`;
+        ${s.length ? `<ol>${s.slice(0, 5).map(s => `<li>${who(byId.get(s.uid))}<span>${s.acc.toFixed(2)}%</span></li>`).join('')}</ol>` : '<p class="soft small">No passes yet. The first one is up for grabs.</p>'}</article>`;
     };
     return {
       title: 'Challenges',
