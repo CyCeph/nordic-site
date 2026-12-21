@@ -148,6 +148,25 @@ tbody tr.me { background: var(--you); }
 .facts div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
 .facts dt { font-size: .875rem; color: var(--soft); }
 .facts dd { margin: 0; font-weight: 750; font-size: 1.125rem; }
+
+/* what the top plays say about a player */
+.traits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3rem 3.5rem; margin-bottom: 3rem; }
+.traits section { display: flex; flex-direction: column; margin: 0; }
+.style { display: grid; gap: 1.1rem; margin: 1.25rem 0; }
+.style div { display: grid; grid-template-columns: 6rem minmax(0, 1fr) 3rem; gap: 1rem; align-items: center; }
+.style dd { margin: 0; font-weight: 750; text-align: right; }
+.style .track { height: .5rem; padding-inline: .5rem; border-radius: 99px; background: var(--line); }
+.track span { position: relative; display: block; height: 100%; }
+.track i, .track u { position: absolute; top: 50%; transform: translate(-50%, -50%); }
+.track i { width: 1rem; height: 1rem; border-radius: 50%; background: var(--action); }
+.track u { width: 2px; height: 1.15rem; background: var(--soft); }
+.when { display: flex; gap: .4rem; height: 12rem; margin: 1.25rem 0 0; padding: 0; list-style: none; }
+.when li { display: flex; flex: 1; flex-direction: column; justify-content: flex-end; min-width: 0; font-size: .875rem; text-align: center; }
+.when i { flex: none; height: calc((100% - 3rem) * var(--part)); min-height: 3px; border-radius: 5px 5px 0 0; background: var(--action); }
+.when .none { background: var(--line); border-radius: 0; }
+.when span { padding-top: .3rem; color: var(--soft); }
+@media (max-width: 960px) { .traits { grid-template-columns: minmax(0, 1fr); gap: 2.5rem; } }
+@media (max-width: 350px) { .when { gap: .15rem; } .when li { font-size: .75rem; } .style div { gap: .75rem; } }
 .back { display: inline-block; margin-top: 1.5rem; }
 
 .lineups { display: grid; margin-top: 1.25rem; list-style: none; padding: 0; }

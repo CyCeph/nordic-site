@@ -43,6 +43,36 @@ const scoreLine = s => [s.mods && `+${modLine(s.mods)}`, `${s.acc.toFixed(2)}%`,
 const date = (d, o) => d.toLocaleDateString('en-GB', { timeZone: 'UTC', ...o });
 const longDay = d => date(d, { weekday: 'long', day: 'numeric', month: 'long' });
 const shortDay = d => date(d, { day: 'numeric', month: 'short', year: 'numeric' });
+// What a player's top plays say about them. Too few plays say nothing, so those players get neither section.
+const ENOUGH = 20;
+const lengthOf = s => data.maps[s.map].len * (/DT|NC/.test(s.mods) ? 2 / 3 : /HT|DC/.test(s.mods) ? 4 / 3 : 1);
+const mean = (list, f) => list.reduce((sum, s) => sum + f(s), 0) / list.length;
+const percent = x => `${Math.round(x)}%`;
+const TRAITS = [
+  ['Stars', s => starsOf(s).sr, x => x.toFixed(2)],
+  ['Map length', lengthOf, x => clock(Math.round(x))],
+  ['No mods', s => s.mods ? 0 : 100, percent],
+  ['No misses', s => s.miss ? 0 : 100, percent],
+];
+let scales; // per trait: the Nordic average, and the lowest and highest player as the ends of the bar
+const traitScales = () => scales ??= TRAITS.map(([, f]) => {
+  const each = [...plays.values()].filter(l => l.length >= ENOUGH).map(l => mean(l, f));
+  return { avg: mean(each, x => x), min: Math.min(...each), max: Math.max(...each) };
+});
+const playstyle = list => {
+  const makers = new Map();
+  for (const s of list) { const name = data.maps[s.map].mapper; makers.set(name, (makers.get(name) ?? 0) + 1); }
+  const [maker, made] = [...makers].sort((a, b) => b[1] - a[1])[0];
+  const at = (x, { min, max }) => `${((x - min) / (max - min || 1) * 100).toFixed(1)}%`;
+  return `<section><h2>Playstyle</h2><p>From the top ${list.length}. The line is the Nordic average.</p>
+    <dl class="style">${TRAITS.map(([label, f, show], i) => { const x = mean(list, f), scale = traitScales()[i], avg = `Nordic average ${show(scale.avg)}`; return `<div><dt>${label}</dt><dd class="track" role="img" aria-label="${avg}" title="${avg}"><span><u style="left:${at(scale.avg, scale)}"></u><i style="left:${at(x, scale)}"></i></span></dd><dd>${show(x)}</dd></div>`; }).join('')}</dl>
+    ${made > 1 ? `<p>Most played mapper: <b>${esc(maker)}</b>, ${plural(made, 'map')}</p>` : ''}</section>`;
+};
+const whenSet = list => {
+  const years = list.map(s => s.date.getUTCFullYear()), from = Math.min(...years), to = Math.max(new Date().getFullYear(), ...years);
+  const counts = Array.from({ length: to - from + 1 }, (_, i) => years.filter(y => y === from + i).length), top = Math.max(...counts);
+  return `<section><h2>When the top ${list.length} was set</h2><ol class="when">${counts.map((k, i) => `<li><b>${k || ''}</b><i class="${k ? '' : 'none'}" style="--part:${(k / top).toFixed(3)}"></i><span>${counts.length > 9 ? `’${String(from + i).slice(2)}` : from + i}</span></li>`).join('')}</ol></section>`;
+};
 const head = (title, text) => `<div class="head"><h1>${title}</h1>${text ? `<p>${text}</p>` : ''}</div>`;
 const chips = () => `<div class="chips" role="group" aria-label="Country"><button class="chip" data-country="all" aria-pressed="${view.country === 'all'}">All</button>${Object.keys(COUNTRY).map(c => `<button class="chip" data-country="${c}" aria-pressed="${view.country === c}">${place(c)}</button>`).join('')}</div>`;
 const picker = (id, label) => `<div class="tools"><label class="sr" for="${id}">${label}</label><input id="${id}" data-list="players" placeholder="${label}" autocomplete="off"></div>`;
@@ -559,6 +589,7 @@ const pages = {
         ${session.user || APART.has(p.id) ? '' : `<p class="note">Saved in this browser only.${session.ready ? ' <a href="/api/login">Sign in</a> to make it yours for real.' : ''}</p>`}</div></div>
         ${ABOUT[p.id] ? `<p class="about">${ABOUT[p.id]}</p>` : ''}
         <dl class="facts">${Object.entries(facts).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+        ${list.length >= ENOUGH ? `<div class="traits">${playstyle(list)}${whenSet(list)}</div>` : ''}
         <section><h2>Top plays</h2>${list.length ? `${picker('versus', 'Compare with…')}<ul class="list">${list.slice(0, size).map(s => `<li>${cover(data.maps[s.map])}${mapText(s.map, data.maps[s.map], `, ${scoreLine(s)}`, starsOf(s))}<div class="side"><span class="pp">${n(s.pp)} pp</span><span class="opt">${shortDay(s.date)}</span></div></li>`).join('')}</ul>${more(list.length, size, 'Show more plays')}` : '<p class="empty">Top plays are collected for the 25 best players in each country. The osu! profile has the rest.</p>'}</section></div>`,
     };
   },
