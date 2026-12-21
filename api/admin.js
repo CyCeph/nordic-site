@@ -1,10 +1,11 @@
 // The Admin page: roles, tournaments coming up, the notice on top of the site, Discord invites and swapped weekly maps (tables in db/events.sql).
-// GET tells anyone signed in their own role, and gives the owner and admins the lists.
+// GET tells anyone signed in their own role, and gives moderators and up the lists they can change.
+// Moderators can't see or change roles and Discord invites.
 // POST: { do: 'role', who: 'osu! name or profile link', role }, { do: 'unrole', user }, { do: 'tournament', name, url, date, note }, { do: 'untournament', id },
 //   { do: 'notice', text, url }, { do: 'server', place, url }, { do: 'map', week, level, map: 'link, or empty for the automatic pick' }
 // Only the owner (site/events.js) can make, change or remove admins, and the owner's own role can't be changed here.
 import { cookie, json, open, osu } from './_session.js';
-import { PLACES, ROLES, body, invites, manages, on, query, roleOf, settings, site, text } from './_events.js';
+import { PLACES, ROLES, body, invites, looksAfter, manages, on, query, roleOf, settings, site, text } from './_events.js';
 import { owners } from '../site/events.js';
 
 const lists = [
@@ -101,15 +102,16 @@ export default async function handler(req, res) {
     const role = await roleOf(me.id);
     let sql = [], did;
     if (req.method === 'POST') {
-      if (!manages(role)) return json(res, 403, { error: 'Only admins can do that.' });
+      if (!looksAfter(role)) return json(res, 403, { error: 'Only admins and moderators can do that.' });
       const b = await body(req, res);
       if (!b) return;
+      if (!manages(role) && !['notice', 'map', 'tournament', 'untournament'].includes(b.do)) return json(res, 403, { error: 'Only admins can do that.' });
       const c = await change(b, me, role);
       if (Array.isArray(c)) return json(res, c[0], { error: c[1] });
       sql = [c.sql]; did = c.did;
-    } else if (!manages(role)) return json(res, 200, { ready: true, role });
+    } else if (!looksAfter(role)) return json(res, 200, { ready: true, role });
     const [people, tournaments, saved] = (await query([...sql, ...lists])).slice(-3);
-    json(res, 200, { ready: true, role, did, owners, people, tournaments, servers: invites(saved), site: site(saved) });
+    json(res, 200, { ready: true, role, did, tournaments, site: site(saved), ...manages(role) && { owners, people, servers: invites(saved) } });
   } catch (e) {
     console.error(e);
     json(res, 502, { ready: true, error: 'That didn’t go through. Try again in a minute.' });

@@ -27,6 +27,7 @@ export async function roleOf(id) {
   return (await query([['SELECT role FROM roles WHERE user_id = ?', id]]))[0][0]?.role ?? null;
 }
 export const manages = role => role === 'owner' || role === 'admin';
+export const looksAfter = role => manages(role) || role === 'moderator'; // the notice, weekly maps and tournaments
 
 export const text = v => typeof v === 'string' ? v.normalize('NFC').replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim() : '';
 

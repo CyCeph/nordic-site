@@ -28,14 +28,21 @@ const get = async (id, path = '/') => (await fetch(base + path, { headers: id ? 
 const post = async (id, body, type = 'application/json') => { const r = await fetch(base, { method: 'POST', headers: { ...id && { cookie: user(id) }, 'Content-Type': type }, body: JSON.stringify(body) }); return { status: r.status, ...await r.json() }; };
 const give = (who, role) => ({ do: 'role', who, role }), cup = { do: 'tournament', name: 'Nordic Cup', url: 'https://osu.ppy.sh/x', date: '2099-01-10', note: '2v2' };
 
-test('only admins see the lists or change anything', async () => {
+test('moderators look after the site, admins also change roles and invites, and nobody else changes anything', async () => {
   assert.deepEqual(await get(), { ready: true, role: null });
   assert.deepEqual(await get(11), { ready: true, role: null });
   assert.equal((await post(0, give('Eleven', 'admin'))).status, 401);
   assert.equal((await post(owner, give('Eleven', 'admin'), 'text/plain')).status, 415);
   await post(owner, give('Eleven', 'moderator')); await post(owner, give('Twelve', 'organizer'));
-  for (const id of [11, 12, 99]) for (const b of [give('Eleven', 'admin'), { do: 'unrole', user: 11 }, cup, { do: 'untournament', id: 1 }]) assert.equal((await post(id, b)).status, 403);
-  assert.deepEqual(await get(11), { ready: true, role: 'moderator' });
+  const upkeep = [cup, { do: 'untournament', id: 1 }, { do: 'notice', text: 'hi' }, { do: 'notice', text: '' }, { do: 'map', week: '2026-W01', level: 'easy', map: '' }];
+  const power = [...['admin', 'organizer', 'moderator'].map(r => give('Eleven', r)), { do: 'unrole', user: 12 }, { do: 'server', place: 'NO', url: '' }, { do: 'nonsense' }, {}];
+  for (const id of [12, 99]) for (const b of [...upkeep, ...power]) assert.equal((await post(id, b)).status, 403);
+  for (const b of upkeep) assert.equal((await post(11, b)).status, 200, b.do);
+  for (const b of power) assert.equal((await post(11, b)).status, 403, b.do);
+  assert.deepEqual(await get(12), { ready: true, role: 'organizer' });
+  const seen = await get(11);
+  assert.deepEqual(Object.keys(seen).sort(), ['ready', 'role', 'site', 'tournaments']); // no roles, no invites
+  assert.ok(!JSON.stringify(seen).includes('discord.gg'));
   assert.deepEqual((await get(owner)).people, [{ id: 11, name: 'Eleven', role: 'moderator' }, { id: 12, name: 'Twelve', role: 'organizer' }]);
 });
 

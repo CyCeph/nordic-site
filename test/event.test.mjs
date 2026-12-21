@@ -132,3 +132,18 @@ test('an event organizer can open and close sign-ups', async () => {
 test('nobody is told who voted, not even an admin', async () => {
   for (const s of (await get(user(4586304))).songs) assert.deepEqual(Object.keys(s).sort(), ['artist', 'by_admin', 'id', 'title', 'url', 'user_id', 'username', 'voted', 'votes']);
 });
+
+test('a moderator can take people off the round and let them back, but not run it', async () => {
+  const mod = user(4023183), names = async c => (await get(c)).people.map(p => [p.id, p.removed]);
+  await role(8, 'organizer');
+  await post(user(8), { do: 'round', date: '', signups: true, voting: true, song: '' });
+  await post(user(20), { do: 'join', on: true });
+  assert.equal((await post(user(21), { do: 'let', user: 20, on: false })).status, 403);
+  assert.equal((await post(mod, { do: 'let', user: 20, on: false })).status, 200);
+  assert.ok(!(await names('')).some(([id]) => id === 20)); // others don't see who was taken off
+  assert.deepEqual((await names(mod)).find(([id]) => id === 20), [20, 1]);
+  assert.equal((await post(mod, { do: 'let', user: 20, on: true })).status, 200);
+  assert.ok((await names('')).some(([id]) => id === 20));
+  assert.equal((await post(mod, { do: 'round', date: '', signups: false, voting: false, song: '' })).status, 403);
+  await role(8);
+});

@@ -309,14 +309,14 @@ async function showSongs() {
 }
 const localTime = iso => { const d = new Date(iso); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); }; // for <input type="datetime-local">
 // only admins and event organizers get this; the server checks it again
-const roundForm = (now, songs, people, said) => `<details id="manage"><summary>Manage round ${next.round}</summary><form id="round-form"><p class="soft small">Only admins and event organizers see this.</p>
+const roundForm = (now, songs, people, said, runs) => `<details id="manage"><summary>Manage round ${next.round}</summary>${runs ? `<form id="round-form"><p class="soft small">Only admins and event organizers see this.</p>
     <label>Start, in your own time zone<input name="date" type="datetime-local" value="${now.date ? localTime(now.date) : ''}"></label>
     <label class="check"><input name="signups" type="checkbox" ${now.signups ? 'checked' : ''}> Sign-ups are open</label>
     <label class="check"><input name="voting" type="checkbox" ${now.voting ? 'checked' : ''}> Voting is open</label>
     <label>Winning song<input name="song" maxlength="200" data-list="songs" autocomplete="off" value="${esc(now.song ?? '')}"></label>
     <p class="soft small">Leave empty until it’s decided. Filling it in closes the vote.</p>
-    <button class="btn main">Save round</button><p role="status">${esc(said)}</p></form>
-    ${people.length ? `<h4>Who takes part</h4><ul class="people">${people.map(p => `<li>${userLink(p.id, p.name)}${p.removed ? ' <span class="soft small">taken off the list</span>' : ''}<button class="plain" data-let="${p.id}" data-on="${p.removed ? 1 : ''}">${p.removed ? 'Let back in' : 'Take off'}<span class="sr"> ${esc(p.name)}</span></button></li>`).join('')}</ul>` : ''}</details>`;
+    <button class="btn main">Save round</button><p role="status">${esc(said)}</p></form>` : ''}
+    ${people.length ? `<h4>Who takes part</h4><ul class="people">${people.map(p => `<li>${userLink(p.id, p.name)}${p.removed ? ' <span class="soft small">taken off the list</span>' : ''}<button class="plain" data-let="${p.id}" data-on="${p.removed ? 1 : ''}">${p.removed ? 'Let back in' : 'Take off'}<span class="sr"> ${esc(p.name)}</span></button></li>`).join('')}</ul>` : runs ? '' : '<p class="soft small">Nobody has joined yet.</p>'}</details>`;
 function drawSongs(error = '', said = '') {
   const box = document.getElementById('songs');
   if (!box) return;
@@ -333,7 +333,7 @@ function drawSongs(error = '', said = '') {
       ${can ? `<button class="chip" data-vote="${s.id}" aria-pressed="${!!s.voted}" aria-label="${s.voted ? 'Take back your vote for' : 'Vote for'} ${esc(s.title)}, ${plural(s.votes, 'vote')}">${s.voted ? '✓ ' : ''}${plural(s.votes, 'vote')}</button>` : `<span class="num">${plural(s.votes, 'vote')}</span>`}</li>`).join('')}</ul>` : '<p class="soft">No songs yet.</p>'}
     <p class="miss" role="alert">${esc(error)}</p>
     ${admin || can && !mine ? `<form id="song-form"><h4>${admin ? 'Add a song' : 'Suggest a song'}</h4><label>Artist<input name="artist" required maxlength="100" autocomplete="off"></label><label>Title<input name="title" required maxlength="100" autocomplete="off"></label><label>Link to listen (optional)<input name="url" type="url" maxlength="300" placeholder="https://youtu.be/…" autocomplete="off"></label><button class="btn main">${admin ? 'Add song' : 'Suggest song'}</button></form>` : ''}
-    ${admin ? roundForm(now, songs, people, said) : ''}`;
+    ${removes ? roundForm(now, songs, people, said, admin) : ''}`;
 }
 async function changeSongs(body, focus) {
   const buttons = main.querySelectorAll('#songs button');
@@ -350,6 +350,8 @@ async function changeSongs(body, focus) {
 // ---------- the Admin page. The server checks every change again (api/admin.js)
 let staff; // the last answer from /api/admin
 const manages = () => staff?.role === 'owner' || staff?.role === 'admin';
+const looksAfter = () => manages() || staff?.role === 'moderator';
+const staffTabs = () => Object.entries(STAFF).filter(([k]) => manages() || !['roles', 'discords'].includes(k));
 const ROLE = { admin: 'Admin', organizer: 'Event organizer', moderator: 'Moderator' };
 async function askStaff(body) {
   try {
@@ -361,7 +363,9 @@ async function askStaff(body) {
 function drawStaff(where = '', error = '') {
   const box = document.getElementById('staff');
   if (!box) return;
-  if (!manages()) { box.innerHTML = `<p class="empty">${error ? esc(error) : !session.user ? '<a href="/api/login">Sign in with osu!</a> to open this page.' : 'Only admins can open this page.'}</p>`; return; }
+  const seg = document.getElementById('staff-tabs');
+  seg.innerHTML = looksAfter() ? staffTabs().map(([k, label]) => `<a class="chip" href="#/admin${k && `/${k}`}" aria-current="${k === view.staff ? 'page' : 'false'}">${label}</a>`).join('') : '';
+  if (!looksAfter() || !staffTabs().some(([k]) => k === view.staff)) { box.innerHTML = `<p class="empty">${error ? esc(error) : !session.user ? '<a href="/api/login">Sign in with osu!</a> to open this page.' : looksAfter() ? 'Only admins can open this part.' : 'Only admins and moderators can open this page.'}</p>`; return; }
   const owner = staff.role === 'owner', today = new Date().toISOString().slice(0, 10);
   const roles = Object.keys(ROLE).filter(r => owner || r !== 'admin'), choice = (label, name, options, now) => `<fieldset class="choice"><legend>${label}</legend>${options.map(([v, text]) => `<label><input type="radio" name="${name}" value="${v}" ${v === now ? 'checked' : ''}><span class="chip">${text}</span></label>`).join('')}</fieldset>`;
   const face = (id, name) => `<span class="who"><img src="https://a.ppy.sh/${+id}" alt="" loading="lazy" width="36" height="36">${userLink(id, name)}</span>`;
@@ -378,7 +382,7 @@ function drawStaff(where = '', error = '') {
       <ul class="list staff">${staff.owners.map(id => `<li>${face(id, byId.get(id)?.name ?? 'Owner')}<span class="soft">Owner</span></li>`).join('')}${staff.people.map(p => `<li>${face(p.id, p.name)}${p.role === 'admin' && !owner ? '<span class="soft">Admin</span>' : `<span class="chips" role="group" aria-label="Role for ${esc(p.name)}">${roles.map(r => `<button class="chip" data-give="${r}" data-user="${p.id}" aria-pressed="${r === p.role}">${ROLE[r]}</button>`).join('')}</span><button class="plain" data-unrole="${p.id}" data-name="${esc(p.name)}">Remove<span class="sr"> ${esc(p.name)}</span></button>`}</li>`).join('')}</ul>
       ${said('role')}
       <form id="role-form" class="fields"><h3>Give someone a role</h3>${field('osu! name or profile link', 'name="who" required maxlength="100" data-list="players"')}${choice('Role', 'role', roles.map(r => [r, ROLE[r]]), 'moderator')}<button class="btn main">Give role</button></form>
-      <dl class="can"><dt>Admin</dt><dd>Everything on the Admin page, plus all that organizers and moderators can do. Only the owner can add or remove admins.</dd><dt>Event organizer</dt><dd>Runs the speedmapping round: date, sign-ups, voting, songs and who takes part.</dd><dt>Moderator</dt><dd>Removes song suggestions.</dd></dl></section>`,
+      <dl class="can"><dt>Admin</dt><dd>Everything, including roles and Discord links. Only the owner can add or remove admins.</dd><dt>Event organizer</dt><dd>Runs the speedmapping round: date, sign-ups, voting, songs and who takes part.</dd><dt>Moderator</dt><dd>Looks after the site: the notice, weekly maps, upcoming tournaments, song suggestions and who takes part in the round.</dd></dl></section>`,
     challenges: () => `<section><h2>Maps of week ${+week.key.slice(6)}</h2><p>Swap a map if this week’s pick is a bad one. Passes on the old map stop counting.</p>
       <ul class="list">${week.picks.map(p => { const m = week.maps[p.map]; return `<li>${cover(m)}${mapText(p.map, m, `. ${LEVEL[p.level]}`)}${p.map !== p.auto ? `<button class="plain" data-unmap="${p.level}">Undo<span class="sr"> the swap of ${esc(m.title)}</span></button>` : ''}</li>`; }).join('')}</ul>
       ${said('map')}
@@ -411,6 +415,7 @@ function applySite(s) {
 }
 const roundState = () => vote?.ready ? `${vote.now.date ? `Starts ${new Date(vote.now.date).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })}` : 'No date yet'}. Sign-ups are ${vote.now.signups ? 'open' : 'closed'}, voting is ${vote.now.voting ? 'open' : 'closed'}, ${plural(vote.people.filter(p => !p.removed).length, 'person', 'people')} taking part.` : '';
 async function showStaff() {
+  if (staff) drawStaff(); // what we know already, so the tabs don't blink
   const [error] = await Promise.all([askStaff(), askSongs()]);
   drawStaff('', error);
 }
@@ -425,7 +430,7 @@ async function changeStaff(body, focus) {
 }
 
 const pages = {
-  admin: (q, tab = '') => !Object.hasOwn(STAFF, tab) ? missing('That page doesn’t exist.') : (view.staff = tab, { title: 'Admin', html: `<div class="wrap">${head('Admin')}<div class="seg" role="group" aria-label="Show">${Object.entries(STAFF).map(([k, label]) => `<a class="chip" href="#/admin${k && `/${k}`}" aria-current="${k === tab ? 'page' : 'false'}">${label}</a>`).join('')}</div><div id="staff"><p class="empty">Loading…</p></div></div>`, after: showStaff }),
+  admin: (q, tab = '') => !Object.hasOwn(STAFF, tab) ? missing('That page doesn’t exist.') : (view.staff = tab, { title: 'Admin', html: `<div class="wrap">${head('Admin')}<div class="seg" role="group" aria-label="Show" id="staff-tabs"></div><div id="staff"><p class="empty">Loading…</p></div></div>`, after: showStaff }),
   '': () => {
     const first = data.players[0], team = teamsToday()[0], week = weekly.weeks[Object.keys(weekly.weeks).sort().pop()];
     const latest = [...plays.values()].flat().reduce((a, s) => s.date > a.date ? s : a);
@@ -766,7 +771,7 @@ try {
   addEventListener('hashchange', render);
   getLive().catch(() => {});
   json('/api/site').then(s => { applySite(s); if (Object.keys(s.weeks).length && /^#?\/?(challenges)?$/.test(location.hash.replace('#/', '')) && !main.querySelector('input:focus')) render(); }).catch(() => {});
-  if (session.user) askStaff().then(() => { if (manages()) document.getElementById('account').insertAdjacentHTML('afterbegin', '<a class="icon" href="#/admin">Admin</a> '); });
+  if (session.user) askStaff().then(() => { if (looksAfter()) document.getElementById('account').insertAdjacentHTML('afterbegin', '<a class="icon" href="#/admin">Admin</a> '); });
   setInterval(checkLive, EVERY);
   addEventListener('hashchange', checkLive);
   document.addEventListener('visibilitychange', checkLive);

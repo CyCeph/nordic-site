@@ -1,7 +1,7 @@
 // Song suggestions and votes for the next speedmapping round (site/events.js, tables in db/events.sql).
 // Only people who joined the round can vote; admins add songs freely, others who joined suggest one each.
 // GET gives the list; POST changes it: { do: 'join', on }, { do: 'suggest', artist, title, url }, { do: 'vote', song, on }, { do: 'remove', song },
-// and for admins { do: 'round', date, signups, voting, song }, { do: 'let', user, on } (take someone off the list, or let them back)
+// for organizers { do: 'round', date, signups, voting, song }, and for moderators too { do: 'let', user, on } (take someone off the list, or let them back)
 // GET also carries the tournaments coming up, which admins set on the Admin page (api/admin.js).
 import { cookie, json, open } from './_session.js';
 import { body, manages, on, query, roleOf, text } from './_events.js';
@@ -39,7 +39,7 @@ function change(b, me) {
     ? ['INSERT OR IGNORE INTO participants (round, user_id, username, joined_at) VALUES (?, ?, ?, ?)', next.round, me.id, me.name, now]
     : ['DELETE FROM participants WHERE round = ? AND user_id = ? AND removed = 0', next.round, me.id], forget(me.id)] };
   if (b.do === 'let') {
-    if (!admin) return [403, 'Only admins can change who takes part.'];
+    if (!removes(me)) return [403, 'Only organizers and moderators can change who takes part.'];
     const user = Number.isSafeInteger(b.user) ? b.user : 0;
     return { sql: [['UPDATE participants SET removed = ? WHERE round = ? AND user_id = ?', b.on ? 0 : 1, next.round, user], ...b.on ? [] : [forget(user)]] };
   }
@@ -97,7 +97,7 @@ export default async function handler(req, res) {
     }
     const [round, all, songs, tournaments] = (await query([...sql, saved, people, list(me?.id ?? 0), coming])).slice(-4);
     const admin = !!me && runs(me), mine = all.find(p => p.id === me?.id);
-    json(res, 200, { ready: true, joins: !!me && joins(me), removes: !!me && removes(me), admin, taking: !!mine && !mine.removed, off: !!mine?.removed, now: current(round), people: all.filter(p => admin || !p.removed), songs, tournaments });
+    json(res, 200, { ready: true, joins: !!me && joins(me), removes: !!me && removes(me), admin, taking: !!mine && !mine.removed, off: !!mine?.removed, now: current(round), people: all.filter(p => me && removes(me) || !p.removed), songs, tournaments });
   } catch (e) {
     console.error(e);
     json(res, 502, { ready: true, error: 'The vote list didn’t answer. Try again in a minute.' });
