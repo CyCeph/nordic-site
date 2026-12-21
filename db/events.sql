@@ -41,3 +41,31 @@ CREATE TABLE votes (
   user_id   INTEGER NOT NULL,                  -- osu! id
   PRIMARY KEY (song_id, user_id)
 );
+
+-- Who helps run the site, set on the Admin page. The owner is in site/events.js and never in here.
+CREATE TABLE roles (
+  user_id   INTEGER PRIMARY KEY,               -- osu! id
+  username  TEXT    NOT NULL,
+  role      TEXT    NOT NULL CHECK (role IN ('admin', 'organizer', 'moderator')),
+  added_by  INTEGER NOT NULL,                  -- osu! id
+  added_at  TEXT    NOT NULL                   -- ISO 8601 UTC
+);
+
+-- Tournaments coming up, set on the Admin page. The site stops showing one after its day.
+CREATE TABLE tournaments (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  name      TEXT    NOT NULL,
+  url       TEXT    NOT NULL DEFAULT '',
+  date      TEXT    NOT NULL,                  -- YYYY-MM-DD, the day it starts
+  note      TEXT    NOT NULL DEFAULT '',
+  added_by  INTEGER NOT NULL,                  -- osu! id
+  added_at  TEXT    NOT NULL
+);
+
+-- What admins set for the whole site: the notice, Discord invites and swapped weekly maps (keys in api/_events.js)
+CREATE TABLE settings (
+  key         TEXT PRIMARY KEY,
+  value       TEXT    NOT NULL,                -- '' = taken away
+  updated_by  INTEGER NOT NULL,                -- osu! id
+  updated_at  TEXT    NOT NULL
+);

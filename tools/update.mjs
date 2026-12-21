@@ -186,9 +186,12 @@ async function main() {
   // Weekly maps: keep this week's picks and collect passes of them
   const weekly = await load('weekly.json', { weeks: {} });
   const key = isoWeek(now);
-  const used = Object.values(weekly.weeks).flatMap(w => w.picks.map(p => p.map));
+  const used = Object.values(weekly.weeks).flatMap(w => [...w.picks.map(p => p.map), ...Object.keys(w.maps).map(Number)]);
   const week = weekly.weeks[key] ??= { picks: pickWeekly(maps, key, used), maps: {}, scores: [] };
   for (const p of week.picks) week.maps[p.map] ??= maps[p.map];
+  // Maps an admin swapped in on the website count too. The page itself shows them instead of the pick
+  try { for (const x of Object.values((await (await fetch('https://ctbnordic.com/api/site', { signal: AbortSignal.timeout(10e3) })).json()).weeks?.[key] ?? {})) week.maps[x.map] = x.info; }
+  catch (e) { console.error('No swapped weekly maps this time:', e.message); }
   for (const s of recent) {
     const id = s.beatmap_id ?? s.beatmap.id;
     if (!week.maps[id] || isoWeek(new Date(s.ended_at)) !== key || s.mods.some(m => m.acronym === 'NF')) continue;

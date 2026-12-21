@@ -24,19 +24,18 @@ Never put the secret or the invite links in the code.
 
 ## Changing things
 
-- **Speedmapping:** admins and event organizers set the next round's date, open or close sign-ups and song voting and name the winner under “Manage round” on the Events page, and can add any number of songs. Players join the round there, and only those who joined can vote. The site shows only the counts, never who voted for what. Both start closed. Who is an admin or organizer, and finished rounds, are in `site/events.js`. When a round is over, move it to `past` and raise `round`: the new round starts with an empty vote.
+- **Admin page** (`#/admin`, linked in the header for admins): a notice on every page and how the site is doing, roles (admin, event organizer, moderator), swapping a weekly map, the speedmapping round, tournaments coming up, and Discord invites. The owner is `owners` in `site/events.js`; only the owner can add or remove admins. The server reads roles from nordic-events on every request, so a change counts at once. Invites saved here win over the `INVITES` setting. The data refresh reads `/api/site` so passes on a swapped map count.
+- **Speedmapping:** admins and event organizers set the next round's date, open or close sign-ups and song voting and name the winner under “Manage round” on the Events page, and can add any number of songs. Players join the round there, and only those who joined can vote. The site shows only the counts, never who voted for what. Both start closed. Finished rounds are in `site/events.js`. When a round is over, move it to `past` and raise `round`: the new round starts with an empty vote.
 - **World Cup results:** add each new osu!catch World Cup to `worldCups` in `site/world-cups.js`, and any new names to `cupNames`.
 - **Tournament history:** add finished tournaments to `tournamentsPast` in `site/events.js`.
 - **Top players by vote:** edit `topLists` in `site/events.js`; the comment there says how the votes were counted.
-- **Tournaments:** edit `site/data/tournaments.json`:
-  `[{ "name": "…", "date": "2027-02-14", "url": "https://…", "note": "Sign-ups close 1 Feb" }]`
 - **Colours:** the variables at the top of `site/style.css`.
 - **Pages and text:** `site/app.js`, one entry per page under `pages`.
 
 ## Good to know
 
 - Feed shows CatchLog's live top plays and milestones when TURSO_URL and TURSO_READ_TOKEN are set (a read-only token for the Turso database nordic-catch, tables in db/schema.sql). Without them, or if Turso is down, it shows the site's own data as before.
-- Each full data refresh also saves one row per player per day to the table daily_stats in nordic-catch (pp, ranks, plays, hours played), for a year summary. It needs the GitHub secret TURSO_WRITE_TOKEN, a write token kept apart from the website's read-only one. Without it the refresh works as before. The country card on the home page reads these rows through `/api/live` to show who gained most pp in the last 30 days (or since the first saved day, 2026-12-20, until there are 30).
+- Each full data refresh also saves one row per player per day to the table daily_stats in nordic-catch (pp, ranks, plays, hours played), for a year summary. It needs the GitHub secret TURSO_WRITE_TOKEN, a write token kept apart from the website's read-only one. Without it the refresh works as before. The country card on the home page reads these rows through `/api/live` to show who gained most pp in the last 30 days (or since the player’s first saved day until there are 30). The rows for 2026-12-01 come from osu!’s December data dump, top 10,000 players only; our own start on 2026-12-20.
 - The completion section on Challenges reads `site/data/completion.json`, built by `tools/completion.mjs` after each refresh. It matches osu!'s monthly data dump (the `nordic_clears` table in Turso, filled by the farm list) against the farm list's ranked map list, and only rewrites the file when a new dump is in. Converts come from `nordic_convert_totals`, already counted by the farm list.
 - The home page map uses outlines from [Natural Earth](https://www.naturalearthdata.com/) (public domain), built into `site/data/nordic-map.json` by `tools/make-map.py`.
 

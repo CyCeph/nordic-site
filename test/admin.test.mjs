@@ -1,0 +1,91 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import admin from '../api/admin.js';
+import event from '../api/event.js';
+import invites from '../api/invites.js';
+import site from '../api/site.js';
+import { seal } from '../api/_session.js';
+import { turso } from './turso.mjs';
+
+const listen = s => new Promise(r => s.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${s.address().port}`)));
+const known = { 11: 'Eleven', 12: 'Twelve', 13: '0115', 4586304: 'CyCeph' };
+const maps = { 50: ['fruits', 1, 5.31], 51: ['osu', 1, 5.3], 52: ['fruits', 4, 5.3] };
+const osu = createServer((req, res) => {
+  const map = maps[req.url.match(/^\/api\/v2\/beatmaps\/(\d+)$/)?.[1]];
+  if (map) return res.end(JSON.stringify({ id: 50, mode: map[0], ranked: map[1], difficulty_rating: map[2], version: 'Rain', total_length: 90, bpm: 180, beatmapset: { id: 5, title: 'Song', artist: 'A', creator: 'M' } }));
+  const key = decodeURIComponent(req.url.split('/')[4] ?? ''), id = key.startsWith('@') ? Object.keys(known).find(k => known[k].toLowerCase() === key.slice(1).toLowerCase()) : known[key] && key;
+  if (req.url !== '/oauth/token' && !id) { res.writeHead(404); return res.end('{}'); }
+  res.end(JSON.stringify(req.url === '/oauth/token' ? { access_token: 't' } : { id: +id, username: known[id] }));
+});
+const db = turso(), routes = { '/event': event, '/invites': invites, '/site': site }, server = createServer((req, res) => (routes[req.url] ?? admin)(req, res));
+let base;
+test.before(async () => { Object.assign(process.env, { OSU_CLIENT_ID: '1', OSU_CLIENT_SECRET: 't', SESSION_SECRET: 'x'.repeat(32), EVENTS_TOKEN: 't', EVENTS_URL: await listen(db), OSU_URL: await listen(osu) }); process.env.INVITES = '{"NO":"https://discord.gg/old","SE":"https://discord.gg/se"}'; base = await listen(server); });
+test.after(() => { db.close(); osu.close(); server.close(); });
+
+const user = id => `session=${seal({ id, name: `p${id}`, country: 'NO' }, 60)}`, owner = 4586304;
+const get = async (id, path = '/') => (await fetch(base + path, { headers: id ? { cookie: user(id) } : {} })).json();
+const post = async (id, body, type = 'application/json') => { const r = await fetch(base, { method: 'POST', headers: { ...id && { cookie: user(id) }, 'Content-Type': type }, body: JSON.stringify(body) }); return { status: r.status, ...await r.json() }; };
+const give = (who, role) => ({ do: 'role', who, role }), cup = { do: 'tournament', name: 'Nordic Cup', url: 'https://osu.ppy.sh/x', date: '2099-01-10', note: '2v2' };
+
+test('only admins see the lists or change anything', async () => {
+  assert.deepEqual(await get(), { ready: true, role: null });
+  assert.deepEqual(await get(11), { ready: true, role: null });
+  assert.equal((await post(0, give('Eleven', 'admin'))).status, 401);
+  assert.equal((await post(owner, give('Eleven', 'admin'), 'text/plain')).status, 415);
+  await post(owner, give('Eleven', 'moderator')); await post(owner, give('Twelve', 'organizer'));
+  for (const id of [11, 12, 99]) for (const b of [give('Eleven', 'admin'), { do: 'unrole', user: 11 }, cup, { do: 'untournament', id: 1 }]) assert.equal((await post(id, b)).status, 403);
+  assert.deepEqual(await get(11), { ready: true, role: 'moderator' });
+  assert.deepEqual((await get(owner)).people, [{ id: 11, name: 'Eleven', role: 'moderator' }, { id: 12, name: 'Twelve', role: 'organizer' }]);
+});
+
+test('people are found by name, a name of digits, or a profile link', async () => {
+  assert.equal((await post(owner, give('0115', 'moderator'))).did, '0115 is now a moderator.');
+  assert.equal((await post(owner, give('https://osu.ppy.sh/users/11/fruits', 'organizer'))).did, 'Eleven is now an organizer.');
+  assert.equal((await post(owner, give('https://osu.ppy.sh/users/99', 'organizer'))).status, 404);
+  for (const b of [give('nobody', 'moderator')]) assert.equal((await post(owner, b)).status, 404);
+  for (const b of [give('', 'moderator'), give('Eleven', 'owner'), give('Eleven')]) assert.equal((await post(owner, b)).status, 400);
+  assert.equal((await post(owner, give('CyCeph', 'moderator'))).status, 409);
+  assert.equal((await get(owner)).people.length, 3);
+});
+
+test('admins give roles, but only the owner touches admins', async () => {
+  assert.equal((await post(owner, give('Eleven', 'admin'))).status, 200);
+  assert.equal((await post(11, give('Twelve', 'moderator'))).status, 200);
+  assert.equal((await post(11, give('Twelve', 'admin'))).status, 403);
+  await post(owner, give('Twelve', 'admin'));
+  assert.equal((await post(11, give('Twelve', 'moderator'))).status, 403);
+  assert.equal((await post(11, { do: 'unrole', user: 12 })).status, 403);
+  assert.equal((await post(11, { do: 'unrole', user: owner })).status, 200); // nothing to remove
+  assert.equal((await get(owner)).role, 'owner');
+  assert.equal((await post(owner, { do: 'unrole', user: 11 })).status, 200);
+  assert.equal((await post(11, cup)).status, 403); // at once
+});
+
+test('tournaments reach the Tournaments page until their day has passed', async () => {
+  for (const bad of [{ name: ' ' }, { date: '2099-02-31' }, { date: '' }, { url: 'javascript:alert(1)' }, { url: 'http://x.com' }, { note: 'x'.repeat(201) }]) assert.equal((await post(owner, { ...cup, ...bad })).status, 400);
+  await post(12, cup);
+  const r = await post(owner, { ...cup, name: 'Old Cup', date: '2020-01-01', url: '' });
+  assert.deepEqual(r.tournaments.map(t => t.name), ['Old Cup', 'Nordic Cup']);
+  assert.deepEqual((await get(0, '/event')).tournaments, [{ name: 'Nordic Cup', url: cup.url, date: cup.date, note: '2v2' }]);
+  await post(owner, { do: 'untournament', id: r.tournaments[1].id });
+  assert.deepEqual((await get(0, '/event')).tournaments, []);
+});
+
+test('the notice, Discord invites and weekly maps can be changed, and everyone but signed-in visitors gets no invites', async () => {
+  for (const b of [{ do: 'notice', text: 'x'.repeat(201) }, { do: 'notice', text: 'hi', url: 'javascript:alert(1)' }, { do: 'server', place: 'US', url: '' }, { do: 'server', place: 'NO', url: 'https://evil.com/discord.gg/x' }]) assert.equal((await post(owner, b)).status, 400);
+  assert.deepEqual((await post(owner, { do: 'notice', text: 'Round 5 soon', url: 'https://ctbnordic.com/' })).site.notice, { text: 'Round 5 soon', url: 'https://ctbnordic.com/' });
+  await post(owner, { do: 'server', place: 'NO', url: 'https://discord.gg/new' });
+  await post(owner, { do: 'server', place: 'SE', url: '' });
+  assert.deepEqual(await get(99, '/invites'), { NO: 'https://discord.gg/new', SE: '' });
+  assert.equal((await fetch(base + '/invites')).status, 401);
+  const swap = (map, level = 'medium') => post(owner, { do: 'map', week: '2026-W52', level, map });
+  for (const [map, level] of [['https://osu.ppy.sh/beatmapsets/5'], ['https://osu.ppy.sh/beatmaps/51'], ['https://osu.ppy.sh/beatmaps/52'], ['https://osu.ppy.sh/beatmaps/50', 'hard'], ['https://osu.ppy.sh/beatmaps/50', 'constructor']]) assert.equal((await swap(map, level)).status, 400, map);
+  assert.equal((await swap('https://osu.ppy.sh/beatmaps/404')).status, 404);
+  assert.equal((await swap('https://osu.ppy.sh/beatmapsets/5#fruits/50')).site.weeks['2026-W52'].medium.map, 50);
+  const open = JSON.stringify(await get(0, '/site'));
+  assert.ok(open.includes('Round 5 soon') && open.includes('"map":50') && !open.includes('discord.gg'));
+  await swap(''); await post(owner, { do: 'notice', text: '' });
+  assert.deepEqual(await get(0, '/site'), { notice: null, weeks: {} });
+  assert.equal((await post(99, { do: 'notice', text: 'hacked' })).status, 403);
+});

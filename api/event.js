@@ -2,31 +2,17 @@
 // Only people who joined the round can vote; admins add songs freely, others who joined suggest one each.
 // GET gives the list; POST changes it: { do: 'join', on }, { do: 'suggest', artist, title, url }, { do: 'vote', song, on }, { do: 'remove', song },
 // and for admins { do: 'round', date, signups, voting, song }, { do: 'let', user, on } (take someone off the list, or let them back)
-// EVENTS_URL=libsql://nordic-events-....turso.io   EVENTS_TOKEN=... (may write, only to that database)
-import { cookie, json, open, ready } from './_session.js';
-import { admins, moderators, next, organizers, past } from '../site/events.js';
+// GET also carries the tournaments coming up, which admins set on the Admin page (api/admin.js).
+import { cookie, json, open } from './_session.js';
+import { body, manages, on, query, roleOf, text } from './_events.js';
+import { next, past } from '../site/events.js';
 
 const NORDIC = ['NO', 'SE', 'FI', 'DK', 'IS', 'FO', 'GL', 'AX'];
 const LISTEN = ['youtube.com', 'youtu.be', 'soundcloud.com', 'spotify.com', 'bandcamp.com', 'osu.ppy.sh', 'nicovideo.jp'];
 const mappers = new Set(past.flatMap(r => r.maps.map(m => m[1])));
-const runs = s => admins.includes(s.id) || organizers.includes(s.id);
-const removes = s => runs(s) || moderators.includes(s.id);
+const runs = s => manages(s.role) || s.role === 'organizer';
+const removes = s => runs(s) || s.role === 'moderator';
 const joins = s => NORDIC.includes(s.country) || mappers.has(s.id) || removes(s);
-
-async function query(statements) {
-  const r = await fetch(`${process.env.EVENTS_URL.replace(/^libsql:/, 'https:').replace(/\/$/, '')}/v2/pipeline`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${process.env.EVENTS_TOKEN}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ requests: [...statements.map(([sql, ...args]) => ({ type: 'execute', stmt: { sql, args: args.map(a => typeof a === 'number' ? { type: 'integer', value: String(a) } : { type: 'text', value: a }) } })), { type: 'close' }] }),
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!r.ok) throw new Error(`Turso ${r.status}`);
-  return (await r.json()).results.slice(0, statements.length).map(x => {
-    if (x.type !== 'ok') throw new Error(x.error?.message ?? 'Turso error');
-    const { cols, rows } = x.response.result;
-    return rows.map(row => Object.fromEntries(row.map((v, i) => [cols[i].name, v.type === 'integer' ? Number(v.value) : v.value])));
-  });
-}
 
 // Votes are anonymous on the site: send only the counts and your own votes, never who voted.
 const forget = id => ['DELETE FROM votes WHERE user_id = ? AND song_id IN (SELECT id FROM songs WHERE round = ?)', id, next.round];
@@ -34,23 +20,16 @@ const list = me => [`SELECT s.id, s.user_id, s.username, s.artist, s.title, s.ur
   FROM songs s LEFT JOIN votes v ON v.song_id = s.id WHERE s.round = ? GROUP BY s.id ORDER BY votes DESC, s.id`, me, next.round];
 const people = ['SELECT user_id AS id, username AS name, removed FROM participants WHERE round = ? ORDER BY joined_at, user_id', next.round];
 
+const coming = ["SELECT name, url, date, note FROM tournaments WHERE date >= date('now') ORDER BY date, id"];
 const saved = ['SELECT starts_at, signups, voting, song FROM rounds WHERE round = ?', next.round];
 const current = ([r]) => r ? { date: r.starts_at || null, signups: !!r.signups, voting: !!r.voting, song: r.song || null } : { date: next.date, signups: next.signups, voting: next.voting, song: next.song };
 
-const text = v => typeof v === 'string' ? v.normalize('NFC').replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim() : '';
 function link(v) { // '' = none, null = not one we accept
   if (!text(v)) return '';
   try {
     const u = new URL(text(v)), host = u.hostname;
     return u.protocol === 'https:' && !u.username && u.href.length <= 300 && LISTEN.some(h => host === h || host.endsWith('.' + h)) ? u.href : null;
   } catch { return null; }
-}
-
-async function body(req) {
-  let raw = '';
-  if (req.body !== undefined) raw = typeof req.body === 'string' ? req.body : JSON.stringify(req.body); // Vercel has read it already
-  else for await (const c of req) { raw += c; if (raw.length > 4000) return null; }
-  try { const b = JSON.parse(raw); return b && typeof b === 'object' ? b : null; } catch { return null; }
 }
 
 // The statements for one change, or the reason it can't be done: [status, text]
@@ -93,32 +72,32 @@ function change(b, me) {
 }
 
 export default async function handler(req, res) {
-  if (!ready() || !process.env.EVENTS_URL || !process.env.EVENTS_TOKEN) return json(res, 200, { ready: false });
+  if (!on()) return json(res, 200, { ready: false });
   const me = open(cookie(req, 'session'));
+  if (!['GET', 'POST'].includes(req.method)) return json(res, 405, { error: 'Use GET or POST' });
   let b, sql = [], needsOpen = false, needsPlace = false;
-  if (req.method === 'POST') {
-    // Asking for JSON also means another site's form can't vote for you
-    if (!/^application\/json\b/.test(req.headers['content-type'] ?? '')) return json(res, 415, { error: 'Send JSON' });
-    if (!me) return json(res, 401, { error: 'Sign in with osu! first.' });
-    if (!joins(me)) return json(res, 403, { error: 'The event is for Nordic players and people who have mapped in an earlier round.' });
-    b = await body(req);
-    if (!b) return json(res, 400, { error: 'Send JSON' });
-    const c = change(b, me);
-    if (Array.isArray(c)) return json(res, c[0], { error: c[1] });
-    sql = c.sql;
-    needsPlace = b.do === 'vote' && !!b.on || b.do === 'suggest' && !runs(me);
-    needsOpen = needsPlace || b.do === 'vote' || b.do === 'remove' && !removes(me);
-  } else if (req.method !== 'GET') return json(res, 405, { error: 'Use GET or POST' });
   try {
+    if (me) me.role = await roleOf(me.id);
+    if (req.method === 'POST') {
+      b = await body(req, res);
+      if (!b) return;
+      if (!me) return json(res, 401, { error: 'Sign in with osu! first.' });
+      if (!joins(me)) return json(res, 403, { error: 'The event is for Nordic players and people who have mapped in an earlier round.' });
+      const c = change(b, me);
+      if (Array.isArray(c)) return json(res, c[0], { error: c[1] });
+      sql = c.sql;
+      needsPlace = b.do === 'vote' && !!b.on || b.do === 'suggest' && !runs(me);
+      needsOpen = needsPlace || b.do === 'vote' || b.do === 'remove' && !removes(me);
+    }
     if (b?.do === 'join' && b.on && !current((await query([saved]))[0]).signups) return json(res, 409, { error: 'Sign-ups aren’t open.' });
     if (needsOpen) {
       const [round, all] = await query([saved, people]);
       if (!current(round).voting) return json(res, 409, { error: 'Voting is closed.' });
       if (needsPlace && !all.some(p => p.id === me.id && !p.removed)) return json(res, 403, { error: 'Join the round first.' });
     }
-    const [round, all, songs] = (await query([...sql, saved, people, list(me?.id ?? 0)])).slice(-3);
+    const [round, all, songs, tournaments] = (await query([...sql, saved, people, list(me?.id ?? 0), coming])).slice(-4);
     const admin = !!me && runs(me), mine = all.find(p => p.id === me?.id);
-    json(res, 200, { ready: true, joins: !!me && joins(me), removes: !!me && removes(me), admin, taking: !!mine && !mine.removed, off: !!mine?.removed, now: current(round), people: all.filter(p => admin || !p.removed), songs });
+    json(res, 200, { ready: true, joins: !!me && joins(me), removes: !!me && removes(me), admin, taking: !!mine && !mine.removed, off: !!mine?.removed, now: current(round), people: all.filter(p => admin || !p.removed), songs, tournaments });
   } catch (e) {
     console.error(e);
     json(res, 502, { ready: true, error: 'The vote list didn’t answer. Try again in a minute.' });

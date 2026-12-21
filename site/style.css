@@ -83,7 +83,7 @@ section > h2 + p:not(.empty) { margin-top: .35rem; max-width: 65ch; color: var(-
 
 .tools { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: start; justify-content: space-between; margin: 1.5rem 0 1rem; }
 .chips { display: flex; flex-wrap: wrap; gap: .375rem; flex: 1; min-width: min(100%, 36rem); }
-.chip, .btn, input { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; min-height: 2.75rem; padding: .4rem .875rem; }
+.chip, .btn, input, select { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; min-height: 2.75rem; padding: .4rem .875rem; }
 .chip, .btn { cursor: pointer; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: .4rem; text-decoration: none; transition: background .15s, border-color .15s; }
 .chip:hover, .btn:hover { background: var(--hover); border-color: var(--soft); }
 .btn:active, .chip:active { transform: translateY(1px); }
@@ -93,7 +93,7 @@ section > h2 + p:not(.empty) { margin-top: .35rem; max-width: 65ch; color: var(-
 .seg + section { margin-top: 2.25rem; }
 .chip[aria-pressed=true], .chip[aria-current=page], .btn.main { background: var(--action); border-color: var(--action); color: var(--on-action); }
 .btn.main:hover { filter: brightness(1.1); }
-input { border-color: var(--soft); width: 14rem; }
+input, select { border-color: var(--soft); width: 14rem; }
 input::placeholder { color: var(--soft); opacity: 1; }
 .more { margin: 1rem auto 0; display: flex; }
 
@@ -178,6 +178,8 @@ footer { border-top: 1px solid var(--line); color: var(--soft); font-size: .875r
 @media (max-width: 620px) {
   h1 { font-size: 2rem; }
   .me-name { display: none; }
+  .account { gap: 0; }
+  .account .icon { padding-inline: .45rem; }
   .pitch h1 { font-size: 2.25rem; }
   .opt { display: none; }
   nav { flex-wrap: wrap; gap: 0; }
@@ -223,7 +225,8 @@ footer { border-top: 1px solid var(--line); color: var(--soft); font-size: .875r
 .podium { list-style: none; padding: 0; margin: .5rem 0 1rem; display: grid; gap: .5rem; }
 .podium li { display: flex; align-items: center; gap: .5rem; }
 .podium .pos { width: 1.5rem; color: var(--soft); }
-.podium .pp { margin-left: auto; white-space: nowrap; }
+.podium .pp { margin-left: auto; white-space: nowrap; text-align: right; }
+.podium small { display: block; font-weight: 400; color: var(--soft); }
 .card .links { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0 0; }
 .atlas > * { min-width: 0; }
 @media (max-width: 860px) { .atlas { grid-template-columns: minmax(0, 1fr); } }
@@ -320,3 +323,26 @@ h4 { margin: 0; font-size: 1rem; font-weight: 700; }
 @media (max-width: 760px) { .log summary { grid-template-columns: 3rem minmax(0, 1fr) .6rem; } .log .won { grid-column: 2; grid-row: 2; color: var(--soft); } .log summary::after { grid-column: 3; grid-row: 1 / 3; } }
 
 @media (max-width: 350px) { .card { padding: 1rem; } .podium li, .podium .who { gap: .4rem; } }
+
+/* the Admin page */
+#staff { margin-top: 2rem; }
+.staff select { width: 11rem; margin-left: auto; }
+.staff > li > .soft { margin-left: auto; }
+.staff + p, .list + p[role=status], .empty + p[role=status] { min-height: 1.5rem; margin-top: .6rem; }
+.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem 1rem; margin-top: .75rem; max-width: 36rem; }
+.fields h3 { grid-column: 1 / -1; }
+.fields label { font-size: .875rem; font-weight: 600; }
+.fields :is(input, select) { width: 100%; margin-top: .25rem; font-weight: 400; font-size: 1rem; }
+.fields .btn { justify-self: start; }
+.can { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1rem; margin-top: 1.5rem; max-width: 40rem; font-size: .9375rem; }
+.can dt { font-weight: 600; }
+.can dd { margin: 0; color: var(--soft); }
+#round-state + .btn { margin-top: .75rem; }
+.fields.wide { grid-template-columns: minmax(0, 1fr); }
+.invites form { flex: 1; display: flex; align-items: end; gap: .6rem; }
+.invites label { flex: 1; min-width: 0; }
+.invites input { display: block; width: 100%; margin-top: .25rem; }
+#notice { background: var(--band); color: var(--band-ink); }
+#notice p { padding-block: .7rem; font-weight: 600; }
+#notice a { color: inherit; }
+@media (max-width: 560px) { .staff > li { flex-wrap: wrap; } .staff > li:has(select) .who { flex: 1 0 100%; } .staff select { flex: 1; margin-left: 0; } .fields { grid-template-columns: minmax(0, 1fr); } .fields .btn { justify-self: stretch; } }

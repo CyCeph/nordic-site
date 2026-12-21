@@ -1,0 +1,117 @@
+// The Admin page: roles, tournaments coming up, the notice on top of the site, Discord invites and swapped weekly maps (tables in db/events.sql).
+// GET tells anyone signed in their own role, and gives the owner and admins the lists.
+// POST: { do: 'role', who: 'osu! name or profile link', role }, { do: 'unrole', user }, { do: 'tournament', name, url, date, note }, { do: 'untournament', id },
+//   { do: 'notice', text, url }, { do: 'server', place, url }, { do: 'map', week, level, map: 'link, or empty for the automatic pick' }
+// Only the owner (site/events.js) can make, change or remove admins, and the owner's own role can't be changed here.
+import { cookie, json, open, osu } from './_session.js';
+import { PLACES, ROLES, body, invites, manages, on, query, roleOf, settings, site, text } from './_events.js';
+import { owners } from '../site/events.js';
+
+const lists = [
+  ['SELECT user_id AS id, username AS name, role FROM roles ORDER BY role, username COLLATE NOCASE'],
+  ['SELECT id, name, url, date, note FROM tournaments ORDER BY date, id'],
+  settings,
+];
+const BANDS = { easy: [0, 4.5], medium: [4.5, 6.2], hard: [6.2, 99] }; // stars, as in tools/update.mjs
+
+// osu! knows the name and id for sure, so a typo can't give a role to the wrong person unseen
+async function player(who) {
+  const key = who.match(/^(?:https?:\/\/)?osu\.ppy\.sh\/u(?:sers)?\/([^/?#]+)/)?.[1];
+  const id = key && /^\d+$/.test(key) ? key : `@${key ? decodeURIComponent(key) : who}`; // a name can be all digits too
+  const u = await askOsu(`users/${encodeURIComponent(id)}/fruits`);
+  return u && { id: u.id, name: u.username };
+}
+// null when osu! doesn't have it
+async function askOsu(path) {
+  const headers = { 'Content-Type': 'application/json', Accept: 'application/json' }, signal = AbortSignal.timeout(8000);
+  const t = await fetch(`${osu()}/oauth/token`, { method: 'POST', headers, signal, body: JSON.stringify({ client_id: process.env.OSU_CLIENT_ID, client_secret: process.env.OSU_CLIENT_SECRET, grant_type: 'client_credentials', scope: 'public' }) });
+  if (!t.ok) throw new Error(`osu! token ${t.status}`);
+  const u = await fetch(`${osu()}/api/v2/${path}`, { headers: { ...headers, Authorization: `Bearer ${(await t.json()).access_token}` }, signal });
+  if (u.status === 404) return null;
+  if (!u.ok) throw new Error(`osu! ${path} ${u.status}`);
+  return u.json();
+}
+
+const web = url => url.length <= 300 && URL.canParse(url) && new URL(url).protocol === 'https:';
+// The statement for one change, or the reason it can't be done: [status, text]
+async function change(b, me, role) {
+  const now = new Date().toISOString(), owner = role === 'owner' ? 1 : 0;
+  const locked = async id => !owner && await roleOf(id) === 'admin';
+  if (b.do === 'role') {
+    const who = text(b.who);
+    if (!ROLES.includes(b.role)) return [400, 'Pick a role.'];
+    if (!who || who.length > 100) return [400, 'Write an osu! name or paste a profile link.'];
+    if (b.role === 'admin' && !owner) return [403, 'Only the owner can make someone an admin.'];
+    const p = await player(who);
+    if (!p) return [404, `osu! has no player called “${who}”. Check the spelling.`];
+    if (owners.includes(p.id)) return [409, `${p.name} is the owner already.`];
+    if (await locked(p.id)) return [403, 'Only the owner can change an admin.'];
+    return { sql: ['INSERT INTO roles (user_id, username, role, added_by, added_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET username = excluded.username, role = excluded.role, added_by = excluded.added_by, added_at = excluded.added_at', p.id, p.name, b.role, me.id, now], did: `${p.name} is now ${b.role === 'moderator' ? 'a' : 'an'} ${b.role}.` };
+  }
+  if (b.do === 'unrole') {
+    const user = Number.isSafeInteger(b.user) ? b.user : 0;
+    if (await locked(user)) return [403, 'Only the owner can remove an admin.'];
+    return { sql: ['DELETE FROM roles WHERE user_id = ?', user], did: 'Role removed.' };
+  }
+  if (b.do === 'tournament') {
+    const name = text(b.name), note = text(b.note), url = text(b.url), date = text(b.date);
+    if (!name || name.length > 100) return [400, 'Give the tournament a name, up to 100 characters.'];
+    if (note.length > 200) return [400, 'Keep the note under 200 characters.'];
+    if (!/^20\d\d-\d\d-\d\d$/.test(date) || Number.isNaN(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) return [400, 'Pick the day it starts.'];
+    if (url && !web(url)) return [400, 'Use a link that starts with https://'];
+    return { sql: ['INSERT INTO tournaments (name, url, date, note, added_by, added_at) VALUES (?, ?, ?, ?, ?, ?)', name, url, date, note, me.id, now], did: `${name} is on the list.` };
+  }
+  if (b.do === 'untournament') return { sql: ['DELETE FROM tournaments WHERE id = ?', Number.isSafeInteger(b.id) ? b.id : 0], did: 'Tournament removed.' };
+  const set = (key, value, did) => ({ sql: ['INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at', key, value, me.id, now], did });
+  if (b.do === 'notice') {
+    const say = text(b.text), url = text(b.url);
+    if (say.length > 200) return [400, 'Keep the notice under 200 characters.'];
+    if (url && !say) return [400, 'Write the notice too, not only the link.'];
+    if (url && !web(url)) return [400, 'Use a link that starts with https://'];
+    return set('notice', say && JSON.stringify({ text: say, url }), say ? 'The notice is on every page now.' : 'The notice is gone.');
+  }
+  if (b.do === 'server') {
+    const url = text(b.url);
+    if (!PLACES.includes(b.place)) return [400, 'Unknown server.'];
+    if (url && !/^https:\/\/(discord\.gg|discord\.com\/invite)\/[\w-]{2,64}$/.test(url)) return [400, 'Use an invite like https://discord.gg/…'];
+    return set(`server:${b.place}`, url, url ? 'Saved. Signed-in visitors see it now.' : 'The link is gone.');
+  }
+  if (b.do === 'map') {
+    if (!/^20\d\d-W\d\d$/.test(b.week) || !Object.hasOwn(BANDS, b.level)) return [400, 'Something is missing. Reload the page and try again.'];
+    const link = text(b.map), key = `week:${b.week}:${b.level}`;
+    if (!link) return set(key, '', 'Back to the automatic pick.');
+    const id = link.match(/^https:\/\/osu\.ppy\.sh\/(?:beatmapsets\/\d+#\w+\/|beatmaps\/|b\/)(\d+)/)?.[1];
+    if (!id) return [400, 'Paste the link to one difficulty, like https://osu.ppy.sh/beatmapsets/…#fruits/…'];
+    const m = await askOsu(`beatmaps/${id}`), [lo, hi] = BANDS[b.level];
+    if (!m) return [404, 'osu! doesn’t have that map.'];
+    if (m.mode !== 'fruits' || ![1, 2].includes(m.ranked)) return [400, 'Pick a ranked osu!catch map, not a convert.'];
+    const sr = Math.round(m.difficulty_rating * 100) / 100, s = m.beatmapset;
+    if (sr < lo || sr >= hi) return [400, `That map is ${sr.toFixed(2)} stars, which doesn’t fit this level.`];
+    return set(key, JSON.stringify({ map: m.id, info: { set: s.id, title: s.title, artist: s.artist, diff: m.version, mapper: s.creator, sr, len: m.total_length, bpm: Math.round(m.bpm), convert: false } }), `${s.title} is this week’s map now.`);
+  }
+  return [400, 'Unknown action'];
+}
+
+export default async function handler(req, res) {
+  if (!on()) return json(res, 200, { ready: false });
+  if (!['GET', 'POST'].includes(req.method)) return json(res, 405, { error: 'Use GET or POST' });
+  const me = open(cookie(req, 'session'));
+  if (!me) return req.method === 'GET' ? json(res, 200, { ready: true, role: null }) : json(res, 401, { error: 'Sign in with osu! first.' });
+  try {
+    const role = await roleOf(me.id);
+    let sql = [], did;
+    if (req.method === 'POST') {
+      if (!manages(role)) return json(res, 403, { error: 'Only admins can do that.' });
+      const b = await body(req, res);
+      if (!b) return;
+      const c = await change(b, me, role);
+      if (Array.isArray(c)) return json(res, c[0], { error: c[1] });
+      sql = [c.sql]; did = c.did;
+    } else if (!manages(role)) return json(res, 200, { ready: true, role });
+    const [people, tournaments, saved] = (await query([...sql, ...lists])).slice(-3);
+    json(res, 200, { ready: true, role, did, owners, people, tournaments, servers: invites(saved), site: site(saved) });
+  } catch (e) {
+    console.error(e);
+    json(res, 502, { ready: true, error: 'That didn’t go through. Try again in a minute.' });
+  }
+}

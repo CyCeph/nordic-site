@@ -2,14 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import event from '../api/event.js';
+import { query } from '../api/_events.js';
 import { seal } from '../api/_session.js';
-import { next, organizers, past } from '../site/events.js';
+import { next, past } from '../site/events.js';
 import { turso } from './turso.mjs';
 
 const listen = s => new Promise(r => s.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${s.address().port}`)));
 const db = turso(), site = createServer(event), wasOpen = next.voting;
 let base;
-test.before(async () => { next.voting = next.signups = true; Object.assign(process.env, { OSU_CLIENT_ID: '1', OSU_CLIENT_SECRET: 't', SESSION_SECRET: 'x'.repeat(32), EVENTS_TOKEN: 't', EVENTS_URL: await listen(db) }); base = await listen(site); });
+test.before(async () => { next.voting = next.signups = true; Object.assign(process.env, { OSU_CLIENT_ID: '1', OSU_CLIENT_SECRET: 't', SESSION_SECRET: 'x'.repeat(32), EVENTS_TOKEN: 't', EVENTS_URL: await listen(db) }); base = await listen(site); await role(4023183, 'moderator'); });
+const role = (id, r) => query([r ? ["INSERT INTO roles VALUES (?, 'p', ?, 1, '')", id, r] : ['DELETE FROM roles WHERE user_id = ?', id]]);
 test.after(() => { next.voting = next.signups = wasOpen; db.close(); site.close(); });
 
 const user = (id, country = 'NO') => `session=${seal({ id, name: `p${id}`, country }, 60)}`;
@@ -116,7 +118,7 @@ test('admins add any number of songs, and only votes from people taking part cou
 test('an event organizer can open and close sign-ups', async () => {
   const set = signups => post(user(8), { do: 'round', date: '', signups, voting: false, song: '' });
   assert.equal((await set(true)).status, 403);
-  organizers.push(8);
+  await role(8, 'organizer');
   try {
     assert.equal((await set(false)).now.signups, false);
     assert.equal((await post(user(7), { do: 'join', on: true })).status, 409);
@@ -124,7 +126,7 @@ test('an event organizer can open and close sign-ups', async () => {
     assert.equal((await post(user(7), { do: 'join', on: true })).taking, true);
     await set(false);
     assert.equal((await post(user(7), { do: 'join', on: false })).taking, false); // leaving always works
-  } finally { organizers.pop(); }
+  } finally { await role(8); }
 });
 
 test('nobody is told who voted, not even an admin', async () => {

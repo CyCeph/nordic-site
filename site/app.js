@@ -12,7 +12,7 @@ const store = {
   set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* private mode */ } },
 };
 
-let data, weekly, tournaments, session = { ready: false, user: null };
+let data, weekly, session = { ready: false, user: null };
 let byId, plays, boards; // player by id, scores by player, scores by map
 let live = { ready: false }; // CatchLog's live feed from /api/live, see db/schema.sql
 const view = { country: 'all', find: '', pages: 1, by: 'pp', place: null, left: 1 };
@@ -170,15 +170,16 @@ function recentPlays() {
 function placeCard(c, recent) {
   const people = data.players.filter(p => p.country === c), fair = p => !APART.has(p.id);
   // Who gained most pp lately; without the live feed, the highest total instead
-  const since = live.gains?.[0]?.since, span = since && Date.now() - new Date(since) >= 30 * 864e5 ? 'in the last 30 days' : since && `since ${date(new Date(since), { day: 'numeric', month: 'long' })}`;
-  const top = (since ? live.gains.filter(g => g.country === c).map(g => ({ ...(byId.get(g.user_id) ?? { id: g.user_id, name: g.username, away: true }), pp: g.pp })) : people).filter(fair).slice(0, 3);
+  const since = live.gains?.map(g => g.since).sort()[0], dayMonth = (d, month) => date(new Date(d), { day: 'numeric', month });
+  const span = Math.round((Date.now() - new Date(since)) / 864e5 - 30.5) === 0 ? 'in the last 30 days' : since && `since ${dayMonth(since, 'long')}`;
+  const top = (since ? live.gains.filter(g => g.country === c).map(g => ({ ...(byId.get(g.user_id) ?? { id: g.user_id, name: g.username, away: true }), pp: g.pp, from: g.since })) : people).filter(fair).slice(0, 3);
   const mine = recent.filter(s => s.c === c), newest = mine.reduce((a, s) => !a || s.date > a.date ? s : a, null);
   const player = (id, name) => byId.has(id) ? `<a href="#/player/${id}">${esc(name)}</a>` : `<a href="https://osu.ppy.sh/users/${id}/fruits">${esc(name)}</a>`;
   const map = (id, title) => data.maps[id] ? `<a href="#/map/${id}">${esc(title)}</a>` : `<a href="https://osu.ppy.sh/b/${id}">${esc(title)}</a>`;
   return `<article class="card" aria-live="polite"><h3>${place(c)}</h3>
     <p class="soft small">${plural(people.length, 'player')} on the site · ${plural(mine.length, 'top play')} this week</p>
     ${top.length || since ? `<h4>${since ? `Most pp gained ${span}` : 'Highest pp'}</h4>` : ''}
-    ${top.length ? `<ol class="podium">${top.map((p, i) => `<li><span class="pos">${i + 1}</span>${who(p)}<span class="pp">${since ? '+' : ''}${n(p.pp)} pp</span></li>`).join('')}</ol>` : since ? '<p class="soft small">Nobody here has gained a whole pp yet.</p>' : ''}
+    ${top.length ? `<ol class="podium">${top.map((p, i) => `<li><span class="pos">${i + 1}</span>${who(p)}<span class="pp">${since ? '+' : ''}${n(p.pp)} pp${p.from > since ? `<small>since ${dayMonth(p.from, 'short')}</small>` : ''}</span></li>`).join('')}</ol>` : since ? '<p class="soft small">Nobody here has gained a whole pp yet.</p>' : ''}
     <p class="small">${newest ? `Newest top play: ${player(newest.uid, newest.name)} got <b>${n(newest.pp)} pp</b> on ${map(newest.map, newest.title)}, ${shortDay(newest.date)}.` : 'No new top plays this week.'}</p>
     <p class="links"><a class="btn" href="#/leaderboard?country=${c}">Full leaderboard</a><a class="btn" href="#/discords">Discord servers</a></p></article>`;
 }
@@ -274,21 +275,21 @@ const tops = () => `<section><h2>Top players, by vote</h2><ul class="log">${topL
   t.top.map(([i, id, name]) => [i, id ? userLink(id, name) : esc(name)]),
   [t.votes && `Counted by this site from ${t.votes} votes.`, `<a href="${t.url}">Forum thread</a>`, t.video && `<a href="${t.video}">Results video</a>`])).join('')}</ul></section>`;
 
+const cupRow = (t, end = '') => `<li><div class="map">${/^https:\/\//.test(t.url) ? `<a href="${esc(t.url)}" rel="noopener">${esc(t.name)}</a>` : `<b>${esc(t.name)}</b>`}<p>${esc(t.note)}</p></div><div class="side">${date(new Date(t.date), { day: 'numeric', month: 'short', year: 'numeric' })}</div>${end}</li>`;
+const comingUp = () => vote?.tournaments?.length ? `<ul class="list">${vote.tournaments.map(t => cupRow(t)).join('')}</ul>` : '<p class="empty">Nothing listed yet. Know of one? Tell an admin and it goes here.</p>';
 // the Tournaments half of the Events page
 function cupsPage(top) {
   const teams = teamsToday();
   const most = teams[0].avg;
-  const today = new Date().toISOString().slice(0, 10);
-  const coming = tournaments.filter(t => t.date >= today).sort((a, b) => a.date.localeCompare(b.date));
-  const name = t => /^https:\/\//.test(t.url ?? '') ? `<a href="${esc(t.url)}">${esc(t.name)}</a>` : `<b>${esc(t.name)}</b>`;
   return {
     title: 'Tournaments',
     html: `${top('Tournaments', true)}
-      <section><h2>Tournaments coming up</h2>${coming.length ? `<ul class="list">${coming.map(t => `<li><div class="map">${name(t)}<p>${esc(t.note ?? '')}</p></div><div class="side">${shortDay(new Date(t.date))}</div></li>`).join('')}</ul>` : '<p class="empty">Nothing listed yet. Know of one? Tell an admin and it goes here.</p>'}</section>
+      <section><h2>Tournaments coming up</h2><div id="coming">${comingUp()}</div></section>
       <section><h2>If teams were picked today</h2><p>Each country’s six highest-ranked players and their average pp. Greenland and Åland don’t have six yet.</p>
       <ul class="lineups">${teams.map(t => `<li><h3>${place(t.c)}</h3><div class="strength"><span class="heap" aria-hidden="true" style="width:${t.avg / most * 72}%"></span><span class="pp">${n(t.avg)} pp</span></div><p class="names">${t.six.map(p => `<a href="#/player/${p.id}">${esc(p.name)}</a>`).join(', ')}</p></li>`).join('')}</ul></section>
       ${world()}
       ${cups()}</div>`,
+    after: async () => { await askSongs(); const box = document.getElementById('coming'); if (box) box.innerHTML = comingUp(); },
   };
 }
 
@@ -303,6 +304,8 @@ async function askSongs(body) {
 async function showSongs() {
   const error = await askSongs();
   drawSongs(error);
+  const manage = /\?manage$/.test(location.hash) && document.getElementById('manage'); // from the Admin page
+  if (manage) { manage.open = true; manage.scrollIntoView(); }
 }
 const localTime = iso => { const d = new Date(iso); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); }; // for <input type="datetime-local">
 // only admins and event organizers get this; the server checks it again
@@ -344,7 +347,85 @@ async function changeSongs(body, focus) {
   main.querySelector(focus)?.focus({ preventScroll: true });
 }
 
+// ---------- the Admin page. The server checks every change again (api/admin.js)
+let staff; // the last answer from /api/admin
+const manages = () => staff?.role === 'owner' || staff?.role === 'admin';
+const ROLE = { admin: 'Admin', organizer: 'Event organizer', moderator: 'Moderator' };
+async function askStaff(body) {
+  try {
+    const r = await fetch('/api/admin', body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), d = await r.json();
+    if (r.ok) { staff = d; if (d.site) applySite(d.site); }
+    return d.error ?? '';
+  } catch { return 'That didn’t go through. Check your connection and try again.'; }
+}
+function drawStaff(where = '', error = '') {
+  const box = document.getElementById('staff');
+  if (!box) return;
+  if (!manages()) { box.innerHTML = `<p class="empty">${error ? esc(error) : !session.user ? '<a href="/api/login">Sign in with osu!</a> to open this page.' : 'Only admins can open this page.'}</p>`; return; }
+  const owner = staff.role === 'owner', today = new Date().toISOString().slice(0, 10);
+  const roles = Object.keys(ROLE).filter(r => owner || r !== 'admin'), pick = (now, attrs) => `<select ${attrs}>${roles.map(r => `<option value="${r}" ${r === now ? 'selected' : ''}>${ROLE[r]}</option>`).join('')}</select>`;
+  const face = (id, name) => `<span class="who"><img src="https://a.ppy.sh/${+id}" alt="" loading="lazy" width="36" height="36">${userLink(id, name)}</span>`;
+  const said = part => `<p class="${where === part && error ? 'miss' : 'soft'}" role="status">${where === part ? esc(error || staff.did || '') : ''}</p>`;
+  const tab = STAFF[view.staff] ? view.staff : '';
+  const week = latestWeek(), field = (label, attrs) => `<label>${label}<input ${attrs} autocomplete="off"></label>`;
+  box.innerHTML = {
+    '': () => `<section><h2>Notice on every page</h2>
+        <form id="notice-form" class="fields wide">${field('Text', `name="text" maxlength="200" value="${esc(site.notice?.text ?? '')}" placeholder="Speedmapping round 5 is on Saturday!"`)}${field('Link (optional)', `name="url" type="url" maxlength="300" value="${esc(site.notice?.url ?? '')}"`)}<div><button class="btn main">${site.notice ? 'Save' : 'Show it'}</button>${site.notice ? ' <button type="button" class="btn" data-unnotice>Take it down</button>' : ''}</div></form>${said('notice')}</section>
+      <section><h2>How the site is doing</h2><dl class="can">
+        <dt>Leaderboard</dt><dd>${data.players.length} players, updated ${stamp(data.updated)}.${Date.now() - new Date(data.updated) > 864e5 ? ' That’s over a day old: new data is waiting for the next push.' : ''}</dd>
+        <dt>Live scores</dt><dd>${live.plays ? live.plays.length ? `Working. The newest was set ${stamp(live.plays[0].set_at)}.` : 'Working, but nothing in the last 30 days.' : 'Not answering right now. The Feed shows the leaderboard’s own data.'}</dd></dl></section>`,
+    roles: () => `<section><h2>Roles</h2>
+      <ul class="list staff">${staff.owners.map(id => `<li>${face(id, byId.get(id)?.name ?? 'Owner')}<span class="soft">Owner</span></li>`).join('')}${staff.people.map(p => `<li>${face(p.id, p.name)}${p.role === 'admin' && !owner ? '<span class="soft">Admin</span>' : `${pick(p.role, `data-role="${p.id}" data-name="${esc(p.name)}" aria-label="Role for ${esc(p.name)}"`)}<button class="plain" data-unrole="${p.id}" data-name="${esc(p.name)}">Remove<span class="sr"> ${esc(p.name)}</span></button>`}</li>`).join('')}</ul>
+      ${said('role')}
+      <form id="role-form" class="fields"><h3>Give someone a role</h3>${field('osu! name or profile link', 'name="who" required maxlength="100" list="nordics"')}<datalist id="nordics">${data.players.map(p => `<option value="${esc(p.name)}">`).join('')}</datalist><label>Role${pick('moderator', 'name="role"')}</label><button class="btn main">Give role</button></form>
+      <dl class="can"><dt>Admin</dt><dd>Everything on the Admin page, plus all that organizers and moderators can do. Only the owner can add or remove admins.</dd><dt>Event organizer</dt><dd>Runs the speedmapping round: date, sign-ups, voting, songs and who takes part.</dd><dt>Moderator</dt><dd>Removes song suggestions.</dd></dl></section>`,
+    challenges: () => `<section><h2>Maps of week ${+week.key.slice(6)}</h2><p>Swap a map if this week’s pick is a bad one. Passes on the old map stop counting.</p>
+      <ul class="list">${week.picks.map(p => { const m = week.maps[p.map]; return `<li>${cover(m)}${mapText(p.map, m, `. ${LEVEL[p.level]}`)}${p.map !== p.auto ? `<button class="plain" data-unmap="${p.level}">Undo<span class="sr"> the swap of ${esc(m.title)}</span></button>` : ''}</li>`; }).join('')}</ul>
+      ${said('map')}
+      <form id="map-form" class="fields"><h3>Swap a map</h3><label>Level<select name="level">${week.picks.map(p => `<option value="${p.level}">${LEVEL[p.level]}</option>`).join('')}</select></label>${field('Link to the new map', 'name="map" type="url" required placeholder="https://osu.ppy.sh/beatmapsets/…"')}<button class="btn main">Swap map</button></form></section>`,
+    events: () => `<section><h2>Speedmapping round ${next.round}</h2><p id="round-state">${roundState()}</p><a class="btn" href="#/events?manage">Manage the round</a></section>
+    <section><h2>Tournaments coming up</h2>
+      ${staff.tournaments.length ? `<ul class="list">${staff.tournaments.map(t => cupRow(t.date < today ? { ...t, note: `${t.note ? `${t.note} · ` : ''}Over, no longer shown` } : t, `<button class="plain" data-uncup="${t.id}" data-name="${esc(t.name)}">Remove<span class="sr"> ${esc(t.name)}</span></button>`)).join('')}</ul>` : '<p class="empty">None added yet.</p>'}
+      ${said('tournament')}
+      <form id="cup-form" class="fields"><h3>Add a tournament</h3>${field('Name', 'name="name" required maxlength="100"')}${field('First day', 'name="date" type="date" required')}${field('Link (optional)', 'name="url" type="url" maxlength="300"')}${field('Note (optional)', 'name="note" maxlength="200" placeholder="2v2, sign-ups close 10 January"')}<button class="btn main">Add tournament</button></form></section>`,
+    discords: () => `<section><h2>Discord invites</h2><p>Only signed-in visitors see these. Use invites that never expire.</p>${said('server')}
+      <ul class="list invites">${SERVERS.map(([c, name]) => `<li>${serverIcon(c)}<form data-server="${c}"><label><b>${name}</b><input name="url" type="url" maxlength="100" value="${esc(staff.servers[c] ?? '')}" placeholder="No server listed" autocomplete="off"></label><button class="btn">Save<span class="sr"> ${name}</span></button></form></li>`).join('')}</ul></section>`,
+  }[tab]();
+}
+const STAFF = { '': 'Site', roles: 'Roles', challenges: 'Challenges', events: 'Events', discords: 'Discords' };
+const stamp = d => new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+const latestWeek = () => { const key = Object.keys(weekly.weeks).sort().pop(); return { key, ...weekly.weeks[key] }; };
+// the notice and swapped weekly maps, from /api/site
+let site = { notice: null, weeks: {} };
+function applySite(s) {
+  site = s;
+  for (const [key, w] of Object.entries(weekly.weeks)) for (const p of w.picks) {
+    const swap = s.weeks[key]?.[p.level];
+    p.auto ??= p.map;
+    p.map = swap?.map ?? p.auto;
+    if (swap) w.maps[swap.map] = swap.info;
+  }
+  const box = document.getElementById('notice'), said = s.notice && esc(s.notice.text);
+  box.hidden = !said;
+  box.innerHTML = said ? `<p class="wrap">${/^https:\/\//.test(s.notice.url) ? `<a href="${esc(s.notice.url)}" rel="noopener">${said}</a>` : said}</p>` : '';
+}
+const roundState = () => vote?.ready ? `${vote.now.date ? `Starts ${new Date(vote.now.date).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })}` : 'No date yet'}. Sign-ups are ${vote.now.signups ? 'open' : 'closed'}, voting is ${vote.now.voting ? 'open' : 'closed'}, ${plural(vote.people.filter(p => !p.removed).length, 'person', 'people')} taking part.` : '';
+async function showStaff() {
+  const [error] = await Promise.all([askStaff(), askSongs()]);
+  drawStaff('', error);
+}
+async function changeStaff(body, focus) {
+  const where = body.do.replace(/^un/, ''), sent = { role: '#role-form', tournament: '#cup-form', map: '#map-form', notice: '#notice-form', server: `[data-server="${body.place}"]` }[body.do];
+  for (const b of main.querySelectorAll('#staff button, #staff select')) b.disabled = true;
+  const typed = [...main.querySelectorAll('#staff form :is(input, select)')].map(i => [i.form.id ? `#${i.form.id}` : `[data-server="${i.form.dataset.server}"]`, i.name, i.value]);
+  const error = await askStaff(body);
+  drawStaff(where, error);
+  for (const [form, k, v] of typed) if (form !== sent || error) { const i = main.querySelector(`${form} [name="${k}"]`); if (i) i.value = v; } // keep what was being typed
+  main.querySelector(focus)?.focus({ preventScroll: true });
+}
+
 const pages = {
+  admin: (q, tab = '') => !Object.hasOwn(STAFF, tab) ? missing('That page doesn’t exist.') : (view.staff = tab, { title: 'Admin', html: `<div class="wrap">${head('Admin')}<div class="seg" role="group" aria-label="Show">${Object.entries(STAFF).map(([k, label]) => `<a class="chip" href="#/admin${k && `/${k}`}" aria-current="${k === tab ? 'page' : 'false'}">${label}</a>`).join('')}</div><div id="staff"><p class="empty">Loading…</p></div></div>`, after: showStaff }),
   '': () => {
     const first = data.players[0], team = teamsToday()[0], week = weekly.weeks[Object.keys(weekly.weeks).sort().pop()];
     const latest = [...plays.values()].flat().reduce((a, s) => s.date > a.date ? s : a);
@@ -575,11 +656,19 @@ main.addEventListener('click', e => {
   else if ('join' in b.dataset) { if (b.dataset.join || confirm('Leave the round? Your votes won’t count any more.')) changeSongs({ do: 'join', on: !!b.dataset.join }, '[data-join]'); }
   else if (b.dataset.let) changeSongs({ do: 'let', user: +b.dataset.let, on: !!b.dataset.on }, `[data-let="${b.dataset.let}"]`);
   else if (b.dataset.drop) { if (confirm('Remove this song and its votes?')) changeSongs({ do: 'remove', song: +b.dataset.drop }, '#song-form input, [data-vote]'); }
+  else if (b.dataset.unrole) { if (confirm(`Take the role away from ${b.dataset.name}?`)) changeStaff({ do: 'unrole', user: +b.dataset.unrole }, '#role-form input'); }
+  else if ('unnotice' in b.dataset) changeStaff({ do: 'notice', text: '', url: '' }, '#notice-form input');
+  else if (b.dataset.unmap) changeStaff({ do: 'map', week: latestWeek().key, level: b.dataset.unmap, map: '' }, '#map-form input');
+  else if (b.dataset.uncup) { if (confirm(`Remove ${b.dataset.name}?`)) changeStaff({ do: 'untournament', id: +b.dataset.uncup }, '#cup-form input'); }
   else if (b.dataset.place) { view.place = b.dataset.place; showAtlas(); main.querySelector(`button[data-place="${view.place}"]`).focus(); }
   else if (b.dataset.country) { view.country = b.dataset.country; view.pages = 1; render(); main.querySelector(`[data-country="${view.country}"]`).focus(); }
   else if ('left' in b.dataset) { view.left++; showCompletion(); main.querySelector(`#left li:nth-child(${(view.left - 1) * 10 + 1}) a`)?.focus({ preventScroll: true }); }
   else if ('more' in b.dataset) { view.pages++; render(); main.querySelector('[data-more]')?.focus({ preventScroll: true }); }
   else if ('me' in b.dataset) { store.set('me', b.dataset.me); render(); main.querySelector('[data-me]').focus(); }
+});
+main.addEventListener('change', e => {
+  const { role } = e.target.dataset;
+  if (role) changeStaff({ do: 'role', who: `https://osu.ppy.sh/users/${role}`, role: e.target.value }, `[data-role="${role}"]`);
 });
 main.addEventListener('input', e => {
   const { id, value } = e.target;
@@ -593,6 +682,11 @@ main.addEventListener('input', e => {
 main.addEventListener('submit', e => {
   if (e.target.id === 'song-form') { e.preventDefault(); changeSongs({ do: 'suggest', ...Object.fromEntries(new FormData(e.target)) }, '#song-form input, [data-vote]'); return; }
   if (e.target.id === 'round-form') { e.preventDefault(); const f = e.target.elements; changeSongs({ do: 'round', date: f.date.value ? new Date(f.date.value).toISOString() : '', signups: f.signups.checked, voting: f.voting.checked, song: f.song.value }, '#round-form button'); return; }
+  if (e.target.id === 'role-form') { e.preventDefault(); changeStaff({ do: 'role', ...Object.fromEntries(new FormData(e.target)) }, '#role-form input'); return; }
+  if (e.target.id === 'notice-form') { e.preventDefault(); changeStaff({ do: 'notice', ...Object.fromEntries(new FormData(e.target)) }, '#notice-form input'); return; }
+  if (e.target.id === 'map-form') { e.preventDefault(); changeStaff({ do: 'map', week: latestWeek().key, ...Object.fromEntries(new FormData(e.target)) }, '#map-form input'); return; }
+  if (e.target.dataset.server) { e.preventDefault(); changeStaff({ do: 'server', place: e.target.dataset.server, url: e.target.elements.url.value }, `[data-server="${e.target.dataset.server}"] input`); return; }
+  if (e.target.id === 'cup-form') { e.preventDefault(); changeStaff({ do: 'tournament', ...Object.fromEntries(new FormData(e.target)) }, '#cup-form input'); return; }
   if (e.target.id !== 'me-form') return; // not the sign-out form
   e.preventDefault();
   const name = document.getElementById('me-name').value.trim(), p = data.players.find(p => p.name.toLowerCase() === name.toLowerCase());
@@ -608,7 +702,7 @@ document.querySelector('.skip').addEventListener('click', e => { e.preventDefaul
 
 const json = async (url, how) => { const r = await fetch(url, how); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.json(); };
 try {
-  [data, weekly, tournaments, session] = await Promise.all([json('data/nordic.json'), json('data/weekly.json'), json('data/tournaments.json'), json('/api/me').catch(() => session)]);
+  [data, weekly, session] = await Promise.all([json('data/nordic.json'), json('data/weekly.json'), json('/api/me').catch(() => session)]);
   byId = new Map(data.players.map(p => [p.id, p]));
   plays = new Map(); boards = new Map();
   const add = (m, k, s) => m.has(k) ? m.get(k).push(s) : m.set(k, [s]);
@@ -619,6 +713,8 @@ try {
   render();
   addEventListener('hashchange', render);
   getLive().catch(() => {});
+  json('/api/site').then(s => { applySite(s); if (Object.keys(s.weeks).length && /^#?\/?(challenges)?$/.test(location.hash.replace('#/', '')) && !main.querySelector('input:focus')) render(); }).catch(() => {});
+  if (session.user) askStaff().then(() => { if (manages()) document.getElementById('account').insertAdjacentHTML('afterbegin', '<a class="icon" href="#/admin">Admin</a> '); });
   setInterval(checkLive, EVERY);
   addEventListener('hashchange', checkLive);
   document.addEventListener('visibilitychange', checkLive);

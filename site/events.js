@@ -10,11 +10,8 @@ export const next = {
   song: null,     // the winner, once picked: 'Artist - Title'
 };
 
-// osu! ids. Admins and event organizers run the round on the Events page: date, sign-ups, voting, songs, winner and who takes part. CyCeph
-export const admins = [4586304];
-export const organizers = [];
-// Moderators may only remove suggestions. Benita
-export const moderators = [4023183];
+// osu! ids. The owner can do everything, and gives admins, organizers and moderators their roles on the Admin page. CyCeph
+export const owners = [4586304];
 
 // Finished rounds, newest first. maps: [difficulty id, mapper's osu! id, mapper, difficulty, stars], easiest first
 export const past = [
