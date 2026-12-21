@@ -37,7 +37,7 @@ Never put the secret or the invite links in the code.
 
 - Feed shows CatchLog's live top plays and milestones when TURSO_URL and TURSO_READ_TOKEN are set (a read-only token for the Turso database nordic-catch, tables in db/schema.sql). Without them, or if Turso is down, it shows the site's own data as before.
 - Each full data refresh also saves one row per player per day to the table daily_stats in nordic-catch (pp, ranks, plays, hours played), for a year summary. It needs the GitHub secret TURSO_WRITE_TOKEN, a write token kept apart from the website's read-only one. Without it the refresh works as before.
-- The completion section on Challenges reads `site/data/completion.json`, built by `tools/completion.mjs` after each refresh. It matches osu!'s monthly data dump (the `nordic_clears` table in Turso, filled by the farm list) against the farm list's ranked map list, and only rewrites the file when a new dump is in.
+- The completion section on Challenges reads `site/data/completion.json`, built by `tools/completion.mjs` after each refresh. It matches osu!'s monthly data dump (the `nordic_clears` table in Turso, filled by the farm list) against the farm list's ranked map list, and only rewrites the file when a new dump is in. Converts come from `nordic_convert_totals`, already counted by the farm list.
 - The home page map uses outlines from [Natural Earth](https://www.naturalearthdata.com/) (public domain), built into `site/data/nordic-map.json` by `tools/make-map.py`.
 
 - Farm picks (Challenges) and "Which mods farm best" (map pages) come live from CyCeph's farm list, https://track.cyceph.xyz/api. If that site is down, those two boxes say so and link to it; the rest works.

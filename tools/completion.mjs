@@ -1,5 +1,5 @@
 // Builds site/data/completion.json: how many ranked osu!catch maps Nordic players have cleared, by country
-// and by the year the map was ranked, and which maps nobody has cleared yet.
+// and by the year the map was ranked, and which maps nobody has cleared yet. Converts (osu! maps played in osu!catch) are only counted.
 // Clears come from nordic_clears in Turso, filled once a month from osu!'s data dump by the farm list
 // (CyCeph/ctb-track); the list of ranked maps comes from the farm list's public API.
 // Runs after the data refresh and only does the work when there is a new dump. `node tools/completion.mjs [--force]`
@@ -36,19 +36,33 @@ export function completion(maps, clears, day) {
   return out;
 }
 
+// rows: [scope, year, cleared, total] from nordic_convert_totals. Scope ALL counts a map once, however many countries cleared it.
+export function converts(rows, day) {
+  const out = { day, total: 0, cleared: 0, countries: {}, years: {} };
+  for (const [scope, y, c, t] of rows) {
+    if (scope === 'ALL') { out.cleared += c; out.total += t; out.years[y] = [c, t]; }
+    else if (c) out.countries[scope] = (out.countries[scope] ?? 0) + c;
+  }
+  return out;
+}
+
+const dumpDay = name => name?.match(/^(\d{4})_(\d\d)_(\d\d)/)?.slice(1).join('-');
+
 async function main() {
   if (!process.env.TURSO_URL) return console.log('No TURSO_URL, keeping the completion data as it is');
   const old = await readFile(FILE, 'utf8').then(JSON.parse, () => null);
-  const [[dump] = []] = await query("SELECT value FROM nordic_clears_meta WHERE key = 'dump'");
-  const day = dump?.match(/^(\d{4})_(\d\d)_(\d\d)/)?.slice(1).join('-');
-  if (!day || (old?.day === day && !process.argv.includes('--force'))) return console.log('No new dump since', old?.day);
+  const meta = Object.fromEntries(await query("SELECT key, value FROM nordic_clears_meta WHERE key IN ('dump', 'convert_dump')"));
+  const day = dumpDay(meta.dump), convertDay = dumpDay(meta.convert_dump);
+  if (!day || (old?.day === day && (!convertDay || old.converts?.day === convertDay) && !process.argv.includes('--force'))) return console.log('No new dump since', old?.day);
   const clears = await query('SELECT beatmap_id, country FROM nordic_clears');
   const res = await fetch('https://track.cyceph.xyz/api/maps', { signal: AbortSignal.timeout(120000) });
   if (!res.ok) throw new Error(`Farm list ${res.status}`);
   const out = completion(await res.json(), clears, day);
   if (!out.cleared) throw new Error('No clears matched the map list; keeping the old data.');
+  const c = convertDay && converts(await query('SELECT scope, year, cleared, total FROM nordic_convert_totals'), convertDay);
+  if (c?.cleared) out.converts = c; else if (old?.converts) out.converts = old.converts;
   await writeFile(FILE, JSON.stringify(out));
-  console.log(`${out.cleared} of ${out.total} ranked maps cleared, as of ${day}`);
+  console.log(`${out.cleared} of ${out.total} ranked maps and ${out.converts?.cleared ?? 'no'} of ${out.converts?.total ?? 0} converts cleared, as of ${day}`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await main();

@@ -208,15 +208,24 @@ function showCompletion() {
   for (const m of fresh) for (const c of new Set(boards.get(m.map).filter(s => !s.mods.includes('NF')).map(s => byId.get(s.uid).country))) countries[c] = (countries[c] ?? 0) + 1;
   const years = Object.entries(done.years).map(([y, [c, t]]) => [y, [c + fresh.filter(m => m.year === y).length, t]]).sort(([a], [b]) => a - b), open = years.find(([, [c, t]]) => c < t)?.[0];
   const upTo = years.filter(([y]) => !open || y < open).at(-1)?.[0];
+  const meter = (what, x, of) => { const text = `${n(x)} of ${n(of)} ${what} cleared`; return `<div class="meter-text"><b>${text}</b><span>${pct(x, of)}</span></div>
+    <div class="meter" role="progressbar" aria-label="${what[0].toUpperCase() + what.slice(1)} cleared in the Nordics" aria-valuemin="0" aria-valuemax="${of}" aria-valuenow="${x}" aria-valuetext="${text}, ${pct(x, of)}"><i style="width:${Math.floor(x * 1000 / of) / 10}%"></i></div>`; };
   const bar = (x, of) => `<span class="bar" aria-hidden="true"><i style="width:${Math.floor(x * 1000 / of) / 10}%"></i></span>`;
-  const text = `${n(cleared)} of ${n(total)} ranked maps cleared`, size = view.left * 10;
-  box.innerHTML = `<div class="meter-text"><b>${text}</b><span>${pct(cleared, total)}</span></div>
-    <div class="meter" role="progressbar" aria-label="Ranked maps cleared in the Nordics" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${cleared}" aria-valuetext="${text}, ${pct(cleared, total)}"><i style="width:${Math.floor(cleared * 1000 / total) / 10}%"></i></div>
-    <div class="done-grid"><div><h3>By country</h3><ul class="rows">${Object.entries(countries).sort((a, b) => b[1] - a[1]).map(([c, x]) => `<li><span class="name">${place(c)}</span>${bar(x, total)}<span class="num">${n(x)} · ${pct(x, total)}</span></li>`).join('')}</ul></div>
-    <div><h3>By year ranked</h3>${upTo ? `<p class="soft small">${open ? `Every map ranked up to ${esc(upTo)} is done.` : 'Every ranked map is done.'}</p>` : ''}<ul class="rows years">${years.map(([y, [c, t]]) => `<li${c === t ? ' class="full"' : ''}><span class="name">${esc(y)}</span>${bar(c, t)}<span class="num">${c === t ? '<span aria-hidden="true">✓ </span><span class="sr">All done, </span>' : ''}${n(c)} of ${n(t)}</span></li>`).join('')}</ul></div></div>
+  const byCountry = (list, of) => `<ul class="rows">${Object.entries(list).sort((a, b) => b[1] - a[1]).map(([c, x]) => `<li><span class="name">${place(c)}</span>${bar(x, of)}<span class="num">${n(x)} · ${pct(x, of)}</span></li>`).join('')}</ul>`;
+  const byYear = list => `<ul class="rows years">${list.map(([y, [c, t]]) => `<li${c === t ? ' class="full"' : ''}><span class="name">${esc(y)}</span>${bar(c, t)}<span class="num">${c === t ? '<span aria-hidden="true">✓ </span><span class="sr">All done, </span>' : ''}${n(c)} of ${n(t)}</span></li>`).join('')}</ul>`;
+  const size = view.left * 10;
+  box.innerHTML = `${meter('ranked maps', cleared, total)}
+    <div class="done-grid"><div><h3>By country</h3>${byCountry(countries, total)}</div>
+    <div><h3>By year ranked</h3>${upTo ? `<p class="soft small">${open ? `Every map ranked up to ${esc(upTo)} is done.` : 'Every ranked map is done.'}</p>` : ''}${byYear(years)}</div></div>
     <h3>Help us finish</h3>${left.length ? `<p class="soft small">Nobody in the Nordics has cleared these yet. Easiest first. ${n(left.length)} left.</p>
     <ul class="list" id="left">${left.slice(0, size).map(m => `<li>${cover(m)}<div class="map"><a href="https://osu.ppy.sh/beatmapsets/${+m.set}#fruits/${+m.map}">${esc(m.artist)} – ${esc(m.title)}</a><p>${stars(m)} ${esc(m.diff)}, ${clock(m.len)}</p></div></li>`).join('')}</ul>${left.length > size ? '<button class="btn more" data-left>Show more maps</button>' : ''}` : '<p class="empty">Every ranked map has been cleared. Well done!</p>'}
     <p class="soft small note">Counts come from osu!’s monthly data dump of ${shortDay(new Date(done.day))}, plus Nordic top plays on this site. Passes with NoFail don’t count. The dump covers the top 10,000 players and not scores set in lazer, so the real number may be higher.</p>`;
+  const c = done.converts, more = document.getElementById('converts');
+  if (!c) return;
+  more.hidden = false;
+  more.innerHTML = `<h2>Converts</h2><p>Ranked osu! maps, played in osu!catch.</p>${meter('converts', c.cleared, c.total)}
+    <details${more.querySelector('details')?.open ? ' open' : ''}><summary>By country and year</summary><div class="done-grid"><div><h3>By country</h3>${byCountry(c.countries, c.total)}</div><div><h3>By year ranked</h3>${byYear(Object.entries(c.years).sort(([a], [b]) => a - b))}</div></div></details>
+    <p class="soft small note">From the data dump of ${shortDay(new Date(c.day))}. Passes with NoFail don’t count here either.</p>`;
 }
 
 // ---------- speedmapping: rounds in events.js, songs and votes from /api/event
@@ -378,6 +387,7 @@ const pages = {
       html: `<div class="wrap">${head('Challenges', 'Three maps a week at three levels, and maps picked for you.')}
         <section><h2>Maps of week ${+key.slice(6)}</h2><p>Pass without NoFail to get on the list. Best accuracy wins. New maps every Monday.</p><div class="week">${week.picks.map(card).join('')}</div></section>
         <section><h2>Every ranked map, together</h2><p>How many ranked osu!catch maps someone in the Nordics has cleared.</p><div id="done"><p class="soft">Loading…</p></div></section>
+        <section id="converts" hidden></section>
         <section><h2>${me ? `Next up for ${esc(me.name)}` : 'Next up for you'}</h2>${me ? nextUp(me) : `<p>Tell us who you are to get maps that players around your level have in their top plays and you don’t.</p>${picker('claim', 'Your osu! name')}`}</section>
         ${me ? '<section><h2>Farm picks for you</h2><p>Map and mod combos around your top plays that players FC far more often than others worth the same pp.</p><div id="farm" role="status"><p class="empty">Loading farm picks…</p></div></section>' : ''}</div>`,
       after: () => { showCompletion(); if (me) showFarmPicks(me); },
