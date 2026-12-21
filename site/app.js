@@ -193,7 +193,7 @@ const pages = {
     const now = [
       [`<b>${named(first)}</b> leads the Nordics with ${n(first.pp)} pp.`, 'leaderboard', 'Leaderboard'],
       [`This week’s maps are ${week.picks.map(p => `<b>${esc(week.maps[p.map].title)}</b>`).join(', ').replace(/, (?!.*, )/, ' and ')}.`, 'challenges', 'Challenges'],
-      [`Newest top play: <b>${named(byId.get(latest.uid))}</b> got ${n(latest.pp)} pp on ${esc(data.maps[latest.map].title)}.`, 'community', 'Community'],
+      [`Newest top play: <b>${named(byId.get(latest.uid))}</b> got ${n(latest.pp)} pp on ${esc(data.maps[latest.map].title)}.`, 'feed', 'Feed'],
       [`<b>${COUNTRY[team.c]}</b> has the strongest six players right now.`, 'tournaments', 'Tournaments'],
       ['Want people to play with? There’s a server for that.', 'discords', 'Discords'],
     ];
@@ -239,7 +239,7 @@ const pages = {
     };
   },
 
-  community: () => {
+  feed: () => {
     const since = Math.min(new Date(data.updated), Date.now()) - 30 * 864e5, size = view.pages * 30;
     const here = c => view.country === 'all' || c === view.country;
     // CatchLog's plays (top 100 per country, minutes old) win over our own refresh (top 50, a few times a day)
@@ -260,8 +260,8 @@ const pages = {
     const mark = r => `<li><div class="map">${who(byId.get(r.user_id) ?? { id: r.user_id, name: r.username, away: true })} ${GOT[r.kind](r.value)}</div><div class="side">${shortDay(new Date(r.reached_at))}</div></li>`;
     const blurb = live.plays?.length ? 'Scores from the last 30 days that made it into a player’s own top 100, posted by CatchLog within minutes.' : 'Scores from the last 30 days that made it into a player’s own top 100.';
     return {
-      title: 'Community',
-      html: `<div class="wrap">${head('Community', blurb)}<div class="tools">${chips()}</div>
+      title: 'Feed',
+      html: `<div class="wrap">${head('Feed', blurb)}<div class="tools">${chips()}</div>
         ${marks.length ? `<section style="margin-top:2rem"><h2>Milestones</h2><ul class="list">${marks.map(mark).join('')}</ul></section>` : ''}
         ${fresh.length ? [...days].map(([d, list]) => `<section style="margin-top:2rem"><h2>${d}</h2><ul class="list">${list.map(item).join('')}</ul></section>`).join('') : '<p class="empty">No new top plays here in the last 30 days.</p>'}
         ${more(fresh.length, size, 'Show older plays')}</div>`,
@@ -342,6 +342,7 @@ const pages = {
 // ---------- routing
 let lastPath;
 function render() {
+  if (location.hash.startsWith('#/community')) history.replaceState(null, '', location.hash.replace('community', 'feed')); // the page's old name
   const [path, query] = location.hash.slice(2).split('?');
   const [name, ...args] = path.split('/');
   const first = lastPath === undefined, moved = path !== lastPath;
@@ -400,7 +401,7 @@ try {
   document.getElementById('account').innerHTML = session.user ? `<a class="me-name icon" href="${byId.has(session.user.id) ? `#/player/${session.user.id}` : `https://osu.ppy.sh/users/${session.user.id}/fruits`}" title="Your profile">${esc(session.user.name)}</a> <form action="/api/logout" method="post"><button class="icon">Sign out</button></form>` : session.ready ? '<a class="icon" href="/api/login">Sign in</a>' : '';
   render();
   addEventListener('hashchange', render);
-  json('/api/live').then(l => { live = l; if (location.hash.startsWith('#/community')) render(); else showAtlas(); }, () => {});
+  json('/api/live').then(l => { live = l; if (location.hash.startsWith('#/feed')) render(); else showAtlas(); }, () => {});
 } catch (e) {
   console.error(e);
   main.innerHTML = '<div class="wrap loading" role="alert">The leaderboard didn’t load. Refresh the page to try again.</div>';
