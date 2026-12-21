@@ -1,15 +1,20 @@
 // The speedmapping event: edit this file to announce a round, open or close voting, or add a finished round.
 // Used by the page and by api/event.js, so the server knows which round is open and who may take part.
 
+// date, signups, voting and song are the starting values: once an admin or organizer saves the round on the website, what they saved counts instead.
 export const next = {
   round: 5,
   date: null,     // when it starts, in UTC: '2027-01-16T18:00Z'. null = not decided yet
-  voting: true,   // true = people can suggest songs and vote. false = the list stays up, but closed
+  signups: false, // true = people can join the round
+  voting: false,  // true = people taking part can suggest songs and vote. false = the list stays up, but closed
   song: null,     // the winner, once picked: 'Artist - Title'
 };
 
-// osu! ids that may remove any suggestion: CyCeph and Benita
-export const admins = [4586304, 4023183];
+// osu! ids. Admins and event organizers run the round on the Events page: date, sign-ups, voting, songs, winner and who takes part. CyCeph
+export const admins = [4586304];
+export const organizers = [];
+// Moderators may only remove suggestions. Benita
+export const moderators = [4023183];
 
 // Finished rounds, newest first. maps: [difficulty id, mapper's osu! id, mapper, difficulty, stars], easiest first
 export const past = [

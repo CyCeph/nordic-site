@@ -258,6 +258,20 @@ h4 { margin: 0; font-size: 1rem; font-weight: 700; }
 #song-form label { font-size: .875rem; font-weight: 600; }
 #song-form input { width: 100%; margin-top: .25rem; font-weight: 400; font-size: 1rem; }
 #song-form .btn { justify-self: start; }
+#manage { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+#manage summary { cursor: pointer; font-weight: 600; padding: .5rem 0; }
+#round-form { display: grid; gap: .75rem; max-width: 24rem; }
+#round-form label { font-size: .875rem; font-weight: 600; }
+#round-form input:not([type=checkbox]) { width: 100%; margin-top: .25rem; font-weight: 400; font-size: 1rem; }
+#round-form .check { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; font-size: 1rem; }
+#round-form .check input { width: 1.25rem; height: 1.25rem; min-height: 0; margin: 0; accent-color: var(--action); }
+#round-form .btn { justify-self: start; }
+#songs > p + .btn { margin-top: .75rem; }
+#songs h4.gap { margin-top: 2rem; }
+#manage h4 { margin: 1.75rem 0 .5rem; }
+.people { list-style: none; padding: 0; }
+.people li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .6rem; padding: .4rem 0; border-top: 1px solid var(--line); }
+.people .plain { margin-left: auto; min-height: 2.75rem; }
 .gap { margin-top: 2rem; }
 .rounds { list-style: none; padding: 0; margin-top: .75rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
 .rounds > li { background: var(--panel); border-radius: 10px; overflow: hidden; }

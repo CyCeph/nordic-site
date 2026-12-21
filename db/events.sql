@@ -10,12 +10,34 @@ CREATE TABLE songs (
   title     TEXT    NOT NULL,
   url       TEXT    NOT NULL DEFAULT '',       -- where to listen
   added_at  TEXT    NOT NULL,                  -- ISO 8601 UTC
-  UNIQUE (round, user_id)                      -- one suggestion each
+  by_admin  INTEGER NOT NULL DEFAULT 0         -- 1 = added by the event manager, who can add as many as they like
+);
+CREATE UNIQUE INDEX songs_one_each ON songs (round, user_id) WHERE by_admin = 0; -- one suggestion each for everyone else
+
+-- Who takes part in a round. Only their votes count.
+CREATE TABLE participants (
+  round     INTEGER NOT NULL,
+  user_id   INTEGER NOT NULL,                  -- osu! id
+  username  TEXT    NOT NULL,
+  joined_at TEXT    NOT NULL,
+  removed   INTEGER NOT NULL DEFAULT 0,        -- 1 = an admin took them off the list; they can't join again by themselves
+  PRIMARY KEY (round, user_id)
 );
 
+-- What an admin saved for a round on the website. No row = the values in site/events.js
+CREATE TABLE rounds (
+  round       INTEGER PRIMARY KEY,
+  starts_at   TEXT    NOT NULL DEFAULT '',     -- ISO 8601 UTC, '' = not decided yet
+  signups     INTEGER NOT NULL DEFAULT 0,      -- 1 = people can join
+  voting      INTEGER NOT NULL,                -- 1 = open
+  song        TEXT    NOT NULL DEFAULT '',     -- the winner, '' = not picked yet
+  updated_by  INTEGER NOT NULL,                -- osu! id
+  updated_at  TEXT    NOT NULL
+);
+
+-- The website never shows who voted for what, only the counts.
 CREATE TABLE votes (
   song_id   INTEGER NOT NULL,
-  user_id   INTEGER NOT NULL,
-  voted_at  TEXT    NOT NULL,
+  user_id   INTEGER NOT NULL,                  -- osu! id
   PRIMARY KEY (song_id, user_id)
 );
