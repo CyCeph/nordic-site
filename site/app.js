@@ -1,3 +1,4 @@
+import { starKey } from './mods.js';
 const COUNTRY = { NO: 'Norway', SE: 'Sweden', FI: 'Finland', DK: 'Denmark', IS: 'Iceland', FO: 'Faroe Islands', GL: 'Greenland', AX: 'Åland' };
 const inCountry = c => (c === 'FO' ? 'the ' : '') + COUNTRY[c];
 const LEVEL = { easy: 'Under 4.5 stars', medium: '4.5 to 6.2 stars', hard: '6.2 stars and up' };
@@ -26,7 +27,9 @@ const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const stars = m => `<span class="stars"><svg aria-label="Stars"><use href="#star"/></svg>${m.sr.toFixed(2)}</span>`;
 const score = ([uid, map, pp, acc, combo, miss, mods, date, grade]) => ({ uid, map, pp, acc, combo, miss, mods, date: new Date(date + 'Z'), grade });
 const cover = m => `<img class="cover" src="https://assets.ppy.sh/beatmaps/${m.set}/covers/list.jpg" alt="" loading="lazy">`;
-const mapText = (id, m, extra = '') => `<div class="map"><a href="#/map/${id}">${esc(m.artist)} – ${esc(m.title)}</a><p>${stars(m)} ${esc(m.diff)}${extra}</p></div>`;
+// The rating with the play's own mods, or without mods while osu!'s number for them isn't in yet
+const starsOf = s => ({ sr: data.stars?.[`${s.map}:${starKey(s.mods)}`]?.[0] ?? data.maps[s.map]?.sr ?? s.m?.sr });
+const mapText = (id, m, extra = '', rated = m) => `<div class="map"><a href="#/map/${id}">${esc(m.artist)} – ${esc(m.title)}</a><p>${stars(rated)} ${esc(m.diff)}${extra}</p></div>`;
 const scoreLine = s => [s.mods && `+${s.mods}`, `${s.acc.toFixed(2)}%`, s.miss ? plural(s.miss, 'miss', 'misses') : 'no misses'].filter(Boolean).join(', ');
 const date = (d, o) => d.toLocaleDateString('en-GB', { timeZone: 'UTC', ...o });
 const longDay = d => date(d, { weekday: 'long', day: 'numeric', month: 'long' });
@@ -243,28 +246,31 @@ const pages = {
     const since = Math.min(new Date(data.updated), Date.now()) - 30 * 864e5, size = view.pages * 30;
     const here = c => view.country === 'all' || c === view.country;
     // CatchLog's plays (top 100 per country, minutes old) win over our own refresh (top 50, a few times a day)
-    const feed = (live.plays ?? []).map(r => ({ uid: r.user_id, map: r.beatmap_id, pp: r.pp, acc: r.accuracy, miss: r.misses, mods: r.mods, date: new Date(r.set_at), nth: r.position,
+    const feed = (live.plays ?? []).map(r => ({ uid: r.user_id, map: r.beatmap_id, pp: r.pp, acc: r.accuracy, miss: r.misses, mods: r.mods, date: new Date(r.set_at), nth: r.position, sr: r.stars,
       who: byId.get(r.user_id) ?? { id: r.user_id, name: r.username, country: r.country, away: true },
       m: data.maps[r.beatmap_id] ?? { set: r.beatmapset_id, title: r.title, artist: r.artist, diff: r.version, sr: r.stars ?? 0, away: true } }));
     const seen = new Set(feed.map(s => `${s.uid}:${s.map}`));
     const ours = [...plays.values()].flatMap(list => list.map((s, i) => ({ ...s, nth: i + 1, who: byId.get(s.uid), m: data.maps[s.map] }))).filter(s => !seen.has(`${s.uid}:${s.map}`));
-    const fresh = [...feed, ...ours].filter(s => s.date > since && here(s.who.country)).sort((a, b) => b.date - a.date);
+    const ranked = view.country === 'all' ? (data.ranked ?? []).map(r => ({ ...r, date: new Date(r.date), ranked: true })) : [];
+    const fresh = [...feed, ...ours].filter(s => here(s.who.country)).concat(ranked).filter(s => s.date > since).sort((a, b) => b.date - a.date);
     const days = new Map();
     for (const s of fresh.slice(0, size)) { const d = longDay(s.date); days.set(d, [...(days.get(d) ?? []), s]); }
     // Players ranked 51-100 and maps we don't hold link to osu! instead of a page here
     const who = p => p.away ? `<a href="https://osu.ppy.sh/users/${+p.id}/fruits">${esc(p.name)}</a>` : `<a href="#/player/${p.id}">${named(p)}</a>`;
     const mapLink = s => s.m.away ? `https://osu.ppy.sh/beatmaps/${+s.map}?mode=fruits` : `#/map/${s.map}`;
-    const item = s => `<li>${cover(s.m)}<div class="map">${who(s.who)} ${s.nth === 1 ? 'set a new best play' : `set their #${s.nth} play`}<p><a href="${mapLink(s)}">${esc(s.m.title)}</a> ${s.m.sr ? stars(s.m) + ', ' : ''}${scoreLine(s)}</p></div><div class="side"><span class="pp">${n(s.pp)} pp</span></div></li>`;
+    const rating = s => { const r = s.sr ? s : starsOf(s); return r.sr ? `${stars(r)}, ` : ''; }; // the bot's own rating first
+    const item = s => `<li>${cover(s.m)}<div class="map">${who(s.who)} ${s.nth === 1 ? 'set a new best play' : `set their #${s.nth} play`}<p><a href="${mapLink(s)}">${esc(s.m.title)}</a> ${rating(s)}${scoreLine(s)}</p></div><div class="side"><span class="pp">${n(s.pp)} pp</span></div></li>`;
+    const stat = r => `<li>${cover(r)}<div class="map"><b>Newly ranked:</b> <a href="https://osu.ppy.sh/beatmapsets/${+r.set}#fruits">${esc(r.artist)} – ${esc(r.title)}</a><p>${stars({ sr: r.sr[0] })}${r.sr.length > 1 ? ` to ${stars({ sr: r.sr.at(-1) })}` : ''}, ${plural(r.sr.length, 'difficulty', 'difficulties')}, mapped by ${esc(r.mapper)}</p></div></li>`;
     const GOT = { pp: v => `crossed ${n(v)} pp`, global_rank: v => `broke into the global top ${n(v)}`, country_rank: v => `broke into the top ${n(v)} of their country` };
     const marks = (live.milestones ?? []).filter(r => here(r.country) && GOT[r.kind]).slice(0, 8);
     const mark = r => `<li><div class="map">${who(byId.get(r.user_id) ?? { id: r.user_id, name: r.username, away: true })} ${GOT[r.kind](r.value)}</div><div class="side">${shortDay(new Date(r.reached_at))}</div></li>`;
-    const blurb = live.plays?.length ? 'Scores from the last 30 days that made it into a player’s own top 100, posted by CatchLog within minutes.' : 'Scores from the last 30 days that made it into a player’s own top 100.';
+    const blurb = `New top plays from Nordic players${live.plays?.length ? ', posted by CatchLog within minutes' : ''}, and newly ranked osu!catch maps. The last 30 days.`;
     return {
       title: 'Feed',
       html: `<div class="wrap">${head('Feed', blurb)}<div class="tools">${chips()}</div>
         ${marks.length ? `<section style="margin-top:2rem"><h2>Milestones</h2><ul class="list">${marks.map(mark).join('')}</ul></section>` : ''}
-        ${fresh.length ? [...days].map(([d, list]) => `<section style="margin-top:2rem"><h2>${d}</h2><ul class="list">${list.map(item).join('')}</ul></section>`).join('') : '<p class="empty">No new top plays here in the last 30 days.</p>'}
-        ${more(fresh.length, size, 'Show older plays')}</div>`,
+        ${fresh.length ? [...days].map(([d, list]) => `<section style="margin-top:2rem"><h2>${d}</h2><ul class="list">${list.map(s => s.ranked ? stat(s) : item(s)).join('')}</ul></section>`).join('') : '<p class="empty">No new top plays here in the last 30 days.</p>'}
+        ${more(fresh.length, size, 'Show older')}</div>`,
     };
   },
 
@@ -307,7 +313,7 @@ const pages = {
         <div class="actions">${session.user || APART.has(p.id) ? '' : `<button class="btn" data-me="${mine ? '' : p.id}">${mine ? 'Stop using as my view' : 'Use as my view'}</button>`}<a class="btn" href="https://osu.ppy.sh/users/${p.id}/fruits">osu! profile</a>
         ${session.user || APART.has(p.id) ? '' : `<p class="note">Saved in this browser only.${session.ready ? ' <a href="/api/login">Sign in</a> to make it yours for real.' : ''}</p>`}</div></div>
         <dl class="facts">${Object.entries(facts).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
-        <section><h2>Top plays</h2>${list.length ? `${picker('versus', 'Compare with…')}<ul class="list">${list.slice(0, size).map(s => `<li>${cover(data.maps[s.map])}${mapText(s.map, data.maps[s.map], `, ${scoreLine(s)}`)}<div class="side"><span class="pp">${n(s.pp)} pp</span><span class="opt">${shortDay(s.date)}</span></div></li>`).join('')}</ul>${more(list.length, size, 'Show more plays')}` : '<p class="empty">Top plays are collected for the 25 best players in each country. The osu! profile has the rest.</p>'}</section></div>`,
+        <section><h2>Top plays</h2>${list.length ? `${picker('versus', 'Compare with…')}<ul class="list">${list.slice(0, size).map(s => `<li>${cover(data.maps[s.map])}${mapText(s.map, data.maps[s.map], `, ${scoreLine(s)}`, starsOf(s))}<div class="side"><span class="pp">${n(s.pp)} pp</span><span class="opt">${shortDay(s.date)}</span></div></li>`).join('')}</ul>${more(list.length, size, 'Show more plays')}` : '<p class="empty">Top plays are collected for the 25 best players in each country. The osu! profile has the rest.</p>'}</section></div>`,
     };
   },
 
@@ -332,7 +338,7 @@ const pages = {
     return {
       title: m.title,
       html: `<div class="wrap">${head(esc(m.title), `${esc(m.artist)}. ${stars(m)} ${esc(m.diff)}, mapset by ${esc(m.mapper)}. ${clock(m.len)}, ${m.bpm} BPM${m.convert ? ', convert' : ''}.`)}<a class="btn main" href="https://osu.ppy.sh/beatmapsets/${m.set}#fruits/${+id}">Open on osu!</a>
-        <section style="margin-top:2rem"><h2>Nordic players with this in their top 100</h2>${list.length ? `<table style="margin-top:1rem"><thead><tr><th>#</th><th>Player</th><th class="opt">Score</th><th class="r">pp</th></tr></thead><tbody>${list.map((s, i) => `<tr${s.uid === myId() ? ' class="me"' : ''}><td class="pos">${i + 1}</td><td>${who(byId.get(s.uid))}</td><td class="opt">${scoreLine(s)}</td><td class="r pp">${n(s.pp)}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">Nobody yet.</p>'}</section>
+        <section style="margin-top:2rem"><h2>Nordic players with this in their top 100</h2>${list.length ? `<table style="margin-top:1rem"><thead><tr><th>#</th><th>Player</th><th class="opt">Score</th><th class="r">pp</th></tr></thead><tbody>${list.map((s, i) => `<tr${s.uid === myId() ? ' class="me"' : ''}><td class="pos">${i + 1}</td><td>${who(byId.get(s.uid))}</td><td class="opt">${starKey(s.mods) ? stars(starsOf(s)) + ' ' : ''}${scoreLine(s)}</td><td class="r pp">${n(s.pp)}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">Nobody yet.</p>'}</section>
         <section><h2>Which mods farm best</h2><p>Mods on this map that get FC’d most for their pp, across all players.</p><div id="modstats" role="status"><p class="empty">Loading…</p></div></section></div>`,
       after: () => showModStats(id),
     };

@@ -42,3 +42,4 @@ Never put the secret or the invite links in the code.
 - Weekly passes are read from osu!'s recent plays, which only go back 24 hours, so the refresh has to keep running.
 - Any osu! account can sign in and see the invites, not only Nordic ones.
 - `node --test` checks the sign-in and the weekly map picker.
+- Star ratings next to a play include its mods (DT, HR, EZ, HT). The refresh asks osu! for each map and mod combination once and keeps the answer in `nordic.json` under `stars`; `site/mods.js` names the combinations. The feed's newly ranked maps come from the same refresh (`ranked`).

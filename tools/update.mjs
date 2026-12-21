@@ -5,6 +5,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { snapshotRows, writeSnapshot } from './snapshot.mjs';
+import { starKey } from '../site/mods.js';
 
 const COUNTRIES = ['NO', 'SE', 'FI', 'DK', 'IS', 'FO', 'GL', 'AX'];
 const DATA = new URL('../site/data/', import.meta.url);
@@ -16,18 +17,18 @@ const extra = new Map(); // osu!'s full figures per player this run, for the dai
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 let token;
-async function get(url, tries = 3) {
+async function get(url, tries = 3, body) {
   await sleep(PAUSE);
   const headers = token ? { Authorization: `Bearer ${token}`, Accept: 'application/json', 'x-api-version': '20240728' } : {};
   try {
-    const res = await fetch(url, { headers });
+    const res = await fetch(url, body ? { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { headers });
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`${res.status} from ${url}`);
     return await res.text();
   } catch (e) {
     if (tries <= 1) throw e;
     await sleep(15000);
-    return get(url, tries - 1);
+    return get(url, tries - 1, body);
   }
 }
 
@@ -66,6 +67,35 @@ async function scores(id, type) {
   const base = token ? 'https://osu.ppy.sh/api/v2' : 'https://osu.ppy.sh';
   const text = await get(`${base}/users/${id}/scores/${type}?mode=fruits&limit=100`);
   return text ? JSON.parse(text) : null; // null: no such account
+}
+
+// Star ratings with mods, from osu!'s own calculator: { "5272217:DT": [5.17, 3.68] }. The second number is
+// the map's rating without mods; when that changes (a star rating update), the rating is asked for again.
+export async function modStars(best, maps, old, ask) {
+  const out = {}, todo = [];
+  for (const [, id, , , , , mods] of best) {
+    const key = starKey(mods), k = `${id}:${key}`;
+    if (!key || k in out || !maps[id]) continue;
+    out[k] = old[k];
+    if (old[k]?.[1] !== maps[id].sr) todo.push([k, id, key]);
+  }
+  let failed = 0;
+  for (const [k, id, key] of todo) {
+    if (failed >= 5) break; // osu! is having trouble; the next refresh picks up the rest
+    const sr = await ask(id, key.match(/../g)).catch(e => { failed++; console.error('No star rating for', k, e.message); });
+    if (sr) out[k] = [Math.round(sr * 100) / 100, maps[id].sr];
+  }
+  if (todo.length) console.log(todo.length, 'star ratings with mods looked up');
+  return JSON.parse(JSON.stringify(out)); // drops the ones osu! didn't answer; the next refresh asks again
+}
+const askStars = async (id, mods) => JSON.parse(await get(`https://osu.ppy.sh/api/v2/beatmaps/${id}/attributes`, 2, { ruleset: 'fruits', mods })).attributes.star_rating;
+
+// Mapsets ranked in the last 30 days with their osu!catch difficulties, newest first, for the feed
+export function rankedSets(sets, now) {
+  return sets.filter(s => new Date(s.ranked_date) > now - 30 * 864e5).map(s => {
+    const diffs = s.beatmaps.filter(b => b.mode === 'fruits').sort((a, b) => a.difficulty_rating - b.difficulty_rating);
+    return { set: s.id, title: s.title, artist: s.artist, mapper: s.creator, date: s.ranked_date, sr: diffs.map(b => Math.round(b.difficulty_rating * 100) / 100) };
+  }).filter(s => s.sr.length);
 }
 
 export function isoWeek(d) {
@@ -168,7 +198,13 @@ async function main() {
   for (const k of Object.keys(weekly.weeks).sort().slice(0, -52)) delete weekly.weeks[k];
 
   byScore.sort((a, b) => b.score - a.score);
-  await save('nordic.json', { updated: now.toISOString(), players, maps, scores: best, byScore });
+  let ranked = old.ranked ?? [], stars = old.stars ?? {};
+  if (token) {
+    stars = await modStars(best, maps, stars, askStars);
+    try { ranked = rankedSets(JSON.parse(await get('https://osu.ppy.sh/api/v2/beatmapsets/search?m=2&s=ranked&sort=ranked_desc')).beatmapsets, now); } // 50 sets, over a month's worth
+    catch (e) { console.error('No newly ranked maps this time:', e.message); }
+  }
+  await save('nordic.json', { updated: now.toISOString(), players, maps, scores: best, byScore, stars, ranked });
   await save('weekly.json', weekly);
   await save('history.json', history);
   console.log(players.length, 'players,', best.length, 'top plays,', Object.keys(maps).length, 'maps');
