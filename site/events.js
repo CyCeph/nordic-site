@@ -54,3 +54,47 @@ export const past = [
     [3958865, 7024526, 'ES Jonne', 'Leinou\'s Erikoinen vaikeusaste', 6.21],
   ] },
 ];
+
+// Finished tournaments, newest first. top: first, second, third; a team is { team, players }, where the team name can be left out. People are [osu! id, name]:
+// the name shown is today's, so old results link to the right profile. A third value is the name they played under, where today's says little. Results are from the forum threads and Challonge brackets.
+const p = { ash: [7297777, 'Ash Ketchum'], benita: [4023183, 'Benita'], cyceph: [4586304, 'CyCeph'], jonne: [7024526, 'ES Jonne'], kaguya: [5351518, '-Kaguya'], kiwi: [1794766, '1794766'], lanki: [2535200, 'Lanki'], mile: [2760954, 'Mile'], cameragod: [4974088, 'Cameragod'], ewong: [16859546, 'e wong'] };
+export const tournamentsPast = [
+  { name: 'Nordic Catch Cup II', year: 2024, url: 'https://wybin.xyz/nordic-catch-cup-2/home', bracket: 'https://challonge.com/NCC_2', hosts: [[10786819, 'rinkiha'], p.cyceph],
+    top: [[12863098, 'Veeti'], [1490757, 'YERTI'], p.kaguya] },
+  { name: 'Nordic Duo Catch Cup', year: 2023, note: '2v2', url: 'https://wybin.xyz/ndcc/home', bracket: 'https://challonge.com/NDCC', hosts: [p.ash, p.cyceph, p.ewong, [10415976, 'Mashiro Mama']],
+    top: [{ team: ':frickyoucat:', players: [p.ash, [6069462, 'Phob'], p.kaguya] }, { team: 'cbt kittens :3', players: [p.jonne, [11635773, 'Carrotline'], p.benita] }, { team: 'Pineapple Pizza', players: [p.mile, [3157472, '-Filow-']] }] },
+  { name: 'Nordic 4 Digit Catch Cup', year: 2023, url: 'https://wybin.xyz/n4cc/home', bracket: 'https://challonge.com/N4CC', hosts: [p.ash, p.jonne, p.cyceph, [9966768, 'LaviSorrow'], p.ewong],
+    top: [[12567935, 'AnApple7'], p.lanki, [1352257, '-Anchor-']] },
+  { name: 'Nordic Catch Cup', year: 2023, url: 'https://wybin.xyz/nordiccatchcup/home', bracket: 'https://challonge.com/NordicCC', hosts: [p.ash, p.cyceph, p.jonne],
+    top: [p.kaguya, [7385701, 'Paku-'], [6109660, 'Tohtori G-piste']] },
+  { name: 'Norwegian Championship', year: 2018, url: 'https://osu.ppy.sh/community/forums/topics/697113?n=1', bracket: 'https://ctbnorge.challonge.com/6rak6d5t', hosts: [p.benita],
+    top: [p.mile, [3400701, 'Vanilla-'], [3970664, 'Groex']] },
+  { name: 'Skandi Tournament', year: 2017, note: '2v2', url: 'https://osu.ppy.sh/community/forums/topics/570296?n=1', bracket: 'https://challonge.com/OCS2017', hosts: [[1894511, 'Yukiteru Amano']],
+    top: [{ team: 'Setomi and his pet girlfriend', players: [[2205929, 'Setomi79'], p.benita] }, { team: 'Fruktkoolingarna', players: [[1894511, 'Yukiteru Amano'], [4452911, 'Aceon']] }, { players: [[6109660, 'Tohtori G-piste'], [4222176, 'Kurtsi']] }] },
+  { name: 'Norwegian Championship', year: 2017, url: 'https://osu.ppy.sh/community/forums/topics/550060?n=1', hosts: [p.benita, p.kiwi],
+    top: [[...p.kiwi, 'Kiwi-P'], p.benita, p.cameragod] },
+  { name: 'Norwegian Championship', year: 2016, url: 'https://osu.ppy.sh/community/forums/topics/417111?n=1', bracket: 'https://challonge.com/cnm2016', hosts: [p.benita, p.kiwi],
+    top: [[...p.kiwi, 'Kiwi-P'], p.mile, p.lanki] },
+  { name: 'Norwegian Championship', year: 2015, url: 'https://challonge.com/ctbnm2015', hosts: [],
+    top: [[...p.kiwi, 'K i u i'], p.mile, p.cameragod] },
+];
+
+// Top players as voted by the community on the osu! forums, newest first. top: [place, osu! id, name]; 0 when there is no profile to link.
+// Only 2022 has published results (the video). The rest are counted from the votes in the thread with its own points: no votes for yourself,
+// no joke lists, nothing after the deadline, equal points share a place. The 2016 Swedish thread set no points, so first place got 5 and fifth got 1.
+export const topLists = [
+  { name: 'Top 10 Nordic players', year: 2023, url: 'https://osu.ppy.sh/community/forums/topics/1852320?n=1', votes: 18,
+    top: [[1, 12863098, 'Veeti'], [2, 7297777, 'Ash Ketchum'], [3, 5351518, '-Kaguya'], [4, 1490757, 'YERTI'], [5, 3970664, 'Groex'], [6, 4974088, 'Cameragod'], [7, 7024526, 'ES Jonne'], [8, 12740132, 'JonZku'], [9, 20340480, 'Shameimaru'], [10, 7385701, 'Paku-']] },
+  { name: 'Top 10 Nordic players', year: 2022, url: 'https://osu.ppy.sh/community/forums/topics/1684032?n=1', video: 'https://www.youtube.com/watch?v=nhVWJc3FodM',
+    top: [[1, 4974088, 'Cameragod'], [2, 7297777, 'Ash Ketchum'], [3, 3970664, 'Groex'], [4, 12863098, 'Veeti'], [5, 5351518, '-Kaguya'], [6, 5302804, 'Nikolai'], [7, 12740132, 'JonZku'], [8, 985360, 'DataPata'], [9, 4586304, 'CyCeph'], [10, 1490757, 'YERTI']] },
+  { name: 'Top 10 Norwegian players', year: 2016, url: 'https://osu.ppy.sh/community/forums/topics/527501?n=1', votes: 15,
+    top: [[1, 4974088, 'Cameragod'], [2, 1794766, '1794766'], [3, 2819676, 'Azeidith'], [4, 3414261, 'Lona-'], [5, 3970664, 'Groex'], [5, 2760954, 'Mile'], [7, 4023183, 'Benita'], [8, 4405764, 'Wehus'], [9, 3400701, 'Vanilla-'], [10, 4586304, 'CyCeph']] },
+  { name: 'Top 5 Swedish players', year: 2016, url: 'https://osu.ppy.sh/community/forums/topics/424520?n=1', votes: 7,
+    top: [[1, 1894511, 'Yukiteru Amano'], [1, 2205929, 'Setomi79'], [3, 3555166, 'Toggeni'], [4, 4452911, 'Aceon'], [5, 2231396, 'Negri'], [5, 0, 'Verosan']] },
+  { name: 'Top 7 Norwegian players', year: 2015, note: 'November', url: 'https://osu.ppy.sh/community/forums/topics/382076?n=1', votes: 22,
+    top: [[1, 3414261, 'Lona-'], [2, 4023183, 'Benita'], [3, 2760954, 'Mile'], [4, 3400701, 'Vanilla-'], [5, 1794766, '1794766'], [6, 4405764, 'Wehus'], [7, 4974088, 'Cameragod']] },
+  { name: 'Top 10 Norwegian players', year: 2015, note: 'February', url: 'https://osu.ppy.sh/community/forums/topics/295501?n=1', votes: 21,
+    top: [[1, 2819676, 'Azeidith'], [2, 2760954, 'Mile'], [3, 3414261, 'Lona-'], [4, 2535200, 'Lanki'], [5, 1794766, '1794766'], [6, 4023183, 'Benita'], [7, 4974088, 'Cameragod'], [8, 4405764, 'Wehus'], [9, 0, 'jtor'], [10, 3400701, 'Vanilla-']] },
+  { name: 'Top 10 Scandinavian players', year: 2014, url: 'https://osu.ppy.sh/community/forums/topics/295637?n=1', votes: 8,
+    top: [[1, 1894511, 'Yukiteru Amano'], [2, 2819676, 'Azeidith'], [3, 2205929, 'Setomi79'], [4, 0, 'Lavale'], [5, 2563435, 'Captain'], [6, 264729, 'MrSake'], [7, 2231396, 'Negri'], [7, 1490757, 'YERTI'], [9, 1993041, 'walterx8'], [10, 0, 'Verosan']] },
+];

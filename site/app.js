@@ -1,5 +1,5 @@
 import { starKey } from './mods.js';
-import { next, past } from './events.js';
+import { next, past, topLists, tournamentsPast } from './events.js';
 const COUNTRY = { NO: 'Norway', SE: 'Sweden', FI: 'Finland', DK: 'Denmark', IS: 'Iceland', FO: 'Faroe Islands', GL: 'Greenland', AX: 'Åland' };
 const inCountry = c => (c === 'FO' ? 'the ' : '') + COUNTRY[c];
 const LEVEL = { easy: 'Under 4.5 stars', medium: '4.5 to 6.2 stars', hard: '6.2 stars and up' };
@@ -228,6 +228,22 @@ function speedmapping() {
     <h3 class="gap">Earlier rounds</h3><ul class="rounds">${past.map(round).join('')}</ul></section>`;
 }
 
+// tournament history and top lists: one line each, tap to open the rest
+const nth = i => i + (['th', 'st', 'nd', 'rd'][i] ?? 'th');
+const called = (id, name) => byId.has(id) ? named(byId.get(id)) : esc(name);
+const logRow = (year, name, note, winner, places, foot) => `<li><details><summary><span class="when">${year}</span><b>${esc(name)}${note ? ` <span class="soft">${esc(note)}</span>` : ''}</b><span class="won">${winner}</span></summary>
+  <div class="inside"><ol>${places.map(([i, who]) => `<li><span class="nth">${nth(i)}</span><span>${who}</span></li>`).join('')}</ol><p class="soft small">${foot.filter(Boolean).join(' ')}</p></div></details></li>`;
+const cups = () => `<section><h2>Tournament history</h2><p>Nordic osu!catch tournaments and who won them.</p><ul class="log">${tournamentsPast.map(t => {
+  const people = x => x.players ?? [x], list = (x, f) => people(x).map(u => f(u[0], u[1])).join(', ');
+  return logRow(t.year, t.name, t.note, list(t.top[0], called),
+    t.top.map((x, i) => [i + 1, list(x, userLink) + (x.team || x[2] ? ` <span class="soft small">${x.team ? `as ${esc(x.team)}` : `then ${esc(x[2])}`}</span>` : '')]),
+    [t.hosts.length && `Hosted by ${t.hosts.map(u => esc(u[1])).join(', ')}.`, `<a href="${t.url}">Tournament page</a>`, t.bracket && `<a href="${t.bracket}">Bracket</a>`]);
+}).join('')}</ul></section>`;
+const tops = () => `<section><h2>Top players, by vote</h2><p>Who the community picked as its best players, in votes on the osu! forums.</p><ul class="log">${topLists.map(t => logRow(t.year, t.name, t.note,
+  t.top.filter(x => x[0] === 1).map(([, id, name]) => called(id, name)).join(', '),
+  t.top.map(([i, id, name]) => [i, id ? userLink(id, name) : esc(name)]),
+  [t.votes && `Counted by this site from ${t.votes} votes.`, `<a href="${t.url}">Forum thread</a>`, t.video && `<a href="${t.video}">Results video</a>`])).join('')}</ul></section>`;
+
 let vote; // the last answer from /api/event
 async function askSongs(body) {
   try {
@@ -363,7 +379,9 @@ const pages = {
         ${speedmapping()}
         <section><h2>Tournaments coming up</h2>${coming.length ? `<ul class="list">${coming.map(t => `<li><div class="map">${name(t)}<p>${esc(t.note ?? '')}</p></div><div class="side">${shortDay(new Date(t.date))}</div></li>`).join('')}</ul>` : '<p class="empty">Nothing listed yet. Know of one? Tell an admin and it goes here.</p>'}</section>
         <section><h2>If teams were picked today</h2><p>The six highest-ranked players in each country. The bar is the team’s average pp. Greenland and Åland don’t have six ranked players yet.</p>
-        <ul class="lineups">${teams.map(t => `<li><h3>${place(t.c)}</h3><div class="bar"><span class="heap" aria-hidden="true" style="width:${t.avg / top * 72}%"></span><span class="pp">${n(t.avg)} pp</span></div><p class="names">${t.six.map(p => `<a href="#/player/${p.id}">${esc(p.name)}</a>`).join(', ')}</p></li>`).join('')}</ul></section></div>`,
+        <ul class="lineups">${teams.map(t => `<li><h3>${place(t.c)}</h3><div class="bar"><span class="heap" aria-hidden="true" style="width:${t.avg / top * 72}%"></span><span class="pp">${n(t.avg)} pp</span></div><p class="names">${t.six.map(p => `<a href="#/player/${p.id}">${esc(p.name)}</a>`).join(', ')}</p></li>`).join('')}</ul></section>
+        ${cups()}
+        ${tops()}</div>`,
       after: showSongs,
     };
   },

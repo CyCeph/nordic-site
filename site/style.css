@@ -265,3 +265,21 @@ h4 { margin: 0; font-size: 1rem; font-weight: 700; }
 .rounds details ul { list-style: none; padding: 0; }
 .rounds details li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding: .4rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 @media (max-width: 760px) { .rounds { grid-template-columns: minmax(0, 1fr); } }
+
+/* tournament history and top lists */
+.log { list-style: none; padding: 0; margin-top: 1rem; border-top: 1px solid var(--line); }
+.log > li { border-bottom: 1px solid var(--line); }
+.log summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 3rem minmax(0, 1fr) minmax(0, 18rem) .6rem; gap: 0 .75rem; align-items: center; min-height: 3rem; padding: .6rem .5rem; overflow-wrap: anywhere; }
+.log summary::-webkit-details-marker { display: none; }
+.log summary::after { content: ''; width: .45rem; height: .45rem; border: solid var(--soft); border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-2px, -2px); }
+.log details[open] > summary::after { transform: rotate(225deg) translate(-2px, -2px); }
+.log summary:hover { background: var(--hover); }
+.log .when { color: var(--soft); font-variant-numeric: tabular-nums; }
+.log summary .soft { font-weight: 400; }
+.inside { padding: .25rem .5rem 1.25rem 4.25rem; overflow-wrap: anywhere; }
+.inside ol { list-style: none; padding: 0; margin: 0 0 .75rem; }
+.inside ol li { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr); padding: .2rem 0; }
+.inside ol a:not(:hover) { text-decoration: none; }
+.inside p a { margin-right: .5rem; }
+.nth { color: var(--soft); }
+@media (max-width: 760px) { .log summary { grid-template-columns: 3rem minmax(0, 1fr) .6rem; } .log .won { grid-column: 2; grid-row: 2; color: var(--soft); } .log summary::after { grid-column: 3; grid-row: 1 / 3; } }
