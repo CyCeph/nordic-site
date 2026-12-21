@@ -28,7 +28,7 @@ const named = p => esc(p.name) + (p.inactive && !APART.has(p.id) ? ' <span class
 const marked = p => APART.has(p.id) ? `<span style="white-space:nowrap">${esc(p.name)}<svg class="heart" role="img" aria-label="Heart"><use href="#heart"/></svg></span>` : named(p);
 // Short notes on profiles. Facts from the osu! profile, the osu!catch World Cup wiki pages and events.js
 const cwc = y => `<a href="https://osu.ppy.sh/wiki/en/Tournaments/CWC/${y}">${y}</a>`;
-const ABOUT = { 7297777: `Ash reached #29 in the world in March 2024. He captained Iceland at the osu!catch World Cup in ${cwc(2024)} and ${cwc(2025)}, and was a commentator there three years in a row, from ${cwc(2023)} to 2025. In 2023 he also hosted three <a href="#/events">Nordic cups</a>, and won one of them, the Nordic Duo Catch Cup.` };
+const ABOUT = { 7297777: `Ash reached #29 in the world in March 2024. He captained Iceland at the osu!catch World Cup in ${cwc(2024)} and ${cwc(2025)}, and was a commentator there three years in a row, from ${cwc(2023)} to 2025. In 2023 he also hosted three <a href="#/events/tournaments">Nordic cups</a>, and won one of them, the Nordic Duo Catch Cup.` };
 const who = (p, name = named(p)) => `<span class="who"><img src="https://a.ppy.sh/${p.id}" alt="" loading="lazy" width="36" height="36"><a href="#/player/${p.id}">${name}</a></span>`;
 const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const stars = m => `<span class="stars"><svg aria-label="Stars"><use href="#star"/></svg>${m.sr.toFixed(2)}</span>`;
@@ -260,6 +260,24 @@ const tops = () => `<section><h2>Top players, by vote</h2><p>Who the community p
   t.top.map(([i, id, name]) => [i, id ? userLink(id, name) : esc(name)]),
   [t.votes && `Counted by this site from ${t.votes} votes.`, `<a href="${t.url}">Forum thread</a>`, t.video && `<a href="${t.video}">Results video</a>`])).join('')}</ul></section>`;
 
+// the Tournaments half of the Events page
+function cupsPage(top) {
+  const teams = teamsToday();
+  const most = teams[0].avg;
+  const today = new Date().toISOString().slice(0, 10);
+  const coming = tournaments.filter(t => t.date >= today).sort((a, b) => a.date.localeCompare(b.date));
+  const name = t => /^https:\/\//.test(t.url ?? '') ? `<a href="${esc(t.url)}">${esc(t.name)}</a>` : `<b>${esc(t.name)}</b>`;
+  return {
+    title: 'Tournaments',
+    html: `${top('Tournaments', 'Find one to play in, and see how Nordic teams and players have done.', true)}
+      <section><h2>Tournaments coming up</h2>${coming.length ? `<ul class="list">${coming.map(t => `<li><div class="map">${name(t)}<p>${esc(t.note ?? '')}</p></div><div class="side">${shortDay(new Date(t.date))}</div></li>`).join('')}</ul>` : '<p class="empty">Nothing listed yet. Know of one? Tell an admin and it goes here.</p>'}</section>
+      <section><h2>If teams were picked today</h2><p>The six highest-ranked players in each country. The bar is the team’s average pp. Greenland and Åland don’t have six ranked players yet.</p>
+      <ul class="lineups">${teams.map(t => `<li><h3>${place(t.c)}</h3><div class="strength"><span class="heap" aria-hidden="true" style="width:${t.avg / most * 72}%"></span><span class="pp">${n(t.avg)} pp</span></div><p class="names">${t.six.map(p => `<a href="#/player/${p.id}">${esc(p.name)}</a>`).join(', ')}</p></li>`).join('')}</ul></section>
+      ${world()}
+      ${cups()}</div>`,
+  };
+}
+
 let vote; // the last answer from /api/event
 async function askSongs(body) {
   try {
@@ -303,7 +321,7 @@ const pages = {
       [`<b>${named(first)}</b> leads the Nordics with ${n(first.pp)} pp.`, 'leaderboard', 'Leaderboard'],
       [`This week’s maps are ${week.picks.map(p => `<b>${esc(week.maps[p.map].title)}</b>`).join(', ').replace(/, (?!.*, )/, ' and ')}.`, 'challenges', 'Challenges'],
       [`Newest top play: <b>${named(byId.get(latest.uid))}</b> got ${n(latest.pp)} pp on ${esc(data.maps[latest.map].title)}.`, 'feed', 'Feed'],
-      [`<b>${COUNTRY[team.c]}</b> has the strongest six players right now.`, 'events', 'Events'],
+      [`<b>${COUNTRY[team.c]}</b> has the strongest six players right now.`, 'events/tournaments', 'Tournaments'],
       ['Want people to play with? There’s a server for that.', 'discords', 'Discords'],
     ];
     return {
@@ -381,23 +399,17 @@ const pages = {
     };
   },
 
-  events: q => {
+  events: (q, part) => {
+    const tab = (to, label, on) => `<a class="chip" href="#/${to}" aria-current="${on ? 'page' : 'false'}">${label}</a>`;
+    const top = (title, blurb, cup) => `<div class="wrap">${head(title, blurb)}<div class="seg" role="group" aria-label="Show">${tab('events', 'Events', !cup)}${tab('events/tournaments', 'Tournaments', cup)}</div>`;
+    if (part === 'tournaments') return cupsPage(top);
+    if (part) return missing('That page doesn’t exist.');
     const why = LOGIN[q.get('login')];
-    const teams = teamsToday();
-    const top = teams[0].avg;
-    const today = new Date().toISOString().slice(0, 10);
-    const coming = tournaments.filter(t => t.date >= today).sort((a, b) => a.date.localeCompare(b.date));
-    const name = t => /^https:\/\//.test(t.url ?? '') ? `<a href="${esc(t.url)}">${esc(t.name)}</a>` : `<b>${esc(t.name)}</b>`;
     return {
       title: 'Events',
-      html: `<div class="wrap">${head('Events', 'Map a song together, and find tournaments to play in.')}
+      html: `${top('Events', 'Map a song together, and see who the community picked as its best players.', false)}
         ${why && !session.user ? `<p class="you" role="alert">${why}</p>` : ''}
         ${speedmapping()}
-        <section><h2>Tournaments coming up</h2>${coming.length ? `<ul class="list">${coming.map(t => `<li><div class="map">${name(t)}<p>${esc(t.note ?? '')}</p></div><div class="side">${shortDay(new Date(t.date))}</div></li>`).join('')}</ul>` : '<p class="empty">Nothing listed yet. Know of one? Tell an admin and it goes here.</p>'}</section>
-        <section><h2>If teams were picked today</h2><p>The six highest-ranked players in each country. The bar is the team’s average pp. Greenland and Åland don’t have six ranked players yet.</p>
-        <ul class="lineups">${teams.map(t => `<li><h3>${place(t.c)}</h3><div class="bar"><span class="heap" aria-hidden="true" style="width:${t.avg / top * 72}%"></span><span class="pp">${n(t.avg)} pp</span></div><p class="names">${t.six.map(p => `<a href="#/player/${p.id}">${esc(p.name)}</a>`).join(', ')}</p></li>`).join('')}</ul></section>
-        ${world()}
-        ${cups()}
         ${tops()}</div>`,
       after: showSongs,
     };
@@ -463,7 +475,7 @@ const pages = {
 // ---------- routing
 let lastPath;
 function render() {
-  for (const [old, now] of [['community', 'feed'], ['tournaments', 'events']]) if (location.hash.startsWith(`#/${old}`)) history.replaceState(null, '', location.hash.replace(old, now)); // the pages' old names
+  for (const [old, now] of [['community', 'feed'], ['tournaments', 'events/tournaments']]) if (location.hash.startsWith(`#/${old}`)) history.replaceState(null, '', location.hash.replace(old, now)); // the pages' old names
   const [path, query] = location.hash.slice(2).split('?');
   const [name, ...args] = path.split('/');
   const first = lastPath === undefined, moved = path !== lastPath;

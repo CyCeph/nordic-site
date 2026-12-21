@@ -89,6 +89,7 @@ section > h2 + p:not(.empty) { margin-top: .35rem; max-width: 65ch; color: var(-
 .btn:active, .chip:active { transform: translateY(1px); }
 .seg { display: flex; flex-wrap: wrap; gap: .375rem; margin-top: 1.5rem; }
 .seg + .tools, .seg + .you { margin-top: 1rem; }
+.seg + section { margin-top: 2.25rem; }
 .chip[aria-pressed=true], .chip[aria-current=page], .btn.main { background: var(--action); border-color: var(--action); color: var(--on-action); }
 .btn.main:hover { filter: brightness(1.1); }
 input { border-color: var(--soft); width: 14rem; }
@@ -147,7 +148,7 @@ tbody tr.me { background: var(--you); }
 .lineups { display: grid; margin-top: 1.25rem; list-style: none; padding: 0; }
 .lineups li { display: grid; grid-template-columns: 10rem 1fr; gap: .4rem 1.5rem; padding: 1.25rem 0; border-top: 1px solid var(--line); }
 .heap { height: .75rem; border-radius: 3px; background: var(--action); }
-.bar { display: flex; align-items: center; gap: .75rem; }
+.strength { display: flex; align-items: center; gap: .75rem; }
 .names { grid-column: 2; color: var(--soft); }
 .names a { color: var(--ink); }
 .server { font-size: 1.0625rem; min-height: 4.5rem; }
