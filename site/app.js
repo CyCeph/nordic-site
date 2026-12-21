@@ -170,14 +170,14 @@ function recentPlays() {
 function placeCard(c, recent) {
   const people = data.players.filter(p => p.country === c), fair = p => !APART.has(p.id);
   // Who gained most pp lately; without the live feed, the highest total instead
-  const since = live.gains?.[0]?.since, week = since && Date.now() - new Date(since) >= 7 * 864e5 ? 'this week' : since && `since ${date(new Date(since), { day: 'numeric', month: 'long' })}`;
+  const since = live.gains?.[0]?.since, span = since && Date.now() - new Date(since) >= 30 * 864e5 ? 'in the last 30 days' : since && `since ${date(new Date(since), { day: 'numeric', month: 'long' })}`;
   const top = (since ? live.gains.filter(g => g.country === c).map(g => ({ ...(byId.get(g.user_id) ?? { id: g.user_id, name: g.username, away: true }), pp: g.pp })) : people).filter(fair).slice(0, 3);
   const mine = recent.filter(s => s.c === c), newest = mine.reduce((a, s) => !a || s.date > a.date ? s : a, null);
   const player = (id, name) => byId.has(id) ? `<a href="#/player/${id}">${esc(name)}</a>` : `<a href="https://osu.ppy.sh/users/${id}/fruits">${esc(name)}</a>`;
   const map = (id, title) => data.maps[id] ? `<a href="#/map/${id}">${esc(title)}</a>` : `<a href="https://osu.ppy.sh/b/${id}">${esc(title)}</a>`;
   return `<article class="card" aria-live="polite"><h3>${place(c)}</h3>
     <p class="soft small">${plural(people.length, 'player')} on the site · ${plural(mine.length, 'top play')} this week</p>
-    ${top.length || since ? `<h4>${since ? `Most pp gained ${week}` : 'Highest pp'}</h4>` : ''}
+    ${top.length || since ? `<h4>${since ? `Most pp gained ${span}` : 'Highest pp'}</h4>` : ''}
     ${top.length ? `<ol class="podium">${top.map((p, i) => `<li><span class="pos">${i + 1}</span>${who(p)}<span class="pp">${since ? '+' : ''}${n(p.pp)} pp</span></li>`).join('')}</ol>` : since ? '<p class="soft small">Nobody here has gained a whole pp yet.</p>' : ''}
     <p class="small">${newest ? `Newest top play: ${player(newest.uid, newest.name)} got <b>${n(newest.pp)} pp</b> on ${map(newest.map, newest.title)}, ${shortDay(newest.date)}.` : 'No new top plays this week.'}</p>
     <p class="links"><a class="btn" href="#/leaderboard?country=${c}">Full leaderboard</a><a class="btn" href="#/discords">Discord servers</a></p></article>`;

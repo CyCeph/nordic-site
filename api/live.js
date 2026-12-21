@@ -33,10 +33,10 @@ export default async function handler(req, res) {
       `SELECT score_id, user_id, username, country, beatmap_id, beatmapset_id, artist, title, version, stars, mods, pp, accuracy, max_combo, misses, grade, position, set_at
          FROM top_plays WHERE set_at >= '${since}' ORDER BY set_at DESC LIMIT 1000`,
       `SELECT user_id, username, country, kind, value, reached_at FROM milestones WHERE reached_at >= '${since}' ORDER BY reached_at DESC LIMIT 200`,
-      // pp gained in the last week, or since the first saved day while there is less than a week of them
+      // pp gained in the last 30 days, or since the first saved day while there are fewer
       `SELECT now.user_id, now.username, now.country, now.pp - old.pp AS pp, old.day AS since
          FROM daily_stats now JOIN daily_stats old ON old.user_id = now.user_id
-          AND old.day = coalesce((SELECT max(day) FROM daily_stats WHERE day <= date('now', '-7 day')), (SELECT min(day) FROM daily_stats))
+          AND old.day = coalesce((SELECT max(day) FROM daily_stats WHERE day <= date('now', '-${DAYS} day')), (SELECT min(day) FROM daily_stats))
         WHERE now.day = (SELECT max(day) FROM daily_stats) AND now.pp - old.pp >= 0.5 ORDER BY pp DESC`,
     ]);
     send(res, 200, { ready: true, plays, milestones, gains }, 'public, max-age=30, s-maxage=30');
