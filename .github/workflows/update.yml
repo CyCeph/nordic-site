@@ -17,6 +17,11 @@ jobs:
           OSU_CLIENT_SECRET: ${{ secrets.OSU_CLIENT_SECRET }}
           TURSO_URL: libsql://nordic-catch-enigmatic-capricorn-l5.aws-us-east-1.turso.io
           TURSO_WRITE_TOKEN: ${{ secrets.TURSO_WRITE_TOKEN }}
+      - run: node tools/completion.mjs
+        continue-on-error: true # a failed completion update must not stop the data refresh being committed
+        env:
+          TURSO_URL: libsql://nordic-catch-enigmatic-capricorn-l5.aws-us-east-1.turso.io
+          TURSO_WRITE_TOKEN: ${{ secrets.TURSO_WRITE_TOKEN }}
       - if: success() || failure() # commit the data even if only the daily stats failed
         run: |
           git config user.name "data refresh"

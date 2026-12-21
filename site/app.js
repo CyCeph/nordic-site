@@ -13,7 +13,7 @@ const store = {
 let data, weekly, tournaments, session = { ready: false, user: null };
 let byId, plays, boards; // player by id, scores by player, scores by map
 let live = { ready: false }; // CatchLog's live feed from /api/live, see db/schema.sql
-const view = { country: 'all', find: '', pages: 1, by: 'pp', place: null };
+const view = { country: 'all', find: '', pages: 1, by: 'pp', place: null, left: 1 };
 
 // ---------- helpers
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -188,6 +188,30 @@ function showAtlas() {
     ${placeCard(pick, recent)}</div>`;
 }
 
+// ---------- every ranked map, together (data/completion.json: tools/completion.mjs)
+let done; // loaded the first time Challenges opens
+const pct = (x, of) => x && x * 1000 < of ? 'under 0.1%' : `${(Math.floor(x * 1000 / of) / 10).toFixed(1)}%`; // rounded down, so it never says 100% early
+function showCompletion() {
+  const box = document.getElementById('done');
+  if (!box) return;
+  if (!done) { json('data/completion.json').then(d => { done = d; showCompletion(); }, () => { box.innerHTML = '<p class="empty">The numbers didn’t load. Refresh to try again.</p>'; }); return; }
+  // A map the site already has a Nordic top play on without NoFail counts as cleared, even if the dump is older
+  const fresh = done.left.filter(m => boards.get(m.map)?.some(s => !s.mods.includes('NF')));
+  const left = done.left.filter(m => !fresh.includes(m)), { total } = done, cleared = done.cleared + fresh.length, countries = { ...done.countries };
+  for (const m of fresh) for (const c of new Set(boards.get(m.map).filter(s => !s.mods.includes('NF')).map(s => byId.get(s.uid).country))) countries[c] = (countries[c] ?? 0) + 1;
+  const years = Object.entries(done.years).map(([y, [c, t]]) => [y, [c + fresh.filter(m => m.year === y).length, t]]).sort(([a], [b]) => a - b), open = years.find(([, [c, t]]) => c < t)?.[0];
+  const upTo = years.filter(([y]) => !open || y < open).at(-1)?.[0];
+  const bar = (x, of) => `<span class="bar" aria-hidden="true"><i style="width:${Math.floor(x * 1000 / of) / 10}%"></i></span>`;
+  const text = `${n(cleared)} of ${n(total)} ranked maps cleared`, size = view.left * 10;
+  box.innerHTML = `<div class="meter-text"><b>${text}</b><span>${pct(cleared, total)}</span></div>
+    <div class="meter" role="progressbar" aria-label="Ranked maps cleared in the Nordics" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${cleared}" aria-valuetext="${text}, ${pct(cleared, total)}"><i style="width:${Math.floor(cleared * 1000 / total) / 10}%"></i></div>
+    <div class="done-grid"><div><h3>By country</h3><ul class="rows">${Object.entries(countries).sort((a, b) => b[1] - a[1]).map(([c, x]) => `<li><span class="name">${place(c)}</span>${bar(x, total)}<span class="num">${n(x)} · ${pct(x, total)}</span></li>`).join('')}</ul></div>
+    <div><h3>By year ranked</h3>${upTo ? `<p class="soft small">${open ? `Every map ranked up to ${esc(upTo)} is done.` : 'Every ranked map is done.'}</p>` : ''}<ul class="rows years">${years.map(([y, [c, t]]) => `<li${c === t ? ' class="full"' : ''}><span class="name">${esc(y)}</span>${bar(c, t)}<span class="num">${c === t ? '<span aria-hidden="true">✓ </span><span class="sr">All done, </span>' : ''}${n(c)} of ${n(t)}</span></li>`).join('')}</ul></div></div>
+    <h3>Help us finish</h3>${left.length ? `<p class="soft small">Nobody in the Nordics has cleared these yet. Easiest first. ${n(left.length)} left.</p>
+    <ul class="list" id="left">${left.slice(0, size).map(m => `<li>${cover(m)}<div class="map"><a href="https://osu.ppy.sh/beatmapsets/${+m.set}#fruits/${+m.map}">${esc(m.artist)} – ${esc(m.title)}</a><p>${stars(m)} ${esc(m.diff)}, ${clock(m.len)}</p></div></li>`).join('')}</ul>${left.length > size ? '<button class="btn more" data-left>Show more maps</button>' : ''}` : '<p class="empty">Every ranked map has been cleared. Well done!</p>'}
+    <p class="soft small note">Counts come from osu!’s monthly data dump of ${shortDay(new Date(done.day))}, plus Nordic top plays on this site. Passes with NoFail don’t count. The dump covers the top 10,000 players and not scores set in lazer, so the real number may be higher.</p>`;
+}
+
 const pages = {
   '': () => {
     const first = data.players[0], team = teamsToday()[0], week = weekly.weeks[Object.keys(weekly.weeks).sort().pop()];
@@ -236,9 +260,10 @@ const pages = {
       title: 'Challenges',
       html: `<div class="wrap">${head('Challenges', 'Three maps a week at three levels, and maps picked for you.')}
         <section><h2>Maps of week ${+key.slice(6)}</h2><p>Pass without NoFail to get on the list. Best accuracy wins. New maps every Monday.</p><div class="week">${week.picks.map(card).join('')}</div></section>
+        <section><h2>Every ranked map, together</h2><p>How many ranked osu!catch maps someone in the Nordics has cleared.</p><div id="done"><p class="soft">Loading…</p></div></section>
         <section><h2>${me ? `Next up for ${esc(me.name)}` : 'Next up for you'}</h2>${me ? nextUp(me) : `<p>Tell us who you are to get maps that players around your level have in their top plays and you don’t.</p>${picker('claim', 'Your osu! name')}`}</section>
         ${me ? '<section><h2>Farm picks for you</h2><p>Map and mod combos around your top plays that players FC far more often than others worth the same pp.</p><div id="farm" role="status"><p class="empty">Loading farm picks…</p></div></section>' : ''}</div>`,
-      after: me && (() => showFarmPicks(me)),
+      after: () => { showCompletion(); if (me) showFarmPicks(me); },
     };
   },
 
@@ -352,7 +377,7 @@ function render() {
   const [path, query] = location.hash.slice(2).split('?');
   const [name, ...args] = path.split('/');
   const first = lastPath === undefined, moved = path !== lastPath;
-  if (moved) { view.pages = 1; view.find = ''; }
+  if (moved) { view.pages = 1; view.find = ''; view.left = 1; }
   lastPath = path;
   const page = (Object.hasOwn(pages, name) ? pages[name] : () => missing('That page doesn’t exist.'))(new URLSearchParams(query), ...args);
   main.innerHTML = page.html;
@@ -369,6 +394,7 @@ main.addEventListener('click', e => {
   if (!b) return;
   if (b.dataset.place) { view.place = b.dataset.place; showAtlas(); main.querySelector(`button[data-place="${view.place}"]`).focus(); }
   else if (b.dataset.country) { view.country = b.dataset.country; view.pages = 1; render(); main.querySelector(`[data-country="${view.country}"]`).focus(); }
+  else if ('left' in b.dataset) { view.left++; showCompletion(); main.querySelector(`#left li:nth-child(${(view.left - 1) * 10 + 1}) a`)?.focus({ preventScroll: true }); }
   else if ('more' in b.dataset) { view.pages++; render(); main.querySelector('[data-more]')?.focus({ preventScroll: true }); }
   else if ('me' in b.dataset) { store.set('me', b.dataset.me); render(); main.querySelector('[data-me]').focus(); }
 });
