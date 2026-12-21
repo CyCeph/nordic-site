@@ -415,8 +415,8 @@ const pages = {
     const stat = r => `<li>${cover(r)}<div class="map"><b>Newly ranked:</b> <a href="https://osu.ppy.sh/beatmapsets/${+r.set}#fruits">${esc(r.artist)} – ${esc(r.title)}</a><p>${stars({ sr: r.sr[0] })}${r.sr.length > 1 ? ` to ${stars({ sr: r.sr.at(-1) })}` : ''}, ${plural(r.sr.length, 'difficulty', 'difficulties')}, mapped by ${esc(r.mapper)}</p></div></li>`;
     const GOT = { pp: v => `crossed ${n(v)} pp`, global_rank: v => `broke into the global top ${n(v)}`, country_rank: v => `broke into the top ${n(v)} of their country` };
     const marks = (live.milestones ?? []).filter(r => here(r.country) && GOT[r.kind]).slice(0, 8);
-    const mark = r => `<li><div class="map">${who(byId.get(r.user_id) ?? { id: r.user_id, name: r.username, away: true })} ${GOT[r.kind](r.value)}</div><div class="side">${shortDay(new Date(r.reached_at))}</div></li>`;
-    const blurb = `New top plays from Nordic players${live.plays?.length ? ', posted by CatchLog within minutes' : ''}, and newly ranked osu!catch maps. The last 30 days.${live.plays ? ' New scores slide in while you’re here.' : ''}`;
+    const mark = r => `<li data-key="${r.user_id}:${r.kind}:${r.value}:${+new Date(r.reached_at)}" data-mark><div class="map">${who(byId.get(r.user_id) ?? { id: r.user_id, name: r.username, away: true })} ${GOT[r.kind](r.value)}</div><div class="side">${shortDay(new Date(r.reached_at))}</div></li>`;
+    const blurb = `New top plays from Nordic players${live.plays?.length ? ', posted by CatchLog within minutes' : ''}, and newly ranked osu!catch maps. The last 30 days.${live.plays ? ' New scores and milestones slide in while you’re here.' : ''}`;
     return {
       title: 'Feed',
       html: `<div class="wrap">${head('Feed', blurb)}<div class="tools">${chips()}</div>
@@ -534,23 +534,30 @@ function slideIn() {
   const next = document.createElement('template');
   next.innerHTML = pages.feed().html;
   const added = [...next.content.querySelectorAll('li[data-key]')].filter(li => !old.has(li.dataset.key));
-  const newest = Math.max(0, ...[...old.keys()].map(k => +k.split(':')[2])), fresh = added.filter(li => +li.dataset.key.split(':')[2] > newest);
+  // A row is news when it's later than everything its list had; scores and milestones are two lists
+  const isMark = li => 'mark' in li.dataset, when = li => +li.dataset.key.split(':').at(-1), list = mark => [...old.values()].filter(li => isMark(li) === mark);
+  const had = new Map([true, false].map(mark => [mark, { newest: Math.max(0, ...list(mark).map(when)), top: list(mark)[0]?.getBoundingClientRect().top ?? 0 }]));
+  const fresh = added.filter(li => when(li) > had.get(isMark(li)).newest);
   if (!added.length) return;
   // Keep the rows already there, what has focus, and the reader's place on the page
   const focus = document.activeElement, at = focus?.dataset?.country ? `[data-country="${focus.dataset.country}"]` : 'more' in (focus?.dataset ?? {}) ? '[data-more]' : null;
   const anchor = rows().find(li => li.getBoundingClientRect().top >= 0), top = anchor?.getBoundingClientRect().top;
-  const reading = rows()[0]?.getBoundingClientRect().top < 0;
+  const inView = li => had.get(isMark(li)).top >= 0; // its list starts on screen; otherwise the reader has scrolled past it
   for (const li of next.content.querySelectorAll('li[data-key]')) if (old.has(li.dataset.key)) { const row = old.get(li.dataset.key); row.classList.remove('fresh'); li.replaceWith(row); } // or it would flash again
   main.replaceChildren(next.content);
   if (at) main.querySelector(at)?.focus({ preventScroll: true }); else if (focus !== document.activeElement && focus?.isConnected) focus.focus({ preventScroll: true });
-  if (reading && anchor?.isConnected) scrollBy({ top: anchor.getBoundingClientRect().top - top, behavior: 'instant' });
+  // Make up for what came in above the screen, not for the rows about to slide in on it
+  const shown = fresh.filter(inView);
+  for (const li of shown) li.style.display = 'none';
+  if (scrollY && anchor?.isConnected) scrollBy({ top: anchor.getBoundingClientRect().top - top, behavior: 'instant' });
+  for (const li of shown) li.style.display = '';
   for (const li of fresh) {
     li.classList.add('fresh');
-    if (reading || matchMedia('(prefers-reduced-motion: reduce)').matches) continue;
+    if (!inView(li) || matchMedia('(prefers-reduced-motion: reduce)').matches) continue;
     const height = `${li.offsetHeight}px`;
     li.animate([{ height: 0, paddingBlock: 0, overflow: 'hidden', opacity: 0, transform: 'translateY(-1.5rem)' }, { height, overflow: 'hidden', opacity: 1, transform: 'none' }], { duration: 600, easing: 'cubic-bezier(.16, 1, .3, 1)' });
   }
-  if (fresh.length) document.getElementById('news').textContent = fresh.length === 1 ? `New score: ${fresh[0].querySelector('.map').innerText}` : `${fresh.length} new scores`;
+  if (fresh.length) document.getElementById('news').textContent = fresh.length === 1 ? `New ${isMark(fresh[0]) ? 'milestone' : 'score'}: ${fresh[0].querySelector('.map').innerText}` : `${fresh.length} new in the Feed`;
 }
 
 main.addEventListener('click', e => {
