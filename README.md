@@ -25,6 +25,7 @@ Never put the secret or the invite links in the code.
 ## Changing things
 
 - **Speedmapping:** edit `site/events.js` to set the next round's date, open or close song voting, name the winner, or add a finished round. When a round is over, move it to `past` and raise `round`: the new round starts with an empty vote.
+- **World Cup results:** add each new osu!catch World Cup to `worldCups` in `site/world-cups.js`, and any new names to `cupNames`.
 - **Tournament history:** add finished tournaments to `tournamentsPast` in `site/events.js`.
 - **Top players by vote:** edit `topLists` in `site/events.js`; the comment there says how the votes were counted.
 - **Tournaments:** edit `site/data/tournaments.json`:

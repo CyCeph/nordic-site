@@ -283,4 +283,12 @@ h4 { margin: 0; font-size: 1rem; font-weight: 700; }
 .inside ol a:not(:hover) { text-decoration: none; }
 .inside p a { margin-right: .5rem; }
 .nth { color: var(--soft); }
+.cwc summary b { display: flex; flex-wrap: wrap; gap: .15rem .9rem; }
+.cwc summary b span { white-space: nowrap; }
+.cwc p a { margin-right: 0; }
+.cwc + p { margin-top: .75rem; }
+.inside ul { list-style: none; padding: 0; margin: 0; }
+.inside ul li { padding: 0 0 .75rem; }
+.inside ul li p { margin: .1rem 0 0; }
+.inside ul a:not(:hover) { text-decoration: none; }
 @media (max-width: 760px) { .log summary { grid-template-columns: 3rem minmax(0, 1fr) .6rem; } .log .won { grid-column: 2; grid-row: 2; color: var(--soft); } .log summary::after { grid-column: 3; grid-row: 1 / 3; } }

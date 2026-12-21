@@ -1,5 +1,6 @@
 import { starKey } from './mods.js';
 import { next, past, topLists, tournamentsPast } from './events.js';
+import { cupNames, worldCups } from './world-cups.js';
 const COUNTRY = { NO: 'Norway', SE: 'Sweden', FI: 'Finland', DK: 'Denmark', IS: 'Iceland', FO: 'Faroe Islands', GL: 'Greenland', AX: 'Åland' };
 const inCountry = c => (c === 'FO' ? 'the ' : '') + COUNTRY[c];
 const LEVEL = { easy: 'Under 4.5 stars', medium: '4.5 to 6.2 stars', hard: '6.2 stars and up' };
@@ -236,8 +237,18 @@ function speedmapping() {
 // tournament history and top lists: one line each, tap to open the rest
 const nth = i => i + (['th', 'st', 'nd', 'rd'][i] ?? 'th');
 const called = (id, name) => byId.has(id) ? named(byId.get(id)) : esc(name);
-const logRow = (year, name, note, winner, places, foot) => `<li><details><summary><span class="when">${year}</span><b>${esc(name)}${note ? ` <span class="soft">${esc(note)}</span>` : ''}</b><span class="won">${winner}</span></summary>
-  <div class="inside"><ol>${places.map(([i, who]) => `<li><span class="nth">${nth(i)}</span><span>${who}</span></li>`).join('')}</ol><p class="soft small">${foot.filter(Boolean).join(' ')}</p></div></details></li>`;
+const openRow = (year, title, won, inside) => `<li><details><summary><span class="when">${year}</span><b>${title}</b><span class="won">${won}</span></summary><div class="inside">${inside}</div></details></li>`;
+const logRow = (year, name, note, winner, places, foot) => openRow(year, esc(name) + (note ? ` <span class="soft">${esc(note)}</span>` : ''), winner,
+  `<ol>${places.map(([i, who]) => `<li><span class="nth">${nth(i)}</span><span>${who}</span></li>`).join('')}</ol><p class="soft small">${foot.filter(Boolean).join(' ')}</p>`);
+const and = list => list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0];
+const world = () => {
+  const people = ids => ids.map(id => userLink(id, cupNames[id])).join(', '), placed = f => /^\d/.test(f) ? `${f} place` : f;
+  const best = worldCups.flatMap(w => w.teams.filter(t => /^\d/.test(t[1])).map(([c, f]) => [parseInt(f), c, w.year])).sort((x, y) => x[0] - y[0] || x[2] - y[2]);
+  return `<section><h2>Nordics in the world scene</h2><p>How the Nordic teams have done at the osu!catch World Cup. The best finish so far is <b>${nth(best[0][0])} place</b>, by ${and(best.filter(x => x[0] === best[0][0]).map(([, c, y]) => `${COUNTRY[c]} in ${y}`))}.</p>
+    <ul class="log cwc">${worldCups.map(w => openRow(w.year, w.teams.filter(t => t[1] === w.teams[0][1]).map(t => `<span>${place(t[0])}</span>`).join(' '), placed(w.teams[0][1]),
+      `<ul>${w.teams.map(([c, f, ids]) => `<li><b>${place(c)}</b> <span class="soft">${placed(f)}</span><p>${people(ids)}</p></li>`).join('')}</ul><p class="soft small">${w.casters ? `Commentary by ${people(w.casters)}. ` : ''}<a href="https://osu.ppy.sh/wiki/en/Tournaments/CWC/${w.year}">World Cup page</a></p>`)).join('')}</ul>
+    <p class="soft small">Each row shows the best Nordic result that year, as a place or the round where the team went out. Tap a year for every team, captain first.</p></section>`;
+};
 const cups = () => `<section><h2>Tournament history</h2><p>Nordic osu!catch tournaments and who won them.</p><ul class="log">${tournamentsPast.map(t => {
   const people = x => x.players ?? [x], list = (x, f) => people(x).map(u => f(u[0], u[1])).join(', ');
   return logRow(t.year, t.name, t.note, list(t.top[0], called),
@@ -385,6 +396,7 @@ const pages = {
         <section><h2>Tournaments coming up</h2>${coming.length ? `<ul class="list">${coming.map(t => `<li><div class="map">${name(t)}<p>${esc(t.note ?? '')}</p></div><div class="side">${shortDay(new Date(t.date))}</div></li>`).join('')}</ul>` : '<p class="empty">Nothing listed yet. Know of one? Tell an admin and it goes here.</p>'}</section>
         <section><h2>If teams were picked today</h2><p>The six highest-ranked players in each country. The bar is the team’s average pp. Greenland and Åland don’t have six ranked players yet.</p>
         <ul class="lineups">${teams.map(t => `<li><h3>${place(t.c)}</h3><div class="bar"><span class="heap" aria-hidden="true" style="width:${t.avg / top * 72}%"></span><span class="pp">${n(t.avg)} pp</span></div><p class="names">${t.six.map(p => `<a href="#/player/${p.id}">${esc(p.name)}</a>`).join(', ')}</p></li>`).join('')}</ul></section>
+        ${world()}
         ${cups()}
         ${tops()}</div>`,
       after: showSongs,
