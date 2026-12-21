@@ -10,13 +10,15 @@ const table = rows => ({ type: 'ok', response: { type: 'execute', result: { cols
 const play = { score_id: 1, user_id: 4586304, username: 'CyCeph', country: 'NO', beatmap_id: 99, beatmapset_id: 98, artist: 'A', title: 'T', version: 'V', stars: 5.1, mods: 'HD', pp: 400.5, accuracy: 99.1, max_combo: 900, misses: 0, grade: 'S', position: 3, set_at: new Date().toISOString() };
 const mark = { user_id: 4586304, username: 'CyCeph', country: 'NO', kind: 'pp', value: 17000, reached_at: new Date().toISOString() };
 
+const gain = { user_id: 4586304, username: 'CyCeph', country: 'NO', pp: 80.5, since: '2026-12-20' };
+
 let seen, fail = false;
 const turso = createServer(async (req, res) => {
   let body = ''; for await (const c of req) body += c;
   seen = { path: req.url, auth: req.headers.authorization, body: JSON.parse(body) };
   if (fail) { res.writeHead(500); return res.end(); }
   res.setHeader('Content-Type', 'application/json');
-  res.end(JSON.stringify({ results: [table([play]), table([mark]), { type: 'ok', response: { type: 'close' } }] }));
+  res.end(JSON.stringify({ results: [table([play]), table([mark]), table([gain]), { type: 'ok', response: { type: 'close' } }] }));
 });
 const site = createServer((req, res) => live(req, res));
 let base;
@@ -38,6 +40,7 @@ test('reads plays and milestones with the read token', async () => {
   assert.equal(j.ready, true);
   assert.deepEqual(j.plays[0], play);
   assert.deepEqual(j.milestones[0], mark);
+  assert.deepEqual(j.gains[0], gain);
   assert.equal(seen.path, '/v2/pipeline');
   assert.equal(seen.auth, 'Bearer read-only');
   assert.ok(seen.body.requests.filter(q => q.type === 'execute').every(q => /^\s*SELECT/i.test(q.stmt.sql)));

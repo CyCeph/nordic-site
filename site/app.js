@@ -29,7 +29,7 @@ const marked = p => APART.has(p.id) ? `<span style="white-space:nowrap">${esc(p.
 // Short notes on profiles. Facts from the osu! profile, the osu!catch World Cup wiki pages and events.js
 const cwc = y => `<a href="https://osu.ppy.sh/wiki/en/Tournaments/CWC/${y}">${y}</a>`;
 const ABOUT = { 7297777: `Ash reached #29 in the world in March 2024. He captained Iceland at the osu!catch World Cup in ${cwc(2024)} and ${cwc(2025)}, and was a commentator there three years in a row, from ${cwc(2023)} to 2025. In 2023 he also hosted three <a href="#/events/tournaments">Nordic cups</a>, and won one of them, the Nordic Duo Catch Cup.` };
-const who = (p, name = named(p)) => `<span class="who"><img src="https://a.ppy.sh/${p.id}" alt="" loading="lazy" width="36" height="36"><a href="#/player/${p.id}">${name}</a></span>`;
+const who = (p, name = named(p)) => `<span class="who"><img src="https://a.ppy.sh/${p.id}" alt="" loading="lazy" width="36" height="36"><a href="${p.away ? `https://osu.ppy.sh/users/${+p.id}/fruits` : `#/player/${p.id}`}">${name}</a></span>`;
 const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const stars = m => `<span class="stars"><svg aria-label="Stars"><use href="#star"/></svg>${m.sr.toFixed(2)}</span>`;
 const score = ([uid, map, pp, acc, combo, miss, mods, date, grade]) => ({ uid, map, pp, acc, combo, miss, mods, date: new Date(date + 'Z'), grade });
@@ -43,7 +43,7 @@ const scoreLine = s => [s.mods && `+${modLine(s.mods)}`, `${s.acc.toFixed(2)}%`,
 const date = (d, o) => d.toLocaleDateString('en-GB', { timeZone: 'UTC', ...o });
 const longDay = d => date(d, { weekday: 'long', day: 'numeric', month: 'long' });
 const shortDay = d => date(d, { day: 'numeric', month: 'short', year: 'numeric' });
-const head = (title, text) => `<div class="head"><h1>${title}</h1><p>${text}</p></div>`;
+const head = (title, text) => `<div class="head"><h1>${title}</h1>${text ? `<p>${text}</p>` : ''}</div>`;
 const chips = () => `<div class="chips" role="group" aria-label="Country"><button class="chip" data-country="all" aria-pressed="${view.country === 'all'}">All</button>${Object.keys(COUNTRY).map(c => `<button class="chip" data-country="${c}" aria-pressed="${view.country === c}">${place(c)}</button>`).join('')}</div>`;
 const picker = (id, label) => `<div class="tools"><label class="sr" for="${id}">${label}</label><input id="${id}" list="names" placeholder="${label}" autocomplete="off"><datalist id="names">${data.players.map(p => `<option value="${esc(p.name)}">`).join('')}</datalist></div>`;
 const more = (total, size, label) => total > size ? `<button class="btn more" data-more>${label}</button>` : '';
@@ -168,13 +168,17 @@ function recentPlays() {
 }
 
 function placeCard(c, recent) {
-  const people = data.players.filter(p => p.country === c), top = people.filter(p => !APART.has(p.id)).slice(0, 3);
+  const people = data.players.filter(p => p.country === c), fair = p => !APART.has(p.id);
+  // Who gained most pp lately; without the live feed, the highest total instead
+  const since = live.gains?.[0]?.since, week = since && Date.now() - new Date(since) >= 7 * 864e5 ? 'this week' : since && `since ${date(new Date(since), { day: 'numeric', month: 'long' })}`;
+  const top = (since ? live.gains.filter(g => g.country === c).map(g => ({ ...(byId.get(g.user_id) ?? { id: g.user_id, name: g.username, away: true }), pp: g.pp })) : people).filter(fair).slice(0, 3);
   const mine = recent.filter(s => s.c === c), newest = mine.reduce((a, s) => !a || s.date > a.date ? s : a, null);
   const player = (id, name) => byId.has(id) ? `<a href="#/player/${id}">${esc(name)}</a>` : `<a href="https://osu.ppy.sh/users/${id}/fruits">${esc(name)}</a>`;
   const map = (id, title) => data.maps[id] ? `<a href="#/map/${id}">${esc(title)}</a>` : `<a href="https://osu.ppy.sh/b/${id}">${esc(title)}</a>`;
   return `<article class="card" aria-live="polite"><h3>${place(c)}</h3>
     <p class="soft small">${plural(people.length, 'player')} on the site · ${plural(mine.length, 'top play')} this week</p>
-    ${top.length ? `<ol class="podium">${top.map((p, i) => `<li><span class="pos">${i + 1}</span>${who(p)}<span class="pp">${n(p.pp)} pp</span></li>`).join('')}</ol>` : ''}
+    ${top.length || since ? `<h4>${since ? `Most pp gained ${week}` : 'Highest pp'}</h4>` : ''}
+    ${top.length ? `<ol class="podium">${top.map((p, i) => `<li><span class="pos">${i + 1}</span>${who(p)}<span class="pp">${since ? '+' : ''}${n(p.pp)} pp</span></li>`).join('')}</ol>` : since ? '<p class="soft small">Nobody here has gained a whole pp yet.</p>' : ''}
     <p class="small">${newest ? `Newest top play: ${player(newest.uid, newest.name)} got <b>${n(newest.pp)} pp</b> on ${map(newest.map, newest.title)}, ${shortDay(newest.date)}.` : 'No new top plays this week.'}</p>
     <p class="links"><a class="btn" href="#/leaderboard?country=${c}">Full leaderboard</a><a class="btn" href="#/discords">Discord servers</a></p></article>`;
 }
@@ -193,7 +197,7 @@ function showAtlas() {
       ${Object.entries(atlas.insets).map(([c, { box: [x, y, w, h], d }]) => `<rect class="inset${c === pick ? ' on' : ''}" x="${x}" y="${y}" width="${w}" height="${h}" rx="8"/>${land(c, d)}<text x="${x + w / 2}" y="${y + h - 7}">${COUNTRY[c]}</text>`).join('')}
     </svg>
     <div class="chips" role="group" aria-label="Pick a country">${Object.keys(COUNTRY).map(c => `<button class="chip" data-place="${c}" aria-pressed="${c === pick}">${place(c)}</button>`).join('')}</div>
-    <p class="soft small">Darker means more top plays this week. Pick a country to see its players. ${atlas.credit}; Greenland, the Faroe Islands and Åland are in their own boxes, not to scale.</p></div>
+    <p class="soft small">Darker means more top plays this week.</p></div>
     ${placeCard(pick, recent)}</div>`;
 }
 
@@ -225,7 +229,7 @@ function showCompletion() {
   const c = done.converts, more = document.getElementById('converts');
   if (!c) return;
   more.hidden = false;
-  more.innerHTML = `<h2>Converts</h2><p>Ranked osu! maps, played in osu!catch.</p>${meter('converts', c.cleared, c.total)}
+  more.innerHTML = `<h2>Converts</h2>${meter('converts', c.cleared, c.total)}
     <details${more.querySelector('details')?.open ? ' open' : ''}><summary>By country and year</summary><div class="done-grid"><div><h3>By country</h3>${byCountry(c.countries, c.total)}</div><div><h3>By year ranked</h3>${byYear(Object.entries(c.years).sort(([a], [b]) => a - b))}</div></div></details>
     <p class="soft small note">From the data dump of ${shortDay(new Date(c.day))}. Passes with NoFail don’t count here either.</p>`;
 }
@@ -254,18 +258,18 @@ const and = list => list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${lis
 const world = () => {
   const people = ids => ids.map(id => userLink(id, cupNames[id])).join(', '), placed = f => /^\d/.test(f) ? `${f} place` : f;
   const best = worldCups.flatMap(w => w.teams.filter(t => /^\d/.test(t[1])).map(([c, f]) => [parseInt(f), c, w.year])).sort((x, y) => x[0] - y[0] || x[2] - y[2]);
-  return `<section><h2>Nordics in the world scene</h2><p>How the Nordic teams have done at the osu!catch World Cup. The best finish so far is <b>${nth(best[0][0])} place</b>, by ${and(best.filter(x => x[0] === best[0][0]).map(([, c, y]) => `${COUNTRY[c]} in ${y}`))}.</p>
+  return `<section><h2>Nordics in the world scene</h2><p>Best finish at the osu!catch World Cup: <b>${nth(best[0][0])} place</b>, by ${and(best.filter(x => x[0] === best[0][0]).map(([, c, y]) => `${COUNTRY[c]} in ${y}`))}.</p>
     <ul class="log cwc">${worldCups.map(w => openRow(w.year, w.teams.filter(t => t[1] === w.teams[0][1]).map(t => `<span>${place(t[0])}</span>`).join(' '), placed(w.teams[0][1]),
       `<ul>${w.teams.map(([c, f, ids]) => `<li><b>${place(c)}</b> <span class="soft">${placed(f)}</span><p>${people(ids)}</p></li>`).join('')}</ul><p class="soft small">${w.casters ? `Commentary by ${people(w.casters)}. ` : ''}<a href="https://osu.ppy.sh/wiki/en/Tournaments/CWC/${w.year}">World Cup page</a></p>`)).join('')}</ul>
     <p class="soft small">Each row shows the best Nordic result that year, as a place or the round where the team went out. Tap a year for every team, captain first.</p></section>`;
 };
-const cups = () => `<section><h2>Tournament history</h2><p>Nordic osu!catch tournaments and who won them.</p><ul class="log">${tournamentsPast.map(t => {
+const cups = () => `<section><h2>Tournament history</h2><ul class="log">${tournamentsPast.map(t => {
   const people = x => x.players ?? [x], list = (x, f) => people(x).map(u => f(u[0], u[1])).join(', ');
   return logRow(t.year, t.name, t.note, list(t.top[0], called),
     t.top.map((x, i) => [i + 1, list(x, userLink) + (x.team || x[2] ? ` <span class="soft small">${x.team ? `as ${esc(x.team)}` : `then ${esc(x[2])}`}</span>` : '')]),
     [t.hosts.length && `Hosted by ${t.hosts.map(u => esc(u[1])).join(', ')}.`, `<a href="${t.url}">Tournament page</a>`, t.bracket && `<a href="${t.bracket}">Bracket</a>`]);
 }).join('')}</ul></section>`;
-const tops = () => `<section><h2>Top players, by vote</h2><p>Who the community picked as its best players, in votes on the osu! forums.</p><ul class="log">${topLists.map(t => logRow(t.year, t.name, t.note,
+const tops = () => `<section><h2>Top players, by vote</h2><ul class="log">${topLists.map(t => logRow(t.year, t.name, t.note,
   t.top.filter(x => x[0] === 1).map(([, id, name]) => called(id, name)).join(', '),
   t.top.map(([i, id, name]) => [i, id ? userLink(id, name) : esc(name)]),
   [t.votes && `Counted by this site from ${t.votes} votes.`, `<a href="${t.url}">Forum thread</a>`, t.video && `<a href="${t.video}">Results video</a>`])).join('')}</ul></section>`;
@@ -279,9 +283,9 @@ function cupsPage(top) {
   const name = t => /^https:\/\//.test(t.url ?? '') ? `<a href="${esc(t.url)}">${esc(t.name)}</a>` : `<b>${esc(t.name)}</b>`;
   return {
     title: 'Tournaments',
-    html: `${top('Tournaments', 'Find one to play in, and see how Nordic teams and players have done.', true)}
+    html: `${top('Tournaments', true)}
       <section><h2>Tournaments coming up</h2>${coming.length ? `<ul class="list">${coming.map(t => `<li><div class="map">${name(t)}<p>${esc(t.note ?? '')}</p></div><div class="side">${shortDay(new Date(t.date))}</div></li>`).join('')}</ul>` : '<p class="empty">Nothing listed yet. Know of one? Tell an admin and it goes here.</p>'}</section>
-      <section><h2>If teams were picked today</h2><p>The six highest-ranked players in each country. The bar is the team’s average pp. Greenland and Åland don’t have six ranked players yet.</p>
+      <section><h2>If teams were picked today</h2><p>Each country’s six highest-ranked players and their average pp. Greenland and Åland don’t have six yet.</p>
       <ul class="lineups">${teams.map(t => `<li><h3>${place(t.c)}</h3><div class="strength"><span class="heap" aria-hidden="true" style="width:${t.avg / most * 72}%"></span><span class="pp">${n(t.avg)} pp</span></div><p class="names">${t.six.map(p => `<a href="#/player/${p.id}">${esc(p.name)}</a>`).join(', ')}</p></li>`).join('')}</ul></section>
       ${world()}
       ${cups()}</div>`,
@@ -354,8 +358,8 @@ const pages = {
     ];
     return {
       title: 'Home',
-      html: `<div class="band tall">${TALL.replace('"print"', '"print tall-art"')}${PRINT.replace('"print"', '"print wide-art"')}<div class="wrap"><div class="pitch"><h1>Nordic osu!catch, all in one place</h1>
-        ${known ? youBar() : `<p>${n(data.players.length)} players from ${Object.keys(COUNTRY).length} countries and territories. Where do you stand?</p><form id="me-form"><label class="sr" for="me-name">Your osu! name</label><input id="me-name" list="names" placeholder="Your osu! name" autocomplete="off" required><datalist id="names">${data.players.map(p => `<option value="${esc(p.name)}">`).join('')}</datalist><button class="btn main">Find me</button></form><p id="me-miss" class="small" role="status"></p>`}
+      html: `<div class="band tall">${TALL.replace('"print"', '"print tall-art"')}${PRINT.replace('"print"', '"print wide-art"')}<div class="wrap"><div class="pitch"><h1>Nordic osu!catch</h1>
+        ${known ? youBar() : `<form id="me-form"><label class="sr" for="me-name">Your osu! name</label><input id="me-name" list="names" placeholder="Your osu! name" autocomplete="off" required><datalist id="names">${data.players.map(p => `<option value="${esc(p.name)}">`).join('')}</datalist><button class="btn main">Find me</button></form><p id="me-miss" class="small" role="status"></p>`}
         </div></div></div>
         <div class="wrap"><section style="margin-top:2.5rem"><h2>The Nordics on a map</h2><div id="atlas"><p class="soft">Loading the map…</p></div></section>
         <section style="margin-top:2.5rem"><h2>Right now</h2><ul class="list now">${now.map(([text, to, label]) => `<li><span>${text}</span><a href="#/${to}">${label}</a></li>`).join('')}</ul></section></div>`,
@@ -372,7 +376,7 @@ const pages = {
     const tab = (by, label) => `<a class="chip" href="#/leaderboard${by === 'pp' ? '' : '?by=' + by}" aria-current="${view.by === by ? 'page' : 'false'}">${label}</a>`;
     return {
     title: view.by === 'score' ? 'Ranked score' : 'Leaderboard',
-    html: `<div class="band">${PRINT}<div class="wrap"><h1>Nordic leaderboard</h1><p>${view.by === 'score' ? 'Who has farmed the most ranked score in the Nordics.' : 'The best osu!catch players in the Nordics, on one list.'}</p></div></div>
+    html: `<div class="band">${PRINT}<div class="wrap"><h1>Nordic leaderboard</h1></div></div>
       <div class="wrap"><div class="seg" role="group" aria-label="Rank by">${tab('pp', 'pp')}${tab('score', 'Ranked score')}</div>${view.by === 'pp' ? youBar() : ''}<div class="tools">${chips()}<label class="sr" for="find">Find a player</label><input id="find" type="search" placeholder="Find a player" value="${esc(view.find)}"></div><div id="rows">${board()}</div></div>`,
     };
   },
@@ -386,9 +390,9 @@ const pages = {
     };
     return {
       title: 'Challenges',
-      html: `<div class="wrap">${head('Challenges', 'Three maps a week at three levels, and maps picked for you.')}
+      html: `<div class="wrap">${head('Challenges')}
         <section><h2>Maps of week ${+key.slice(6)}</h2><p>Pass without NoFail to get on the list. Best accuracy wins. New maps every Monday.</p><div class="week">${week.picks.map(card).join('')}</div></section>
-        <section><h2>Every ranked map, together</h2><p>How many ranked osu!catch maps someone in the Nordics has cleared.</p><div id="done"><p class="soft">Loading…</p></div></section>
+        <section><h2>Every ranked map, together</h2><div id="done"><p class="soft">Loading…</p></div></section>
         <section id="converts" hidden></section>
         <section><h2>${me ? `Next up for ${esc(me.name)}` : 'Next up for you'}</h2>${me ? nextUp(me) : `<p>Tell us who you are to get maps that players around your level have in their top plays and you don’t.</p>${picker('claim', 'Your osu! name')}`}</section>
         ${me ? '<section><h2>Farm picks for you</h2><p>Map and mod combos around your top plays that players FC far more often than others worth the same pp.</p><div id="farm" role="status"><p class="empty">Loading farm picks…</p></div></section>' : ''}</div>`,
@@ -418,7 +422,7 @@ const pages = {
     const GOT = { pp: v => `crossed ${n(v)} pp`, global_rank: v => `broke into the global top ${n(v)}`, country_rank: v => `broke into the top ${n(v)} of their country` };
     const marks = (live.milestones ?? []).filter(r => here(r.country) && GOT[r.kind]).slice(0, 8);
     const mark = r => `<li data-key="${r.user_id}:${r.kind}:${r.value}:${+new Date(r.reached_at)}" data-mark><div class="map">${who(byId.get(r.user_id) ?? { id: r.user_id, name: r.username, away: true })} ${GOT[r.kind](r.value)}</div><div class="side">${shortDay(new Date(r.reached_at))}</div></li>`;
-    const blurb = `New top plays from Nordic players${live.plays?.length ? ', posted by CatchLog within minutes' : ''}, and newly ranked osu!catch maps. The last 30 days.${live.plays ? ' New scores and milestones slide in while you’re here.' : ''}`;
+    const blurb = `The last 30 days${live.plays ? ', updated live' : ''}.`;
     return {
       title: 'Feed',
       html: `<div class="wrap">${head('Feed', blurb)}<div class="tools">${chips()}</div>
@@ -430,13 +434,13 @@ const pages = {
 
   events: (q, part) => {
     const tab = (to, label, on) => `<a class="chip" href="#/${to}" aria-current="${on ? 'page' : 'false'}">${label}</a>`;
-    const top = (title, blurb, cup) => `<div class="wrap">${head(title, blurb)}<div class="seg" role="group" aria-label="Show">${tab('events', 'Events', !cup)}${tab('events/tournaments', 'Tournaments', cup)}</div>`;
+    const top = (title, cup) => `<div class="wrap">${head(title)}<div class="seg" role="group" aria-label="Show">${tab('events', 'Events', !cup)}${tab('events/tournaments', 'Tournaments', cup)}</div>`;
     if (part === 'tournaments') return cupsPage(top);
     if (part) return missing('That page doesn’t exist.');
     const why = LOGIN[q.get('login')];
     return {
       title: 'Events',
-      html: `${top('Events', 'Map a song together, and see who the community picked as its best players.', false)}
+      html: `${top('Events', false)}
         ${why && !session.user ? `<p class="you" role="alert">${why}</p>` : ''}
         ${speedmapping()}
         ${tops()}</div>`,
@@ -449,7 +453,7 @@ const pages = {
     const signedIn = !!session.user;
     return {
       title: 'Discords',
-      html: `<div class="wrap">${head('Discord servers', signedIn ? 'Pick your country, or visit a neighbour.' : 'The Nordic osu! servers in one place. Sign in with osu! to see the invites.')}
+      html: `<div class="wrap">${head('Discord servers')}
         ${why && !signedIn ? `<p class="you" role="alert">${why}</p>` : ''}
         ${signedIn ? '' : session.ready ? '<a class="btn main" href="/api/login">Sign in with osu!</a><p class="soft small" style="margin-top:.6rem">We only see your osu! name, id and country.</p>' : '<p class="empty">Sign-in opens soon.</p>'}
         <ul class="list" style="margin-top:1.5rem">${SERVERS.map(([c, name]) => `<li class="server">${serverIcon(c)}<b>${c === 'NORDIC' ? `${name} <span class="soft small">all countries</span>` : name}</b><span data-invite="${c}" class="soft">${signedIn ? 'Loading…' : 'Sign in to see'}</span></li>`).join('')}</ul></div>`,

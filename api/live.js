@@ -29,12 +29,17 @@ export default async function handler(req, res) {
   if (!process.env.TURSO_URL || !process.env.TURSO_READ_TOKEN) return send(res, 200, { ready: false }, 'no-store');
   const since = new Date(Date.now() - DAYS * 864e5).toISOString();
   try {
-    const [plays, milestones] = await query([
+    const [plays, milestones, gains] = await query([
       `SELECT score_id, user_id, username, country, beatmap_id, beatmapset_id, artist, title, version, stars, mods, pp, accuracy, max_combo, misses, grade, position, set_at
          FROM top_plays WHERE set_at >= '${since}' ORDER BY set_at DESC LIMIT 1000`,
       `SELECT user_id, username, country, kind, value, reached_at FROM milestones WHERE reached_at >= '${since}' ORDER BY reached_at DESC LIMIT 200`,
+      // pp gained in the last week, or since the first saved day while there is less than a week of them
+      `SELECT now.user_id, now.username, now.country, now.pp - old.pp AS pp, old.day AS since
+         FROM daily_stats now JOIN daily_stats old ON old.user_id = now.user_id
+          AND old.day = coalesce((SELECT max(day) FROM daily_stats WHERE day <= date('now', '-7 day')), (SELECT min(day) FROM daily_stats))
+        WHERE now.day = (SELECT max(day) FROM daily_stats) AND now.pp - old.pp >= 0.5 ORDER BY pp DESC`,
     ]);
-    send(res, 200, { ready: true, plays, milestones }, 'public, max-age=30, s-maxage=30');
+    send(res, 200, { ready: true, plays, milestones, gains }, 'public, max-age=30, s-maxage=30');
   } catch (e) {
     console.error(e);
     send(res, 502, { ready: true, error: 'The live feed didn’t answer' }, 'no-store');
