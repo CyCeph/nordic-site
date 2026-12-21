@@ -553,14 +553,16 @@ const pages = {
     const mark = r => `<li data-key="${r.user_id}:${r.kind}:${r.value}:${+new Date(r.reached_at)}" data-mark><div class="map">${who(byId.get(r.user_id) ?? { id: r.user_id, name: r.username, away: true })} ${GOT[r.kind](r.value)}</div><div class="side">${shortDay(new Date(r.reached_at))}</div></li>`;
     const link = (label, change, on) => `<a class="chip" href="#/feed?${feedQuery({ show, pp, country, ...change }) || 'show=all'}" aria-current="${on ? 'page' : 'false'}">${label}</a>`;
     const line = (label, links) => `<div class="chips" role="group" aria-label="${label}">${links.join('')}</div>`;
+    // A button that opens a short list of links; it looks chosen when it isn't on its first choice
+    const pick = (label, now, links, changed) => `<details class="pick"><summary class="chip${changed ? ' on' : ''}" aria-label="${label}: ${now.replace(/<[^>]+>/g, '')}">${now}<span class="caret" aria-hidden="true"></span></summary><div class="menu" role="group" aria-label="${label}">${links.join('')}</div></details>`;
     const busy = ['firsts', 'players', ...pp ? ['plays'] : []].some(loading), failed = files.firsts === 'failed' && (show === 'global' || show === 'nordic');
     const blurb = { global: 'First places on osu!’s own leaderboards, checked a few times a day.', nordic: 'The highest pp on a map among the top plays we collect.' }[show] ?? (far ? '' : `The last 30 days${live.plays ? ', updated live' : ''}.`);
     return {
       title: 'Feed',
       html: `<div class="wrap">${head('Feed', blurb)}<div class="filters">
         ${line('Show', feedKinds().map(([k, label]) => link(label, { show: k, ...['milestones', 'ranked'].includes(k) && { pp: 0 }, ...k === 'ranked' && { country: 'all' } }, k === show)))}
-        ${['milestones', 'ranked'].includes(show) ? '' : line('pp', PPS.map(x => link(x ? `${n(x)}+ pp` : 'Any pp', { pp: x }, x === pp)))}
-        ${show === 'ranked' ? '' : line('Country', [link('All', { country: 'all' }, country === 'all'), ...Object.keys(COUNTRY).map(c => link(place(c), { country: c }, country === c))])}</div>
+        <div class="picks">${['milestones', 'ranked'].includes(show) ? '' : pick('pp', pp ? `${n(pp)}+ pp` : 'Any pp', PPS.map(x => link(x ? `${n(x)}+ pp` : 'Any pp', { pp: x }, x === pp)), pp > 0)}
+        ${show === 'ranked' ? '' : pick('Country', country === 'all' ? 'All countries' : place(country), [link('All countries', { country: 'all' }, country === 'all'), ...Object.keys(COUNTRY).map(c => link(place(c), { country: c }, country === c))], country !== 'all')}</div></div>
         ${marks.length ? `<section style="margin-top:2rem"><h2>Milestones</h2><ul class="list">${marks.map(mark).join('')}</ul></section>` : ''}
         ${list.length ? [...days].map(([d, l]) => `<section style="margin-top:2rem"><h2>${d}</h2><ul class="list">${l.map(s => s.ranked ? stat(s) : s.many ? group(s) : item(s)).join('')}</ul></section>`).join('') : marks.length ? '' : `<p class="empty">${failed ? NOT_LOADED : busy ? 'Loading…' : `Nothing here${far ? ' yet' : ' in the last 30 days'}. Try another filter.`}</p>`}
         ${more(list.length, size, 'Show older')}</div>`,
@@ -713,7 +715,7 @@ function render() {
     if (location.hash === '#/feed' && store.get('feed')) history.replaceState(null, '', `#/feed?${store.get('feed')}`);
     else if (location.hash !== '#/feed') store.set('feed', feedQuery(feedFilter()));
   }
-  const [path, query] = location.hash.slice(2).split('?'), link = main.contains(document.activeElement) && document.activeElement.getAttribute('href');
+  const [path, query] = location.hash.slice(2).split('?'), at = document.activeElement, link = main.contains(at) && at.getAttribute('href') && { group: at.closest('[role=group]')?.getAttribute('aria-label'), text: at.textContent };
   const [name, ...args] = path.split('/');
   const first = lastPath === undefined, moved = path !== lastPath;
   if (moved || query !== lastQuery) view.pages = 1;
@@ -728,7 +730,10 @@ function render() {
   document.title = `${page.title} · Nordic Catch`;
   for (const a of document.querySelectorAll('nav a')) a.getAttribute('href') === `#/${name}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   if (moved && !first) { scrollTo(0, 0); const h = main.querySelector('h1'); h.tabIndex = -1; h.focus({ preventScroll: true }); }
-  else if (link) main.querySelector(`a[href="${CSS.escape(link)}"]`)?.focus({ preventScroll: true });
+  else if (link) { // the same filter button as before, or the list it sits in
+    const a = [...main.querySelectorAll(`[role=group][aria-label="${CSS.escape(link.group ?? '')}"] a`)].find(a => a.textContent === link.text);
+    (a?.closest('details.pick')?.querySelector('summary') ?? a)?.focus({ preventScroll: true });
+  }
   if (page.after) page.after();
 }
 
@@ -910,3 +915,7 @@ try {
   console.error(e);
   main.innerHTML = '<div class="wrap loading" role="alert">The leaderboard didn’t load. Refresh the page to try again.</div>';
 }
+
+// The Feed's pp and country lists close on a click elsewhere or Escape
+document.addEventListener('click', e => { for (const d of document.querySelectorAll('details.pick[open]')) if (!d.contains(e.target)) d.open = false; });
+document.addEventListener('keydown', e => { const d = e.key === 'Escape' && document.querySelector('details.pick[open]'); if (d) { d.open = false; d.querySelector('summary').focus(); } });
