@@ -33,7 +33,7 @@ test('reads plays and milestones with the read token', async () => {
   process.env.TURSO_READ_TOKEN = 'read-only';
   const r = await fetch(base);
   assert.equal(r.status, 200);
-  assert.match(r.headers.get('cache-control'), /max-age=60/);
+  assert.match(r.headers.get('cache-control'), /max-age=30/);
   const j = await r.json();
   assert.equal(j.ready, true);
   assert.deepEqual(j.plays[0], play);

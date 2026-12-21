@@ -116,6 +116,9 @@ tbody tr.me { background: var(--you); }
 .list { list-style: none; padding: 0; background: var(--panel); border-radius: 10px; margin-top: 1rem; }
 .list > li { display: flex; align-items: center; gap: 1rem; padding: .75rem 1rem; border-bottom: 1px solid var(--line); }
 .list > li:last-child { border-bottom: 0; }
+.list > li.fresh { animation: fresh 6s ease-out; }
+.list > li.fresh:first-child { border-radius: 10px 10px 0 0; }
+@keyframes fresh { 0%, 40% { background: var(--you); } }
 .cover { width: 4.5rem; height: 3rem; border-radius: 6px; object-fit: cover; background: var(--line); flex: none; }
 .map { flex: 1; min-width: 0; }
 .map a { color: var(--ink); font-weight: 650; text-decoration: none; overflow-wrap: anywhere; }

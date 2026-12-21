@@ -411,12 +411,12 @@ const pages = {
     const who = p => p.away ? `<a href="https://osu.ppy.sh/users/${+p.id}/fruits">${esc(p.name)}</a>` : `<a href="#/player/${p.id}">${named(p)}</a>`;
     const mapLink = s => s.m.away ? `https://osu.ppy.sh/beatmaps/${+s.map}?mode=fruits` : `#/map/${s.map}`;
     const rating = s => { const r = s.sr ? s : starsOf(s); return r.sr ? `${stars(r)}, ` : ''; }; // the bot's own rating first
-    const item = s => `<li>${cover(s.m)}<div class="map">${who(s.who)} ${s.nth === 1 ? 'set a new best play' : `set their #${s.nth} play`}<p><a href="${mapLink(s)}">${esc(s.m.title)}</a> ${rating(s)}${scoreLine(s)}</p></div><div class="side"><span class="pp">${n(s.pp)} pp</span></div></li>`;
+    const item = s => `<li data-key="${s.uid}:${s.map}:${+s.date}">${cover(s.m)}<div class="map">${who(s.who)} ${s.nth === 1 ? 'set a new best play' : `set their #${s.nth} play`}<p><a href="${mapLink(s)}">${esc(s.m.title)}</a> ${rating(s)}${scoreLine(s)}</p></div><div class="side"><span class="pp">${n(s.pp)} pp</span></div></li>`;
     const stat = r => `<li>${cover(r)}<div class="map"><b>Newly ranked:</b> <a href="https://osu.ppy.sh/beatmapsets/${+r.set}#fruits">${esc(r.artist)} – ${esc(r.title)}</a><p>${stars({ sr: r.sr[0] })}${r.sr.length > 1 ? ` to ${stars({ sr: r.sr.at(-1) })}` : ''}, ${plural(r.sr.length, 'difficulty', 'difficulties')}, mapped by ${esc(r.mapper)}</p></div></li>`;
     const GOT = { pp: v => `crossed ${n(v)} pp`, global_rank: v => `broke into the global top ${n(v)}`, country_rank: v => `broke into the top ${n(v)} of their country` };
     const marks = (live.milestones ?? []).filter(r => here(r.country) && GOT[r.kind]).slice(0, 8);
     const mark = r => `<li><div class="map">${who(byId.get(r.user_id) ?? { id: r.user_id, name: r.username, away: true })} ${GOT[r.kind](r.value)}</div><div class="side">${shortDay(new Date(r.reached_at))}</div></li>`;
-    const blurb = `New top plays from Nordic players${live.plays?.length ? ', posted by CatchLog within minutes' : ''}, and newly ranked osu!catch maps. The last 30 days.`;
+    const blurb = `New top plays from Nordic players${live.plays?.length ? ', posted by CatchLog within minutes' : ''}, and newly ranked osu!catch maps. The last 30 days.${live.plays ? ' New scores slide in while you’re here.' : ''}`;
     return {
       title: 'Feed',
       html: `<div class="wrap">${head('Feed', blurb)}<div class="tools">${chips()}</div>
@@ -516,6 +516,43 @@ function render() {
   if (page.after) page.after();
 }
 
+// ---------- live scores: while the Feed is open and on screen, ask every half minute and slide in what's new
+const EVERY = 30e3, onFeed = () => /^#\/(feed|community)\b/.test(location.hash);
+let asked = 0;
+async function getLive() {
+  asked = Date.now();
+  const l = await json('/api/live', { cache: 'no-store' }); // past the browser's copy; the host's shared one still spares the database
+  if (l.ready && !l.plays) return;
+  const first = !live.plays;
+  live = l;
+  if (!onFeed()) { if (first) showAtlas(); } else if (first) render(); else slideIn();
+}
+const checkLive = () => { if (onFeed() && !document.hidden && Date.now() - asked >= EVERY - 1e3) getLive().catch(() => {}); };
+
+function slideIn() {
+  const rows = () => [...main.querySelectorAll('li[data-key]')], old = new Map(rows().map(li => [li.dataset.key, li]));
+  const next = document.createElement('template');
+  next.innerHTML = pages.feed().html;
+  const added = [...next.content.querySelectorAll('li[data-key]')].filter(li => !old.has(li.dataset.key));
+  const newest = Math.max(0, ...[...old.keys()].map(k => +k.split(':')[2])), fresh = added.filter(li => +li.dataset.key.split(':')[2] > newest);
+  if (!added.length) return;
+  // Keep the rows already there, what has focus, and the reader's place on the page
+  const focus = document.activeElement, at = focus?.dataset?.country ? `[data-country="${focus.dataset.country}"]` : 'more' in (focus?.dataset ?? {}) ? '[data-more]' : null;
+  const anchor = rows().find(li => li.getBoundingClientRect().top >= 0), top = anchor?.getBoundingClientRect().top;
+  const reading = rows()[0]?.getBoundingClientRect().top < 0;
+  for (const li of next.content.querySelectorAll('li[data-key]')) if (old.has(li.dataset.key)) { const row = old.get(li.dataset.key); row.classList.remove('fresh'); li.replaceWith(row); } // or it would flash again
+  main.replaceChildren(next.content);
+  if (at) main.querySelector(at)?.focus({ preventScroll: true }); else if (focus !== document.activeElement && focus?.isConnected) focus.focus({ preventScroll: true });
+  if (reading && anchor?.isConnected) scrollBy({ top: anchor.getBoundingClientRect().top - top, behavior: 'instant' });
+  for (const li of fresh) {
+    li.classList.add('fresh');
+    if (reading || matchMedia('(prefers-reduced-motion: reduce)').matches) continue;
+    const height = `${li.offsetHeight}px`;
+    li.animate([{ height: 0, paddingBlock: 0, overflow: 'hidden', opacity: 0, transform: 'translateY(-1.5rem)' }, { height, overflow: 'hidden', opacity: 1, transform: 'none' }], { duration: 600, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+  }
+  if (fresh.length) document.getElementById('news').textContent = fresh.length === 1 ? `New score: ${fresh[0].querySelector('.map').innerText}` : `${fresh.length} new scores`;
+}
+
 main.addEventListener('click', e => {
   const a = e.target.closest('a[data-place]');
   if (a) { e.preventDefault(); view.place = a.dataset.place; showAtlas(); main.querySelector(`a[data-place="${view.place}"]`)?.focus(); return; }
@@ -556,7 +593,7 @@ document.getElementById('theme').addEventListener('click', () => {
 });
 document.querySelector('.skip').addEventListener('click', e => { e.preventDefault(); main.focus(); });
 
-const json = async url => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.json(); };
+const json = async (url, how) => { const r = await fetch(url, how); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.json(); };
 try {
   [data, weekly, tournaments, session] = await Promise.all([json('data/nordic.json'), json('data/weekly.json'), json('data/tournaments.json'), json('/api/me').catch(() => session)]);
   byId = new Map(data.players.map(p => [p.id, p]));
@@ -568,7 +605,10 @@ try {
   document.getElementById('account').innerHTML = session.user ? `<a class="me-name icon" href="${byId.has(session.user.id) ? `#/player/${session.user.id}` : `https://osu.ppy.sh/users/${session.user.id}/fruits`}" title="Your profile">${esc(session.user.name)}</a> <form action="/api/logout" method="post"><button class="icon">Sign out</button></form>` : session.ready ? '<a class="icon" href="/api/login">Sign in</a>' : '';
   render();
   addEventListener('hashchange', render);
-  json('/api/live').then(l => { live = l; if (location.hash.startsWith('#/feed')) render(); else showAtlas(); }, () => {});
+  getLive().catch(() => {});
+  setInterval(checkLive, EVERY);
+  addEventListener('hashchange', checkLive);
+  document.addEventListener('visibilitychange', checkLive);
 } catch (e) {
   console.error(e);
   main.innerHTML = '<div class="wrap loading" role="alert">The leaderboard didn’t load. Refresh the page to try again.</div>';

@@ -34,7 +34,7 @@ export default async function handler(req, res) {
          FROM top_plays WHERE set_at >= '${since}' ORDER BY set_at DESC LIMIT 1000`,
       `SELECT user_id, username, country, kind, value, reached_at FROM milestones WHERE reached_at >= '${since}' ORDER BY reached_at DESC LIMIT 200`,
     ]);
-    send(res, 200, { ready: true, plays, milestones }, 'public, max-age=60, s-maxage=60');
+    send(res, 200, { ready: true, plays, milestones }, 'public, max-age=30, s-maxage=30');
   } catch (e) {
     console.error(e);
     send(res, 502, { ready: true, error: 'The live feed didn’t answer' }, 'no-store');
