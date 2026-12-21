@@ -22,8 +22,13 @@ const n = x => Math.round(x).toLocaleString('en-GB').replaceAll(',', '\u2009');
 const plural = (k, one, many = one + 's') => `${n(k)} ${k === 1 ? one : many}`;
 const flag = c => `<img class="flag" src="flags/${c}.svg" alt="">`;
 const place = c => `${flag(c)} ${COUNTRY[c]}`;
-const named = p => APART.has(p.id) ? `<span style="white-space:nowrap">${esc(p.name)}<svg class="crown" role="img" aria-label="Crown"><use href="#crown"/></svg></span>` : esc(p.name) + (p.inactive ? ' <span class="soft small">inactive</span>' : '');
-const who = p => `<span class="who"><img src="https://a.ppy.sh/${p.id}" alt="" loading="lazy" width="36" height="36"><a href="#/player/${p.id}">${named(p)}</a></span>`;
+const named = p => esc(p.name) + (p.inactive && !APART.has(p.id) ? ' <span class="soft small">inactive</span>' : '');
+// The heart is for the leaderboard and his own profile only; everywhere else the name stands on its own
+const marked = p => APART.has(p.id) ? `<span style="white-space:nowrap">${esc(p.name)}<svg class="heart" role="img" aria-label="Heart"><use href="#heart"/></svg></span>` : named(p);
+// Short notes on profiles. Facts from the osu! profile, the osu!catch World Cup wiki pages and events.js
+const cwc = y => `<a href="https://osu.ppy.sh/wiki/en/Tournaments/CWC/${y}">${y}</a>`;
+const ABOUT = { 7297777: `Ash reached #29 in the world in March 2024. He captained Iceland at the osu!catch World Cup in ${cwc(2024)} and ${cwc(2025)}, and was a commentator there three years in a row, from ${cwc(2023)} to 2025. In 2023 he also hosted three <a href="#/events">Nordic cups</a>, and won one of them, the Nordic Duo Catch Cup.` };
+const who = (p, name = named(p)) => `<span class="who"><img src="https://a.ppy.sh/${p.id}" alt="" loading="lazy" width="36" height="36"><a href="#/player/${p.id}">${name}</a></span>`;
 const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const stars = m => `<span class="stars"><svg aria-label="Stars"><use href="#star"/></svg>${m.sr.toFixed(2)}</span>`;
 const score = ([uid, map, pp, acc, combo, miss, mods, date, grade]) => ({ uid, map, pp, acc, combo, miss, mods, date: new Date(date + 'Z'), grade });
@@ -60,7 +65,7 @@ function rows() {
   const moved = data.players.some(p => p.change != null); // needs a week of history
   const change = p => moved ? `<td class="r opt ${p.change > 0 ? 'up' : 'soft'}">${p.change > 0 ? '+' : ''}${n(p.change ?? 0)}</td>` : '';
   return `<table><thead><tr><th>#</th><th>Player</th><th class="opt">Country</th><th class="r">pp</th>${moved ? '<th class="r opt">This week</th>' : ''}<th class="r opt">Accuracy</th><th class="r opt">Plays</th></tr></thead><tbody>
-    ${list.slice(0, size).map(({ p, i }) => `<tr${p.id === me ? ' class="me"' : ''}><td class="pos">${i}</td><td>${who(p)}</td><td class="opt">${place(p.country)}</td><td class="r pp">${n(p.pp)}</td>${change(p)}<td class="r opt">${p.acc.toFixed(2)}%</td><td class="r opt">${n(p.plays)}</td></tr>`).join('')}
+    ${list.slice(0, size).map(({ p, i }) => `<tr${p.id === me ? ' class="me"' : ''}><td class="pos">${i}</td><td>${who(p, marked(p))}</td><td class="opt">${place(p.country)}</td><td class="r pp">${n(p.pp)}</td>${change(p)}<td class="r opt">${p.acc.toFixed(2)}%</td><td class="r opt">${n(p.plays)}</td></tr>`).join('')}
     </tbody></table>${more(list.length, size, 'Show more players')}`;
 }
 
@@ -406,9 +411,10 @@ const pages = {
     const facts = { 'In the Nordics': `#${data.players.indexOf(p) + 1}`, [`In ${inCountry(p.country)}`]: `#${p.rank}`, pp: n(p.pp), Accuracy: `${p.acc.toFixed(2)}%`, Plays: n(p.plays) };
     return {
       title: p.name,
-      html: `<div class="wrap"><div class="profile"><img src="https://a.ppy.sh/${p.id}" alt="" width="96" height="96"><div><h1>${named(p)}</h1><p>${place(p.country)}</p></div>
+      html: `<div class="wrap"><div class="profile"><img src="https://a.ppy.sh/${p.id}" alt="" width="96" height="96"><div><h1>${marked(p)}</h1><p>${place(p.country)}</p></div>
         <div class="actions">${session.user || APART.has(p.id) ? '' : `<button class="btn" data-me="${mine ? '' : p.id}">${mine ? 'Stop using as my view' : 'Use as my view'}</button>`}<a class="btn" href="https://osu.ppy.sh/users/${p.id}/fruits">osu! profile</a>
         ${session.user || APART.has(p.id) ? '' : `<p class="note">Saved in this browser only.${session.ready ? ' <a href="/api/login">Sign in</a> to make it yours for real.' : ''}</p>`}</div></div>
+        ${ABOUT[p.id] ? `<p class="about">${ABOUT[p.id]}</p>` : ''}
         <dl class="facts">${Object.entries(facts).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
         <section><h2>Top plays</h2>${list.length ? `${picker('versus', 'Compare with…')}<ul class="list">${list.slice(0, size).map(s => `<li>${cover(data.maps[s.map])}${mapText(s.map, data.maps[s.map], `, ${scoreLine(s)}`, starsOf(s))}<div class="side"><span class="pp">${n(s.pp)} pp</span><span class="opt">${shortDay(s.date)}</span></div></li>`).join('')}</ul>${more(list.length, size, 'Show more plays')}` : '<p class="empty">Top plays are collected for the 25 best players in each country. The osu! profile has the rest.</p>'}</section></div>`,
     };
