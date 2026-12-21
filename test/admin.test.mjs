@@ -93,6 +93,16 @@ test('the notice, Discord invites and weekly maps can be changed, and everyone b
   const open = JSON.stringify(await get(0, '/site'));
   assert.ok(open.includes('Round 5 soon') && open.includes('"map":50') && !open.includes('discord.gg'));
   await swap(''); await post(owner, { do: 'notice', text: '' });
-  assert.deepEqual(await get(0, '/site'), { notice: null, weeks: {} });
+  assert.deepEqual(await get(0, '/site'), { notice: null, weeks: {}, feedOff: [] });
   assert.equal((await post(99, { do: 'notice', text: 'hacked' })).status, 403);
+});
+
+test('admins choose what the Feed shows, moderators and others cannot', async () => {
+  assert.equal((await post(11, { do: 'feed', off: ['converts'] })).status, 403);
+  assert.equal((await post(owner, { do: 'feed', off: ['plays'] })).status, 400);
+  assert.equal((await post(owner, { do: 'feed' })).status, 400);
+  assert.equal((await post(owner, { do: 'feed', off: ['ranked', 'converts'] })).status, 200);
+  assert.deepEqual((await get(0, '/site')).feedOff, ['converts', 'ranked']);
+  assert.equal((await post(owner, { do: 'feed', off: [] })).status, 200);
+  assert.deepEqual((await get(0, '/site')).feedOff, []);
 });

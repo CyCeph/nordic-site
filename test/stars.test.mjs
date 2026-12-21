@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain, starKey } from '../site/mods.js';
 import { traitsOf } from '../site/traits.js';
-import { modStars, rankedSets } from '../tools/update.mjs';
+import { modStars, nordicFirsts, rankedSets } from '../tools/update.mjs';
 
 test('mods are named the same whatever their order, and mods that keep the rating are left out', () => {
   assert.deepEqual(['DTEZ', 'EZDT', 'NCEZFL', 'HDHR', 'DC', 'HDFL', '', undefined].map(starKey), ['EZDT', 'EZDT', 'EZDT', 'HR', 'HT', '', '', '']);
@@ -38,4 +38,17 @@ test('newly ranked sets: last 30 days, only osu!catch difficulties, easiest firs
   const sets = [set(1, '2026-12-20T00:00:00Z', [{ mode: 'fruits', difficulty_rating: 5.129 }, { mode: 'osu', difficulty_rating: 1 }, { mode: 'fruits', difficulty_rating: 1.9 }]),
     set(2, '2026-12-19T00:00:00Z', [{ mode: 'osu', difficulty_rating: 1 }]), set(3, '2026-10-01T00:00:00Z', [{ mode: 'fruits', difficulty_rating: 2 }])];
   assert.deepEqual(rankedSets(sets, new Date('2026-12-21T00:00:00Z')), [{ set: 1, title: 't', artist: 'a', mapper: 'm', date: '2026-12-20T00:00:00Z', sr: [1.9, 5.13] }]);
+});
+
+test('a Nordic #1 is news when it was taken from another player', () => {
+  const s = (user, map, pp, day) => [user, map, pp, 99, 100, 0, '', `2026-12-${day}T00:00`, 'S'];
+  const got = nordicFirsts([
+    s(1, 10, 100, '01'), s(2, 10, 120, '05'), s(3, 10, 110, '03'), // 2 took it from 3, who had passed 1
+    s(1, 11, 200, '01'), s(2, 11, 150, '09'),                      // set first and never beaten
+    s(1, 12, 300, '02'),                                           // nobody else has it
+    s(1, 13, 90, '06'), s(2, 13, 90, '04'),                        // the same pp: the first one keeps it
+    s(3, 14, 50, '01'), s(1, 14, 60, '08'),
+  ]);
+  assert.deepEqual(got.map(x => [x[1], x[0], x.at(-1)]), [[14, 1, 3], [10, 2, 3]]);
+  assert.equal(nordicFirsts([s(3, 14, 50, '01'), s(1, 14, 60, '08'), s(1, 10, 1, '01'), s(2, 10, 2, '02')], 1).length, 1);
 });

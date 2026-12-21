@@ -2,10 +2,10 @@
 // GET tells anyone signed in their own role, and gives moderators and up the lists they can change.
 // Moderators can't see or change roles and Discord invites.
 // POST: { do: 'role', who: 'osu! name or profile link', role }, { do: 'unrole', user }, { do: 'tournament', name, url, date, note }, { do: 'untournament', id },
-//   { do: 'notice', text, url }, { do: 'server', place, url }, { do: 'map', week, level, map: 'link, or empty for the automatic pick' }
+//   { do: 'feed', off: ['converts', …] }, { do: 'notice', text, url }, { do: 'server', place, url }, { do: 'map', week, level, map: 'link, or empty for the automatic pick' }
 // Only the owner (site/events.js) can make, change or remove admins, and the owner's own role can't be changed here.
 import { cookie, json, open, osu } from './_session.js';
-import { PLACES, ROLES, body, invites, looksAfter, manages, on, query, roleOf, settings, site, text } from './_events.js';
+import { FEED, PLACES, ROLES, body, invites, looksAfter, manages, on, query, roleOf, settings, site, text } from './_events.js';
 import { owners } from '../site/events.js';
 
 const lists = [
@@ -70,6 +70,10 @@ async function change(b, me, role) {
     if (url && !say) return [400, 'Write the notice too, not only the link.'];
     if (url && !web(url)) return [400, 'Use a link that starts with https://'];
     return set('notice', say && JSON.stringify({ text: say, url }), say ? 'The notice is on every page now.' : 'The notice is gone.');
+  }
+  if (b.do === 'feed') {
+    if (!Array.isArray(b.off) || b.off.some(x => !FEED.includes(x))) return [400, 'Something is missing. Reload the page and try again.'];
+    return set('feed', JSON.stringify(FEED.filter(x => b.off.includes(x))), 'Saved. Everyone sees it within a minute.');
   }
   if (b.do === 'server') {
     const url = text(b.url);

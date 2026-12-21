@@ -103,7 +103,7 @@ export async function modStars(best, maps, old, ask, limit = Infinity) {
   if (todo.length) console.log(todo.length, 'star ratings with mods looked up');
   return JSON.parse(JSON.stringify(out)); // drops the ones osu! didn't answer; the next refresh asks again
 }
-const askStars = async (id, mods) => JSON.parse(await get(`https://osu.ppy.sh/api/v2/beatmaps/${id}/attributes`, 2, { ruleset: 'fruits', mods })).attributes.star_rating;
+export const askStars = async (id, mods) => JSON.parse(await get(`https://osu.ppy.sh/api/v2/beatmaps/${id}/attributes`, 2, { ruleset: 'fruits', mods })).attributes.star_rating;
 
 // Mapsets ranked in the last 30 days with their osu!catch difficulties, newest first, for the feed
 export function rankedSets(sets, now) {
@@ -149,6 +149,24 @@ export function keepPlayer(p, best) {
   return { ...rest, inactive: true };
 }
 
+// Who last took the highest pp on a map from another Nordic player, newest first: [...score, who had it before]
+export function nordicFirsts(scores, limit = 1500) {
+  const out = [];
+  for (const list of Map.groupBy(scores, s => s[1]).values()) {
+    if (list.length < 2) continue;
+    const best = list.reduce((a, s) => s[2] > a[2] || s[2] === a[2] && s[7] < a[7] ? s : a);
+    const before = list.filter(s => s[7] < best[7] && s[0] !== best[0]);
+    if (before.length) out.push([...best, before.reduce((a, s) => s[2] > a[2] ? s : a)[0]]);
+  }
+  return out.sort((a, b) => b[7] < a[7] ? -1 : 1).slice(0, limit);
+}
+// Global first places from osu!, up to the 100 newest per player. count: all of them, also the ones past those 100
+export async function globalFirsts(id) {
+  const list = await scores(id, 'firsts') ?? [];
+  const count = list.length < 100 ? list.length : JSON.parse(await get(`https://osu.ppy.sh/api/v2/users/${id}/fruits?key=id`))?.scores_first_count ?? list.length;
+  return { count, rows: list.map(row), maps: Object.fromEntries(list.map(s => [s.beatmap.id, mapOf(s)])) };
+}
+
 const row = s => [s.user_id, s.beatmap_id ?? s.beatmap.id, Math.round((s.pp ?? 0) * 10) / 10, Math.round(s.accuracy * 1e4) / 100, s.max_combo, s.statistics.miss ?? 0, s.mods.map(m => m.acronym).filter(m => m !== 'CL').join(''), s.ended_at.slice(0, 16), s.rank];
 const mapOf = s => ({ set: s.beatmapset.id, title: s.beatmapset.title, artist: s.beatmapset.artist, diff: s.beatmap.version, mapper: s.beatmapset.creator, sr: Math.round(s.beatmap.difficulty_rating * 100) / 100, len: s.beatmap.total_length, bpm: Math.round(s.beatmap.bpm), convert: !!s.beatmap.convert });
 // Every ranked osu!catch map, from the farm list (CyCeph/ctb-track)
@@ -173,21 +191,23 @@ async function lookUp(id) {
   return { id: u.id, name: u.username, country: u.country_code, rank: s.country_rank ?? null, acc: +s.hit_accuracy.toFixed(2), plays: s.play_count, pp: Math.round(s.pp), below: true };
 }
 // players.json holds rows to stay small
-const pack = p => [p.id, p.name, p.country, p.rank, p.nordic ?? null, p.pp, p.acc, p.plays, p.more ? 1 : 0];
+const pack = p => [p.id, p.name, p.country, p.rank, p.nordic ?? null, p.pp, p.acc, p.plays, p.more ? 1 : 0, p.firsts ?? 0];
 const unpack = ([id, name, country, rank, nordic, pp, acc, plays]) => ({ id, name, country, rank, nordic, pp, acc, plays, below: nordic === null });
 const load = async (name, fallback) => { try { return JSON.parse(await readFile(new URL(name, DATA), 'utf8')); } catch (e) { if (e.code === 'ENOENT') return fallback; throw e; } };
 const save = (name, data) => writeFile(new URL(name, DATA), JSON.stringify(data));
 
+export async function signIn() {
+  const res = await fetch('https://osu.ppy.sh/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ client_id: cid, client_secret: secret, grant_type: 'client_credentials', scope: 'public' }) });
+  if (!res.ok) throw new Error(`osu! refused the API key (${res.status}). Check OSU_CLIENT_ID and OSU_CLIENT_SECRET.`);
+  token = (await res.json()).access_token;
+}
+
 async function main() {
-  if (cid && secret) {
-    const res = await fetch('https://osu.ppy.sh/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ client_id: cid, client_secret: secret, grant_type: 'client_credentials', scope: 'public' }) });
-    if (!res.ok) throw new Error(`osu! refused the API key (${res.status}). Check OSU_CLIENT_ID and OSU_CLIENT_SECRET.`);
-    token = (await res.json()).access_token;
-  }
+  if (cid && secret) await signIn();
   const now = new Date();
   const only = process.argv.slice(2), refresh = only.length ? COUNTRIES.filter(c => only.includes(c)) : COUNTRIES;
   const old = await load('nordic.json', { players: [], maps: {}, scores: [] });
-  const oldList = await load('players.json', { players: [] }), oldPlays = await load('plays.json', { scores: [], maps: {}, stars: {} });
+  const oldList = await load('players.json', { players: [] }), oldPlays = await load('plays.json', { scores: [], maps: {}, stars: {} }), oldFirsts = await load('firsts.json', { global: [], maps: {}, stars: {}, counts: {} });
   const rest = oldList.players.map(unpack).filter(p => !refresh.includes(p.country)), toFetch = [];
   const byScore = (old.byScore ?? []).filter(p => !refresh.includes(p.country));
   const players = old.players.filter(p => !refresh.includes(p.country)), kept = new Set(players.map(p => p.id));
@@ -245,6 +265,22 @@ async function main() {
   for (const [, id] of moreBest) moreMaps[id] ??= oldPlays.maps[id] ?? old.maps[id];
   const withMore = new Set(moreBest.map(s => s[0]));
 
+  // firsts.json: global first places of everyone we have top plays of, and who took a map's Nordic #1 from whom
+  const firsts = [], firstMaps = {}, counts = {};
+  if (token) for (const id of new Set([...best, ...moreBest].map(s => s[0]))) {
+    const p = [...players, ...rest].find(p => p.id === id);
+    if (!p || p.inactive) continue;
+    try {
+      if (!refresh.includes(p.country)) throw new Error('not refreshed this time');
+      const f = await globalFirsts(id);
+      firsts.push(...f.rows); Object.assign(firstMaps, f.maps); if (f.count) counts[id] = f.count;
+    } catch (e) { console.error('Keeping the old #1s of', p.name, e.message); firsts.push(...oldFirsts.global.filter(s => s[0] === id)); if (oldFirsts.counts[id]) counts[id] = oldFirsts.counts[id]; }
+  }
+  firsts.sort((a, b) => b[7] < a[7] ? -1 : 1);
+  const nordic = nordicFirsts([...best, ...moreBest]);
+  for (const [, id] of [...firsts, ...nordic]) firstMaps[id] ??= moreMaps[id] ?? maps[id] ?? oldFirsts.maps[id];
+  for (const p of [...players, ...rest]) if (counts[p.id]) p.firsts = counts[p.id]; else delete p.firsts;
+
   players.sort((a, b) => b.pp - a.pp);
   const seen = {}, listed = [...players, ...rest.filter(p => !p.below)].sort((a, b) => b.pp - a.pp);
   listed.forEach((p, i) => { p.nordic = i + 1; p.rank = seen[p.country] = (seen[p.country] ?? 0) + 1; });
@@ -284,10 +320,11 @@ async function main() {
   for (const k of Object.keys(weekly.weeks).sort().slice(0, -52)) delete weekly.weeks[k];
 
   byScore.sort((a, b) => b.score - a.score);
-  let ranked = old.ranked ?? [], stars = old.stars ?? {}, moreStars = oldPlays.stars;
+  let ranked = old.ranked ?? [], stars = old.stars ?? {}, moreStars = oldPlays.stars, firstStars = oldFirsts.stars;
   if (token) {
     stars = await modStars(best, maps, stars, askStars);
     moreStars = await modStars(moreBest, { ...moreMaps, ...maps }, { ...moreStars, ...stars }, askStars, STARS_PER_RUN);
+    firstStars = await modStars([...firsts, ...nordic], firstMaps, { ...firstStars, ...moreStars, ...stars }, askStars, STARS_PER_RUN);
     try { ranked = rankedSets(JSON.parse(await get('https://osu.ppy.sh/api/v2/beatmapsets/search?m=2&s=ranked&sort=ranked_desc')).beatmapsets, now); } // 50 sets, over a month's worth
     catch (e) { console.error('No newly ranked maps this time:', e.message); }
   }
@@ -296,6 +333,7 @@ async function main() {
   await save('nordic.json', { updated: now.toISOString(), listed: listed.length, counts: { ...seen }, traits, players, maps, scores: best, byScore, stars, ranked });
   await save('players.json', { players: rest.map(pack) });
   await save('plays.json', { scores: moreBest, maps: Object.fromEntries(Object.entries(moreMaps).filter(([id]) => !maps[id])), stars: Object.fromEntries(Object.entries(moreStars).filter(([k]) => !stars[k])) });
+  await save('firsts.json', { global: firsts, nordic, counts, maps: Object.fromEntries(Object.entries(firstMaps).filter(([id]) => !maps[id])), stars: Object.fromEntries(Object.entries(firstStars).filter(([k]) => !stars[k])) });
   await save('weekly.json', weekly);
   await save('history.json', history);
   console.log(players.length, 'players,', best.length, 'top plays,', Object.keys(maps).length, 'maps, and', rest.length, 'more players with', moreBest.length, 'top plays');

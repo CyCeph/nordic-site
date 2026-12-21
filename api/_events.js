@@ -41,7 +41,8 @@ export async function body(req, res) {
   return json(res, 400, { error: 'Send JSON' }), null;
 }
 
-// What admins set for the whole site: key 'notice', 'server:NO' or 'week:2026-W52:easy'. An empty value takes it away.
+export const FEED = ['global', 'converts', 'nordic', 'milestones', 'ranked']; // the parts of the Feed admins can turn off
+// What admins set for the whole site: key 'notice', 'feed', 'server:NO' or 'week:2026-W52:easy'. An empty value takes it away.
 export const settings = ['SELECT key, value FROM settings'];
 export const PLACES = ['NORDIC', 'NO', 'SE', 'FI', 'DK', 'IS', 'FO', 'GL', 'AX'];
 // The INVITES setting on the host, with what admins saved on top. Only ever sent to signed-in visitors.
@@ -54,5 +55,5 @@ export function invites(rows) {
 export function site(rows) {
   const at = Object.fromEntries(rows.filter(r => r.value).map(r => [r.key, r.value])), weeks = {};
   for (const key of Object.keys(at)) if (key.startsWith('week:')) { const [, week, level] = key.split(':'); (weeks[week] ??= {})[level] = JSON.parse(at[key]); }
-  return { notice: at.notice ? JSON.parse(at.notice) : null, weeks };
+  return { notice: at.notice ? JSON.parse(at.notice) : null, weeks, feedOff: at.feed ? JSON.parse(at.feed) : [] };
 }
