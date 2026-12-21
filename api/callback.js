@@ -1,3 +1,4 @@
+import { join } from './members.js';
 import { cookie, origin, osu, ready, redirect, seal, setCookie } from './_session.js';
 
 const MONTH = 30 * 24 * 3600;
@@ -21,7 +22,8 @@ export default async function handler(req, res) {
     const u = await fetch(`${osu()}/api/v2/me`, { headers: { Authorization: `Bearer ${access_token}`, Accept: 'application/json' } });
     if (!u.ok) throw new Error(`me ${u.status}`);
     const { id, username, country_code } = await u.json();
-    redirect(res, back, [clear, setCookie(req, 'session', seal({ id, name: username, country: country_code }, MONTH), MONTH)]);
+    const listed = await join({ id, country: country_code });
+    redirect(res, back, [clear, setCookie(req, 'session', seal({ id, name: username, country: country_code, ...listed !== null && { listed } }, MONTH), MONTH)]);
   } catch (e) {
     console.error('osu! login failed:', e.message);
     fail('failed');

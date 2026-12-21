@@ -69,3 +69,11 @@ CREATE TABLE settings (
   updated_by  INTEGER NOT NULL,                -- osu! id
   updated_at  TEXT    NOT NULL
 );
+
+-- Nordic players who signed in: their top plays are fetched too, whatever their rank (api/members.js, tools/update.mjs)
+CREATE TABLE members (
+  user_id     INTEGER PRIMARY KEY,             -- osu! id
+  country     TEXT    NOT NULL,
+  listed      INTEGER NOT NULL DEFAULT 1,      -- 0 = they asked us to leave their plays out
+  updated_at  TEXT    NOT NULL                 -- ISO 8601 UTC
+);

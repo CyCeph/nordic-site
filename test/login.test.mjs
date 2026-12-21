@@ -58,7 +58,7 @@ test('a callback with the wrong state does not sign in', async () => {
 test('inactive players keep their pp', () => {
   const ash = { id: 7297777, country: 'IS', pp: 19729 }, quiet = { id: 1, country: 'IS', pp: 5000, change: 12 }, passed = { id: 2, country: 'IS', pp: 90 };
   const ranked = Array.from({ length: 50 }, (_, i) => ({ id: 100 + i, country: 'IS', pp: 1000 - i }));
-  assert.deepEqual(goneQuiet([ash, quiet, passed], ranked, 'IS').map(p => p.id), [7297777, 1]);
+  assert.deepEqual(goneQuiet([ash, quiet, passed], ranked, 'IS', 50).map(p => p.id), [7297777, 1]);
   assert.deepEqual(keepPlayer(quiet, [{ user: { country_code: 'IS' } }]), { id: 1, country: 'IS', pp: 5000, inactive: true });
   assert.equal(keepPlayer(quiet, null), null); // account removed
   assert.equal(keepPlayer(quiet, [{ user: { country_code: 'DE' } }]), null); // moved away

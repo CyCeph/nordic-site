@@ -1,4 +1,4 @@
-// Signed cookies: no database, nothing stored about anyone on the server.
+// Signed cookies. The only thing kept on the server about a sign-in is the osu! id of Nordic players (api/members.js).
 import { createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
 
 const key = () => {

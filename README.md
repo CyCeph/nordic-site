@@ -41,7 +41,10 @@ Never put the secret or the invite links in the code.
 
 - Farm picks (Challenges) and "Which mods farm best" (map pages) come live from CyCeph's farm list, https://track.cyceph.xyz/api. If that site is down, those two boxes say so and link to it; the rest works.
 
-- The leaderboard holds the top 50 per country. Top plays are collected for the top 25 per country.
+- The leaderboard holds the top 1,000 per country. Top plays are collected for the top 100 per country, and for Nordic players who sign in, whatever their rank.
+- `site/data/nordic.json` is loaded on every visit, so it only holds the top 50 and the top plays of the top 25. The other players are in `players.json` and their top plays in `plays.json`, loaded by the pages that need them (`need()` in `site/app.js`).
+- Signing in saves a Nordic player's osu! id and country in the `members` table of nordic-events (`api/members.js`). They can take their plays off again on their profile. The refresh asks the site for that list, signed with `OSU_CLIENT_SECRET`, so GitHub and Vercel need the same osu! key.
+- `STARS_PER_RUN` limits how many star ratings with mods a refresh looks up for `plays.json` (400 by default); the rest follows in later runs.
 - Players osu! stops ranking for inactivity stay on our list with their last pp, marked "inactive". Accounts that are removed, or move out of the Nordics, are dropped.
 - Weekly passes are read from osu!'s recent plays, which only go back 24 hours, so the refresh has to keep running.
 - Any osu! account can sign in and see the invites, not only Nordic ones.

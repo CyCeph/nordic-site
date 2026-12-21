@@ -161,7 +161,7 @@ tbody tr.me { background: var(--you); }
 .track i { width: 1rem; height: 1rem; border-radius: 50%; background: var(--action); }
 .track u { width: 2px; height: 1.15rem; background: var(--soft); }
 .when { display: flex; gap: .4rem; height: 12rem; margin: 1.25rem 0 0; padding: 0; list-style: none; }
-.when li { display: flex; flex: 1; flex-direction: column; justify-content: flex-end; min-width: 0; font-size: .875rem; text-align: center; }
+.when li { display: flex; flex: 1; max-width: 5rem; flex-direction: column; justify-content: flex-end; min-width: 0; font-size: .875rem; text-align: center; }
 .when i { flex: none; height: calc((100% - 3rem) * var(--part)); min-height: 3px; border-radius: 5px 5px 0 0; background: var(--action); }
 .when .none { background: var(--line); border-radius: 0; }
 .when span { padding-top: .3rem; color: var(--soft); }

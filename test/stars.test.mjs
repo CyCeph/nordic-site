@@ -1,10 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { starKey } from '../site/mods.js';
+import { plain, starKey } from '../site/mods.js';
+import { traitsOf } from '../site/traits.js';
 import { modStars, rankedSets } from '../tools/update.mjs';
 
 test('mods are named the same whatever their order, and mods that keep the rating are left out', () => {
   assert.deepEqual(['DTEZ', 'EZDT', 'NCEZFL', 'HDHR', 'DC', 'HDFL', '', undefined].map(starKey), ['EZDT', 'EZDT', 'EZDT', 'HR', 'HT', '', '', '']);
+});
+
+test('SD and PF alone count as playing without mods', () => {
+  assert.deepEqual(['', undefined, 'PF', 'SD', 'PFMU', 'PFHD', 'SDHR', 'NF', 'DT'].map(plain), [true, true, true, true, true, false, false, false, false]);
+  const p = mods => ({ mods, miss: 0, len: 60, sr: 4 });
+  assert.equal(traitsOf([p('PF'), p('SD'), p(''), p('PFHD')])[2], 75);
 });
 
 const play = (map, mods) => [1, map, 100, 99, 100, 0, mods, '2026-12-20T00:00', 'S'];

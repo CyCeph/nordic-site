@@ -5,3 +5,8 @@ export function starKey(mods) {
   const has = new Set((mods?.match(/../g) ?? []).map(m => SAME[m] ?? m));
   return ['EZ', 'HR', 'DT', 'HT'].filter(m => has.has(m)).join('');
 }
+
+// Sudden Death and Perfect only end the run early, and Muted and Accuracy Challenge don't touch the map either.
+// A play with nothing else is a play without mods.
+const SAME_MAP = new Set(['SD', 'PF', 'MU', 'AC']);
+export const plain = mods => (mods?.match(/../g) ?? []).every(m => SAME_MAP.has(m));

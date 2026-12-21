@@ -2,14 +2,22 @@
 // With OSU_CLIENT_ID + OSU_CLIENT_SECRET set it uses the official API (do this for scheduled runs).
 // Name countries to refresh only those: node tools/update.mjs FO GL
 // Without keys it reads the same public pages a visitor sees, slowly; fine for trying things out.
+import { createHmac } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { snapshotRows, writeSnapshot } from './snapshot.mjs';
 import { starKey } from '../site/mods.js';
+import { traitScales } from '../site/traits.js';
 
 const COUNTRIES = ['NO', 'SE', 'FI', 'DK', 'IS', 'FO', 'GL', 'AX'];
 const DATA = new URL('../site/data/', import.meta.url);
-const WITH_SCORES = 25; // players per country whose top plays are fetched
+// Per country. nordic.json is loaded on every visit, so it holds the first two; the rest is in players.json and plays.json
+const CORE = 50; // players
+const WITH_SCORES = 25; // of them with top plays
+const LISTED = 1000; // players on the leaderboard
+const WITH_PLAYS = 100; // of them with top plays. Nordic players who signed in on the site get theirs too, whatever their rank
+const STARS_PER_RUN = +(process.env.STARS_PER_RUN ?? 400); // star ratings with mods to look up for plays.json; the rest waits for the next run
+const SITE = 'https://ctbnordic.com';
 const ALWAYS = new Set([7297777]); // stays on the leaderboard whatever osu! does with the account
 const PAUSE = 1100; // ms between requests: osu! asks for 60 a minute at most
 const { OSU_CLIENT_ID: cid, OSU_CLIENT_SECRET: secret } = process.env;
@@ -47,10 +55,16 @@ export function parseRankingPage(html, country) {
 
 async function ranking(country) {
   if (!token) return parseRankingPage(await get(`https://osu.ppy.sh/rankings/fruits/global/performance?country=${country}`), country);
-  const { ranking } = JSON.parse(await get(`https://osu.ppy.sh/api/v2/rankings/fruits/performance?country=${country}`));
+  const ranking = [];
+  for (let page = 1, total = 1; ranking.length < Math.min(total, LISTED); page++) {
+    const r = JSON.parse(await get(`https://osu.ppy.sh/api/v2/rankings/fruits/performance?country=${country}&page=${page}`));
+    if (!r.ranking.length) break;
+    ranking.push(...r.ranking); total = r.total;
+  }
   ranking.forEach((s, i) => extra.set(s.user.id, { pp: s.pp, globalRank: s.global_rank ?? null, countryRank: s.country_rank ?? i + 1, acc: s.hit_accuracy,
     plays: s.play_count, playTime: s.play_time ?? null, hits: s.total_hits ?? null, score: s.ranked_score ?? null }));
-  return ranking.map((s, i) => ({ id: s.user.id, name: s.user.username, country, rank: i + 1, acc: +s.hit_accuracy.toFixed(2), plays: s.play_count, pp: Math.round(s.pp) }));
+  const seen = new Set(); // someone who climbs between two pages comes twice
+  return ranking.filter(s => !seen.has(s.user.id) && seen.add(s.user.id)).map((s, i) => ({ id: s.user.id, name: s.user.username, country, rank: i + 1, acc: +s.hit_accuracy.toFixed(2), plays: s.play_count, pp: Math.round(s.pp) }));
 }
 
 // The top 50 by ranked score, for the score leaderboard (API only)
@@ -71,7 +85,7 @@ async function scores(id, type) {
 
 // Star ratings with mods, from osu!'s own calculator: { "5272217:DT": [5.17, 3.68] }. The second number is
 // the map's rating without mods; when that changes (a star rating update), the rating is asked for again.
-export async function modStars(best, maps, old, ask) {
+export async function modStars(best, maps, old, ask, limit = Infinity) {
   const out = {}, todo = [];
   for (const [, id, , , , , mods] of best) {
     const key = starKey(mods), k = `${id}:${key}`;
@@ -79,6 +93,7 @@ export async function modStars(best, maps, old, ask) {
     out[k] = old[k];
     if (old[k]?.[1] !== maps[id].sr) todo.push([k, id, key]);
   }
+  if (todo.length > limit) { console.log(todo.length - limit, 'star ratings with mods wait for the next run'); todo.length = limit; }
   let failed = 0;
   for (const [k, id, key] of todo) {
     if (failed >= 5) break; // osu! is having trouble; the next refresh picks up the rest
@@ -121,9 +136,9 @@ export function pickWeekly(maps, week, used = [], played = {}) {
 }
 
 // Players osu! no longer ranks, most likely because they went inactive. Someone who was simply
-// passed and fell out of a full top 50 is not one of them.
-export function goneQuiet(before, ranked, country) {
-  const now = new Set(ranked.map(p => p.id)), last = ranked.length >= 50 ? ranked.at(-1).pp : 0;
+// passed and fell out of a full list is not one of them.
+export function goneQuiet(before, ranked, country, full = LISTED) {
+  const now = new Set(ranked.map(p => p.id)), last = ranked.length >= full ? ranked.at(-1).pp : 0;
   return before.filter(p => p.country === country && !now.has(p.id) && (ALWAYS.has(p.id) || p.pp > last));
 }
 
@@ -144,6 +159,22 @@ async function rankedMaps() {
   if (all.length < 1000) throw new Error('The farm list came back almost empty');
   return Object.fromEntries(all.map(m => [m.beatmap_id, { set: m.beatmapset_id, title: m.title, artist: m.artist, diff: m.difficulty_name, mapper: m.creator_name, sr: Math.round(m.difficulty_rating * 100) / 100, len: m.total_length, bpm: Math.round(m.bpm), convert: false }]));
 }
+// osu! ids of Nordic players who signed in and want their top plays here (api/members.js). Signed with the osu! secret both sides have
+export const membersKey = key => createHmac('sha256', key).update('nordic members').digest('base64url');
+async function members() {
+  const res = await fetch(`${SITE}/api/members`, { headers: { Authorization: `Bearer ${membersKey(secret)}` }, signal: AbortSignal.timeout(10e3) });
+  if (!res.ok) throw new Error(`${SITE}/api/members ${res.status}`);
+  return (await res.json()).members;
+}
+// A member osu! ranks below our list, or doesn't rank at the moment
+async function lookUp(id) {
+  const u = JSON.parse(await get(`https://osu.ppy.sh/api/v2/users/${id}/fruits?key=id`)), s = u?.statistics;
+  if (!u || !COUNTRIES.includes(u.country_code) || !s?.pp) return null;
+  return { id: u.id, name: u.username, country: u.country_code, rank: s.country_rank ?? null, acc: +s.hit_accuracy.toFixed(2), plays: s.play_count, pp: Math.round(s.pp), below: true };
+}
+// players.json holds rows to stay small
+const pack = p => [p.id, p.name, p.country, p.rank, p.nordic ?? null, p.pp, p.acc, p.plays, p.more ? 1 : 0];
+const unpack = ([id, name, country, rank, nordic, pp, acc, plays]) => ({ id, name, country, rank, nordic, pp, acc, plays, below: nordic === null });
 const load = async (name, fallback) => { try { return JSON.parse(await readFile(new URL(name, DATA), 'utf8')); } catch (e) { if (e.code === 'ENOENT') return fallback; throw e; } };
 const save = (name, data) => writeFile(new URL(name, DATA), JSON.stringify(data));
 
@@ -156,24 +187,27 @@ async function main() {
   const now = new Date();
   const only = process.argv.slice(2), refresh = only.length ? COUNTRIES.filter(c => only.includes(c)) : COUNTRIES;
   const old = await load('nordic.json', { players: [], maps: {}, scores: [] });
+  const oldList = await load('players.json', { players: [] }), oldPlays = await load('plays.json', { scores: [], maps: {}, stars: {} });
+  const rest = oldList.players.map(unpack).filter(p => !refresh.includes(p.country)), toFetch = [];
   const byScore = (old.byScore ?? []).filter(p => !refresh.includes(p.country));
   const players = old.players.filter(p => !refresh.includes(p.country)), kept = new Set(players.map(p => p.id));
   const best = old.scores.filter(s => kept.has(s[0])), maps = {}, recent = [], quiet = [];
   for (const c of refresh) {
     const list = await ranking(c);
     if (!list.length) throw new Error(`No players found for ${c}; keeping the old data.`);
-    players.push(...list);
+    players.push(...list.slice(0, CORE)); rest.push(...list.slice(CORE));
+    toFetch.push(...list.slice(WITH_SCORES, WITH_PLAYS));
     for (const p of list.slice(0, WITH_SCORES)) {
       p.tracked = true;
       for (const s of await scores(p.id, 'best') ?? []) { best.push(row(s)); maps[s.beatmap.id] = mapOf(s); }
       recent.push(...(await scores(p.id, 'recent') ?? []).filter(s => s.passed !== false));
     }
     if (token) byScore.push(...await scoreRanking(c));
-    quiet.push(...goneQuiet(old.players, list, c));
+    quiet.push(...goneQuiet(old.players, list, c, token ? LISTED : CORE));
     console.log(c, list.length, 'players');
   }
   for (const p of quiet) {
-    if (players.some(x => x.id === p.id)) continue; // moved to another Nordic country
+    if ([...players, ...rest].some(x => x.id === p.id)) continue; // moved to another Nordic country
     const now = await scores(p.id, 'best'), stays = keepPlayer(p, now);
     if (!stays) { console.log('dropped', p.name); continue; }
     players.push(stays);
@@ -182,9 +216,40 @@ async function main() {
     console.log('kept', p.name);
   }
   for (const [, id] of best) maps[id] ??= old.maps[id];
+
+  // plays.json: the top plays that aren't in nordic.json. One player failing keeps what we had for them
+  const have = new Set(best.map(s => s[0])), before = Map.groupBy(oldPlays.scores, s => s[0]), more = new Map(), moreMaps = {};
+  let joined = [];
+  if (token) {
+    try { joined = await members(); }
+    catch (e) { console.error('No sign-ins this time, keeping what we had:', e.message); for (const [id, list] of before) more.set(id, list); }
+    for (const id of joined) {
+      if (have.has(id) || toFetch.some(p => p.id === id)) continue;
+      const p = [...players, ...rest].find(p => p.id === id) ?? await lookUp(id).catch(() => null);
+      if (!p || !refresh.includes(p.country)) continue;
+      if (p.below && !rest.includes(p)) rest.push(p);
+      toFetch.push(p);
+    }
+  }
+  for (const [id, list] of before) if ([...players, ...rest].some(p => p.id === id && !refresh.includes(p.country))) more.set(id, list);
+  for (const p of toFetch) {
+    if (have.has(p.id)) continue;
+    try {
+      const list = await scores(p.id, 'best') ?? [];
+      more.set(p.id, list.map(row));
+      for (const s of list) moreMaps[s.beatmap.id] = mapOf(s);
+      if (joined.includes(p.id)) recent.push(...(await scores(p.id, 'recent') ?? []).filter(s => s.passed !== false)); // so their weekly passes count
+    } catch (e) { console.error('Keeping the old plays of', p.name, e.message); if (before.has(p.id)) more.set(p.id, before.get(p.id)); }
+  }
+  const moreBest = [...more].filter(([id]) => !have.has(id)).flatMap(([, list]) => list).sort((a, b) => b[2] - a[2]);
+  for (const [, id] of moreBest) moreMaps[id] ??= oldPlays.maps[id] ?? old.maps[id];
+  const withMore = new Set(moreBest.map(s => s[0]));
+
   players.sort((a, b) => b.pp - a.pp);
-  const seen = {};
-  for (const p of players) p.rank = seen[p.country] = (seen[p.country] ?? 0) + 1;
+  const seen = {}, listed = [...players, ...rest.filter(p => !p.below)].sort((a, b) => b.pp - a.pp);
+  listed.forEach((p, i) => { p.nordic = i + 1; p.rank = seen[p.country] = (seen[p.country] ?? 0) + 1; });
+  for (const p of [...players, ...rest]) if (withMore.has(p.id)) p.more = true; else delete p.more;
+  rest.sort((a, b) => b.pp - a.pp);
 
   // pp change over the last week, once there is a week of history
   const history = await load('history.json', {});
@@ -202,7 +267,7 @@ async function main() {
   if (!weekly.weeks[key]) {
     const all = await rankedMaps().catch(e => { console.error('Picking from the top plays this week:', e.message); return maps; });
     const played = {};
-    for (const [, id] of best) played[id] = (played[id] ?? 0) + 1;
+    for (const [, id] of [...best, ...moreBest]) played[id] = (played[id] ?? 0) + 1;
     const picks = pickWeekly(all, key, used, played);
     weekly.weeks[key] = { picks, maps: Object.fromEntries(picks.map(p => [p.map, all[p.map]])), scores: [] };
   }
@@ -219,16 +284,21 @@ async function main() {
   for (const k of Object.keys(weekly.weeks).sort().slice(0, -52)) delete weekly.weeks[k];
 
   byScore.sort((a, b) => b.score - a.score);
-  let ranked = old.ranked ?? [], stars = old.stars ?? {};
+  let ranked = old.ranked ?? [], stars = old.stars ?? {}, moreStars = oldPlays.stars;
   if (token) {
     stars = await modStars(best, maps, stars, askStars);
+    moreStars = await modStars(moreBest, { ...moreMaps, ...maps }, { ...moreStars, ...stars }, askStars, STARS_PER_RUN);
     try { ranked = rankedSets(JSON.parse(await get('https://osu.ppy.sh/api/v2/beatmapsets/search?m=2&s=ranked&sort=ranked_desc')).beatmapsets, now); } // 50 sets, over a month's worth
     catch (e) { console.error('No newly ranked maps this time:', e.message); }
   }
-  await save('nordic.json', { updated: now.toISOString(), players, maps, scores: best, byScore, stars, ranked });
+  const allMaps = { ...moreMaps, ...maps }, allStars = { ...moreStars, ...stars };
+  const traits = traitScales([...Map.groupBy([...best, ...moreBest], s => s[0]).values()].map(list => list.map(([, id, , , , miss, mods]) => ({ mods, miss, len: allMaps[id].len, sr: allStars[`${id}:${starKey(mods)}`]?.[0] ?? allMaps[id].sr }))));
+  await save('nordic.json', { updated: now.toISOString(), listed: listed.length, counts: { ...seen }, traits, players, maps, scores: best, byScore, stars, ranked });
+  await save('players.json', { players: rest.map(pack) });
+  await save('plays.json', { scores: moreBest, maps: Object.fromEntries(Object.entries(moreMaps).filter(([id]) => !maps[id])), stars: Object.fromEntries(Object.entries(moreStars).filter(([k]) => !stars[k])) });
   await save('weekly.json', weekly);
   await save('history.json', history);
-  console.log(players.length, 'players,', best.length, 'top plays,', Object.keys(maps).length, 'maps');
+  console.log(players.length, 'players,', best.length, 'top plays,', Object.keys(maps).length, 'maps, and', rest.length, 'more players with', moreBest.length, 'top plays');
 
   // A full refresh through the API also records today's stats per player (for the year summary)
   if (!only.length && token) {
