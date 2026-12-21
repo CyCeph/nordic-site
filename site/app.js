@@ -45,7 +45,7 @@ const longDay = d => date(d, { weekday: 'long', day: 'numeric', month: 'long' })
 const shortDay = d => date(d, { day: 'numeric', month: 'short', year: 'numeric' });
 const head = (title, text) => `<div class="head"><h1>${title}</h1>${text ? `<p>${text}</p>` : ''}</div>`;
 const chips = () => `<div class="chips" role="group" aria-label="Country"><button class="chip" data-country="all" aria-pressed="${view.country === 'all'}">All</button>${Object.keys(COUNTRY).map(c => `<button class="chip" data-country="${c}" aria-pressed="${view.country === c}">${place(c)}</button>`).join('')}</div>`;
-const picker = (id, label) => `<div class="tools"><label class="sr" for="${id}">${label}</label><input id="${id}" list="names" placeholder="${label}" autocomplete="off"><datalist id="names">${data.players.map(p => `<option value="${esc(p.name)}">`).join('')}</datalist></div>`;
+const picker = (id, label) => `<div class="tools"><label class="sr" for="${id}">${label}</label><input id="${id}" data-list="players" placeholder="${label}" autocomplete="off"></div>`;
 const more = (total, size, label) => total > size ? `<button class="btn more" data-more>${label}</button>` : '';
 const missing = text => ({ title: 'Not found', html: `<div class="wrap">${head('Nothing here', text)}<a href="#/leaderboard">Back to the leaderboard</a></div>` });
 // Signed in, you are your osu! account; otherwise whoever this browser picked with "Use as my view"
@@ -313,7 +313,7 @@ const roundForm = (now, songs, people, said) => `<details id="manage"><summary>M
     <label>Start, in your own time zone<input name="date" type="datetime-local" value="${now.date ? localTime(now.date) : ''}"></label>
     <label class="check"><input name="signups" type="checkbox" ${now.signups ? 'checked' : ''}> Sign-ups are open</label>
     <label class="check"><input name="voting" type="checkbox" ${now.voting ? 'checked' : ''}> Voting is open</label>
-    <label>Winning song<input name="song" maxlength="200" list="suggested" autocomplete="off" value="${esc(now.song ?? '')}"></label><datalist id="suggested">${songs.map(s => `<option value="${esc(`${s.artist} – ${s.title}`)}">`).join('')}</datalist>
+    <label>Winning song<input name="song" maxlength="200" data-list="songs" autocomplete="off" value="${esc(now.song ?? '')}"></label>
     <p class="soft small">Leave empty until it’s decided. Filling it in closes the vote.</p>
     <button class="btn main">Save round</button><p role="status">${esc(said)}</p></form>
     ${people.length ? `<h4>Who takes part</h4><ul class="people">${people.map(p => `<li>${userLink(p.id, p.name)}${p.removed ? ' <span class="soft small">taken off the list</span>' : ''}<button class="plain" data-let="${p.id}" data-on="${p.removed ? 1 : ''}">${p.removed ? 'Let back in' : 'Take off'}<span class="sr"> ${esc(p.name)}</span></button></li>`).join('')}</ul>` : ''}</details>`;
@@ -363,7 +363,7 @@ function drawStaff(where = '', error = '') {
   if (!box) return;
   if (!manages()) { box.innerHTML = `<p class="empty">${error ? esc(error) : !session.user ? '<a href="/api/login">Sign in with osu!</a> to open this page.' : 'Only admins can open this page.'}</p>`; return; }
   const owner = staff.role === 'owner', today = new Date().toISOString().slice(0, 10);
-  const roles = Object.keys(ROLE).filter(r => owner || r !== 'admin'), pick = (now, attrs) => `<select ${attrs}>${roles.map(r => `<option value="${r}" ${r === now ? 'selected' : ''}>${ROLE[r]}</option>`).join('')}</select>`;
+  const roles = Object.keys(ROLE).filter(r => owner || r !== 'admin'), choice = (label, name, options, now) => `<fieldset class="choice"><legend>${label}</legend>${options.map(([v, text]) => `<label><input type="radio" name="${name}" value="${v}" ${v === now ? 'checked' : ''}><span class="chip">${text}</span></label>`).join('')}</fieldset>`;
   const face = (id, name) => `<span class="who"><img src="https://a.ppy.sh/${+id}" alt="" loading="lazy" width="36" height="36">${userLink(id, name)}</span>`;
   const said = part => `<p class="${where === part && error ? 'miss' : 'soft'}" role="status">${where === part ? esc(error || staff.did || '') : ''}</p>`;
   const tab = STAFF[view.staff] ? view.staff : '';
@@ -375,14 +375,14 @@ function drawStaff(where = '', error = '') {
         <dt>Leaderboard</dt><dd>${data.players.length} players, updated ${stamp(data.updated)}.${Date.now() - new Date(data.updated) > 864e5 ? ' That’s over a day old: new data is waiting for the next push.' : ''}</dd>
         <dt>Live scores</dt><dd>${live.plays ? live.plays.length ? `Working. The newest was set ${stamp(live.plays[0].set_at)}.` : 'Working, but nothing in the last 30 days.' : 'Not answering right now. The Feed shows the leaderboard’s own data.'}</dd></dl></section>`,
     roles: () => `<section><h2>Roles</h2>
-      <ul class="list staff">${staff.owners.map(id => `<li>${face(id, byId.get(id)?.name ?? 'Owner')}<span class="soft">Owner</span></li>`).join('')}${staff.people.map(p => `<li>${face(p.id, p.name)}${p.role === 'admin' && !owner ? '<span class="soft">Admin</span>' : `${pick(p.role, `data-role="${p.id}" data-name="${esc(p.name)}" aria-label="Role for ${esc(p.name)}"`)}<button class="plain" data-unrole="${p.id}" data-name="${esc(p.name)}">Remove<span class="sr"> ${esc(p.name)}</span></button>`}</li>`).join('')}</ul>
+      <ul class="list staff">${staff.owners.map(id => `<li>${face(id, byId.get(id)?.name ?? 'Owner')}<span class="soft">Owner</span></li>`).join('')}${staff.people.map(p => `<li>${face(p.id, p.name)}${p.role === 'admin' && !owner ? '<span class="soft">Admin</span>' : `<span class="chips" role="group" aria-label="Role for ${esc(p.name)}">${roles.map(r => `<button class="chip" data-give="${r}" data-user="${p.id}" aria-pressed="${r === p.role}">${ROLE[r]}</button>`).join('')}</span><button class="plain" data-unrole="${p.id}" data-name="${esc(p.name)}">Remove<span class="sr"> ${esc(p.name)}</span></button>`}</li>`).join('')}</ul>
       ${said('role')}
-      <form id="role-form" class="fields"><h3>Give someone a role</h3>${field('osu! name or profile link', 'name="who" required maxlength="100" list="nordics"')}<datalist id="nordics">${data.players.map(p => `<option value="${esc(p.name)}">`).join('')}</datalist><label>Role${pick('moderator', 'name="role"')}</label><button class="btn main">Give role</button></form>
+      <form id="role-form" class="fields"><h3>Give someone a role</h3>${field('osu! name or profile link', 'name="who" required maxlength="100" data-list="players"')}${choice('Role', 'role', roles.map(r => [r, ROLE[r]]), 'moderator')}<button class="btn main">Give role</button></form>
       <dl class="can"><dt>Admin</dt><dd>Everything on the Admin page, plus all that organizers and moderators can do. Only the owner can add or remove admins.</dd><dt>Event organizer</dt><dd>Runs the speedmapping round: date, sign-ups, voting, songs and who takes part.</dd><dt>Moderator</dt><dd>Removes song suggestions.</dd></dl></section>`,
     challenges: () => `<section><h2>Maps of week ${+week.key.slice(6)}</h2><p>Swap a map if this week’s pick is a bad one. Passes on the old map stop counting.</p>
       <ul class="list">${week.picks.map(p => { const m = week.maps[p.map]; return `<li>${cover(m)}${mapText(p.map, m, `. ${LEVEL[p.level]}`)}${p.map !== p.auto ? `<button class="plain" data-unmap="${p.level}">Undo<span class="sr"> the swap of ${esc(m.title)}</span></button>` : ''}</li>`; }).join('')}</ul>
       ${said('map')}
-      <form id="map-form" class="fields"><h3>Swap a map</h3><label>Level<select name="level">${week.picks.map(p => `<option value="${p.level}">${LEVEL[p.level]}</option>`).join('')}</select></label>${field('Link to the new map', 'name="map" type="url" required placeholder="https://osu.ppy.sh/beatmapsets/…"')}<button class="btn main">Swap map</button></form></section>`,
+      <form id="map-form" class="fields"><h3>Swap a map</h3>${choice('Level', 'level', week.picks.map(p => [p.level, LEVEL[p.level]]), week.picks[0].level)}${field('Link to the new map', 'name="map" type="url" required placeholder="https://osu.ppy.sh/beatmapsets/…"')}<button class="btn main">Swap map</button></form></section>`,
     events: () => `<section><h2>Speedmapping round ${next.round}</h2><p id="round-state">${roundState()}</p><a class="btn" href="#/events?manage">Manage the round</a></section>
     <section><h2>Tournaments coming up</h2>
       ${staff.tournaments.length ? `<ul class="list">${staff.tournaments.map(t => cupRow(t.date < today ? { ...t, note: `${t.note ? `${t.note} · ` : ''}Over, no longer shown` } : t, `<button class="plain" data-uncup="${t.id}" data-name="${esc(t.name)}">Remove<span class="sr"> ${esc(t.name)}</span></button>`)).join('')}</ul>` : '<p class="empty">None added yet.</p>'}
@@ -416,11 +416,11 @@ async function showStaff() {
 }
 async function changeStaff(body, focus) {
   const where = body.do.replace(/^un/, ''), sent = { role: '#role-form', tournament: '#cup-form', map: '#map-form', notice: '#notice-form', server: `[data-server="${body.place}"]` }[body.do];
-  for (const b of main.querySelectorAll('#staff button, #staff select')) b.disabled = true;
-  const typed = [...main.querySelectorAll('#staff form :is(input, select)')].map(i => [i.form.id ? `#${i.form.id}` : `[data-server="${i.form.dataset.server}"]`, i.name, i.value]);
+  for (const b of main.querySelectorAll('#staff button')) b.disabled = true;
+  const typed = [...main.querySelectorAll('#staff form input:not([type=radio]:not(:checked))')].map(i => [i.form.id ? `#${i.form.id}` : `[data-server="${i.form.dataset.server}"]`, i.name, i.value]);
   const error = await askStaff(body);
   drawStaff(where, error);
-  for (const [form, k, v] of typed) if (form !== sent || error) { const i = main.querySelector(`${form} [name="${k}"]`); if (i) i.value = v; } // keep what was being typed
+  for (const [form, k, v] of typed) if (form !== sent || error) { const all = [...main.querySelectorAll(`${form} [name="${k}"]`)], radio = all.find(i => i.type === 'radio' && i.value === v); if (radio) radio.checked = true; else if (all[0]) all[0].value = v; } // keep what was being typed
   main.querySelector(focus)?.focus({ preventScroll: true });
 }
 
@@ -440,7 +440,7 @@ const pages = {
     return {
       title: 'Home',
       html: `<div class="band tall">${TALL.replace('"print"', '"print tall-art"')}${PRINT.replace('"print"', '"print wide-art"')}<div class="wrap"><div class="pitch"><h1>Nordic osu!catch</h1>
-        ${known ? youBar() : `<form id="me-form"><label class="sr" for="me-name">Your osu! name</label><input id="me-name" list="names" placeholder="Your osu! name" autocomplete="off" required><datalist id="names">${data.players.map(p => `<option value="${esc(p.name)}">`).join('')}</datalist><button class="btn main">Find me</button></form><p id="me-miss" class="small" role="status"></p>`}
+        ${known ? youBar() : `<form id="me-form"><label class="sr" for="me-name">Your osu! name</label><input id="me-name" data-list="players" placeholder="Your osu! name" autocomplete="off" required><button class="btn main">Find me</button></form><p id="me-miss" class="small" role="status"></p>`}
         </div></div></div>
         <div class="wrap"><section style="margin-top:2.5rem"><h2>The Nordics on a map</h2><div id="atlas"><p class="soft">Loading the map…</p></div></section>
         <section style="margin-top:2.5rem"><h2>Right now</h2><ul class="list now">${now.map(([text, to, label]) => `<li><span>${text}</span><a href="#/${to}">${label}</a></li>`).join('')}</ul></section></div>`,
@@ -596,12 +596,66 @@ function render() {
   if (moved) { view.pages = 1; view.find = ''; view.left = 1; }
   lastPath = path;
   const page = (Object.hasOwn(pages, name) ? pages[name] : () => missing('That page doesn’t exist.'))(new URLSearchParams(query), ...args);
+  closeOptions();
   main.innerHTML = page.html;
   document.title = `${page.title} · Nordic Catch`;
   for (const a of document.querySelectorAll('nav a')) a.getAttribute('href') === `#/${name}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   if (moved && !first) { scrollTo(0, 0); const h = main.querySelector('h1'); h.tabIndex = -1; h.focus({ preventScroll: true }); }
   if (page.after) page.after();
 }
+
+// ---------- our own suggestions under a text box, so they look the same in every browser: <input data-list="players">
+const options = document.getElementById('options');
+let asking = null; // the input they are open for
+const LISTS = {
+  players: () => data.players.map(p => ({ value: p.name, html: `${flag(p.country)}${esc(p.name)}` })),
+  songs: () => (vote?.songs ?? []).map(s => { const value = `${s.artist} – ${s.title}`; return { value, html: esc(value) }; }),
+};
+function closeOptions() {
+  if (!asking) return;
+  asking.setAttribute('aria-expanded', 'false'); asking.removeAttribute('aria-activedescendant');
+  asking = null; options.hidden = true;
+}
+function openOptions(input) {
+  const typed = input.value.trim().toLowerCase(), all = LISTS[input.dataset.list](), at = o => o.value.toLowerCase().indexOf(typed);
+  const found = all.filter(o => at(o) >= 0 && o.value.toLowerCase() !== typed).sort((a, b) => (at(a) > 0) - (at(b) > 0)).slice(0, 8);
+  closeOptions();
+  if (!found.length) return;
+  asking = input;
+  for (const [k, v] of Object.entries({ role: 'combobox', 'aria-autocomplete': 'list', 'aria-controls': 'options', 'aria-expanded': 'true' })) input.setAttribute(k, v);
+  options.innerHTML = found.map((o, i) => `<li id="option-${i}" role="option" aria-selected="false" data-value="${esc(o.value)}">${o.html}</li>`).join('');
+  const box = input.getBoundingClientRect();
+  Object.assign(options.style, { left: `${box.left + scrollX}px`, top: `${box.bottom + scrollY + 4}px`, width: `${box.width}px` });
+  options.hidden = false;
+}
+function choose(li) {
+  const input = asking;
+  input.value = li.dataset.value;
+  closeOptions();
+  input.dispatchEvent(new CustomEvent('input', { bubbles: true, detail: 'chosen' }));
+}
+main.addEventListener('focusin', e => { if (e.target.dataset.list) { e.target.setAttribute('role', 'combobox'); e.target.setAttribute('aria-expanded', 'false'); } });
+main.addEventListener('focusout', closeOptions);
+main.addEventListener('click', e => { if (e.target.dataset.list && asking !== e.target) openOptions(e.target); });
+main.addEventListener('keydown', e => {
+  if (!e.target.dataset.list || e.isComposing) return;
+  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  if (step) {
+    e.preventDefault();
+    if (!asking) openOptions(e.target);
+    if (!asking) return;
+    const all = [...options.children], on = all.findIndex(li => li.ariaSelected === 'true'), to = all[on < 0 ? (step > 0 ? 0 : all.length - 1) : (on + step + all.length) % all.length];
+    for (const li of all) li.setAttribute('aria-selected', li === to);
+    e.target.setAttribute('aria-activedescendant', to.id);
+  } else if (e.key === 'Enter' && asking) {
+    const li = options.querySelector('[aria-selected=true]');
+    if (li) { e.preventDefault(); choose(li); }
+  } else if (e.key === 'Escape' && asking) { e.preventDefault(); closeOptions(); }
+});
+options.addEventListener('pointerdown', e => e.preventDefault()); // keep the focus in the text box
+options.addEventListener('mousedown', e => e.preventDefault());
+options.addEventListener('click', e => { const li = e.target.closest('li'); if (li && asking) choose(li); });
+addEventListener('resize', closeOptions);
 
 // ---------- live scores: while the Feed is open and on screen, ask every half minute and slide in what's new
 const EVERY = 30e3, onFeed = () => /^#\/(feed|community)\b/.test(location.hash);
@@ -652,7 +706,8 @@ main.addEventListener('click', e => {
   if (a) { e.preventDefault(); view.place = a.dataset.place; showAtlas(); main.querySelector(`a[data-place="${view.place}"]`)?.focus(); return; }
   const b = e.target.closest('button');
   if (!b) return;
-  if (b.dataset.vote) changeSongs({ do: 'vote', song: +b.dataset.vote, on: b.getAttribute('aria-pressed') !== 'true' }, `[data-vote="${b.dataset.vote}"]`);
+  if (b.dataset.give) { if (b.getAttribute('aria-pressed') !== 'true') changeStaff({ do: 'role', who: `https://osu.ppy.sh/users/${b.dataset.user}`, role: b.dataset.give }, `[data-user="${b.dataset.user}"][data-give="${b.dataset.give}"]`); }
+  else if (b.dataset.vote) changeSongs({ do: 'vote', song: +b.dataset.vote, on: b.getAttribute('aria-pressed') !== 'true' }, `[data-vote="${b.dataset.vote}"]`);
   else if ('join' in b.dataset) { if (b.dataset.join || confirm('Leave the round? Your votes won’t count any more.')) changeSongs({ do: 'join', on: !!b.dataset.join }, '[data-join]'); }
   else if (b.dataset.let) changeSongs({ do: 'let', user: +b.dataset.let, on: !!b.dataset.on }, `[data-let="${b.dataset.let}"]`);
   else if (b.dataset.drop) { if (confirm('Remove this song and its votes?')) changeSongs({ do: 'remove', song: +b.dataset.drop }, '#song-form input, [data-vote]'); }
@@ -666,11 +721,8 @@ main.addEventListener('click', e => {
   else if ('more' in b.dataset) { view.pages++; render(); main.querySelector('[data-more]')?.focus({ preventScroll: true }); }
   else if ('me' in b.dataset) { store.set('me', b.dataset.me); render(); main.querySelector('[data-me]').focus(); }
 });
-main.addEventListener('change', e => {
-  const { role } = e.target.dataset;
-  if (role) changeStaff({ do: 'role', who: `https://osu.ppy.sh/users/${role}`, role: e.target.value }, `[data-role="${role}"]`);
-});
 main.addEventListener('input', e => {
+  if (e.target.dataset.list && e.detail !== 'chosen') openOptions(e.target);
   const { id, value } = e.target;
   if (id === 'find') { view.find = value; view.pages = 1; document.getElementById('rows').innerHTML = board(); return; }
   const p = data.players.find(p => p.name.toLowerCase() === value.trim().toLowerCase());

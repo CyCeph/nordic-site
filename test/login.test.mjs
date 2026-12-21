@@ -74,6 +74,11 @@ test('weeks and weekly picks', () => {
   assert.deepEqual(a, pickWeekly(maps, '2026-W51'));
   assert.deepEqual(a.map(p => p.level), ['easy', 'medium', 'hard']);
   assert.ok(!pickWeekly(maps, '2026-W52', a.map(p => p.map)).some(p => a.some(q => q.map === p.map)));
+  // a map nobody here plays gets three tickets against one for a popular one: often, but not always
+  const two = { 1: { sr: 7, len: 90 }, 2: { sr: 7, len: 90 } }, draws = Array.from({ length: 400 }, (_, i) => pickWeekly(two, `${2100 + (i >> 5)}-W${10 + i % 32}`, [], { 1: 20 })[0].map);
+  const share = draws.filter(id => id === 2).length / 400;
+  assert.ok(share > .65 && share < .85, `${share}`);
+  assert.deepEqual(pickWeekly({}, '2026-W51'), []);
 });
 
 test('signing in to vote leads back to Events', async () => {

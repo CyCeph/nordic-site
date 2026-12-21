@@ -105,14 +105,18 @@ export function isoWeek(d) {
   return `${t.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
 }
 
-// One map per level, the same for everyone, not repeated within the year.
-export function pickWeekly(maps, week, used = []) {
+// One map per level, the same for everyone, not repeated within the year. It's a draw that leans towards maps few
+// play here: 3 tickets for a map in nobody's top plays, 2 for one or two players, 1 for the rest. played: map id -> players
+export function pickWeekly(maps, week, used = [], played = {}) {
+  const tickets = id => !played[id] ? 3 : played[id] <= 2 ? 2 : 1;
   const bands = [['easy', 3, 4.5], ['medium', 4.5, 6.2], ['hard', 6.2, 8]];
   let seed = [...week].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
   return bands.flatMap(([level, lo, hi]) => {
     const pool = Object.entries(maps).filter(([id, m]) => !m.convert && m.len <= 240 && m.sr >= lo && m.sr < hi && !used.includes(+id)).sort((a, b) => a[0] - b[0]);
     seed = Math.imul(seed ^ (seed >>> 13), 1274126177) >>> 0;
-    return pool.length ? [{ level, map: +pool[seed % pool.length][0] }] : [];
+    let ticket = seed % pool.reduce((sum, [id]) => sum + tickets(id), 0);
+    const won = pool.find(([id]) => (ticket -= tickets(id)) < 0);
+    return won ? [{ level, map: +won[0] }] : [];
   });
 }
 
@@ -132,6 +136,14 @@ export function keepPlayer(p, best) {
 
 const row = s => [s.user_id, s.beatmap_id ?? s.beatmap.id, Math.round((s.pp ?? 0) * 10) / 10, Math.round(s.accuracy * 1e4) / 100, s.max_combo, s.statistics.miss ?? 0, s.mods.map(m => m.acronym).filter(m => m !== 'CL').join(''), s.ended_at.slice(0, 16), s.rank];
 const mapOf = s => ({ set: s.beatmapset.id, title: s.beatmapset.title, artist: s.beatmapset.artist, diff: s.beatmap.version, mapper: s.beatmapset.creator, sr: Math.round(s.beatmap.difficulty_rating * 100) / 100, len: s.beatmap.total_length, bpm: Math.round(s.beatmap.bpm), convert: !!s.beatmap.convert });
+// Every ranked osu!catch map, from the farm list (CyCeph/ctb-track)
+async function rankedMaps() {
+  const res = await fetch('https://track.cyceph.xyz/api/maps', { signal: AbortSignal.timeout(120e3) });
+  if (!res.ok) throw new Error(`Farm list ${res.status}`);
+  const all = (await res.json()).filter(m => m.mode === 'fruits' && !m.is_dmca);
+  if (all.length < 1000) throw new Error('The farm list came back almost empty');
+  return Object.fromEntries(all.map(m => [m.beatmap_id, { set: m.beatmapset_id, title: m.title, artist: m.artist, diff: m.difficulty_name, mapper: m.creator_name, sr: Math.round(m.difficulty_rating * 100) / 100, len: m.total_length, bpm: Math.round(m.bpm), convert: false }]));
+}
 const load = async (name, fallback) => { try { return JSON.parse(await readFile(new URL(name, DATA), 'utf8')); } catch (e) { if (e.code === 'ENOENT') return fallback; throw e; } };
 const save = (name, data) => writeFile(new URL(name, DATA), JSON.stringify(data));
 
@@ -187,8 +199,14 @@ async function main() {
   const weekly = await load('weekly.json', { weeks: {} });
   const key = isoWeek(now);
   const used = Object.values(weekly.weeks).flatMap(w => [...w.picks.map(p => p.map), ...Object.keys(w.maps).map(Number)]);
-  const week = weekly.weeks[key] ??= { picks: pickWeekly(maps, key, used), maps: {}, scores: [] };
-  for (const p of week.picks) week.maps[p.map] ??= maps[p.map];
+  if (!weekly.weeks[key]) {
+    const all = await rankedMaps().catch(e => { console.error('Picking from the top plays this week:', e.message); return maps; });
+    const played = {};
+    for (const [, id] of best) played[id] = (played[id] ?? 0) + 1;
+    const picks = pickWeekly(all, key, used, played);
+    weekly.weeks[key] = { picks, maps: Object.fromEntries(picks.map(p => [p.map, all[p.map]])), scores: [] };
+  }
+  const week = weekly.weeks[key];
   // Maps an admin swapped in on the website count too. The page itself shows them instead of the pick
   try { for (const x of Object.values((await (await fetch('https://ctbnordic.com/api/site', { signal: AbortSignal.timeout(10e3) })).json()).weeks?.[key] ?? {})) week.maps[x.map] = x.info; }
   catch (e) { console.error('No swapped weekly maps this time:', e.message); }
