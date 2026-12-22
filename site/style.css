@@ -130,6 +130,7 @@ tbody tr.me { background: var(--you); }
 .stars svg { width: .75rem; height: .75rem; vertical-align: -.05em; margin-right: .15rem; }
 .side { text-align: right; flex: none; font-size: .875rem; color: var(--soft); }
 .side .pp { font-size: 1rem; color: var(--ink); display: block; }
+.side time { font-variant-numeric: tabular-nums; }
 .empty { background: var(--panel); border-radius: 10px; padding: 1.25rem; margin-top: 1rem; color: var(--soft); }
 
 .week { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; margin-top: 1.25rem; }
@@ -302,9 +303,9 @@ h4 { margin: 0; font-size: 1rem; font-weight: 700; }
 #feed-form .btn { margin-top: .75rem; }
 .filters { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .6rem 1.25rem; margin-top: 1.25rem; }
 .filters .chips { flex: 0 1 auto; min-width: 0; }
-.picks { display: flex; gap: .375rem; }
+.picks { display: flex; flex-wrap: wrap; gap: .375rem; }
 .pick { position: relative; }
-.pick summary { list-style: none; }
+.pick summary { list-style: none; white-space: nowrap; }
 .pick summary::-webkit-details-marker { display: none; }
 .pick summary.on { border-color: var(--action); box-shadow: inset 0 0 0 1px var(--action); }
 .caret { width: .4rem; height: .4rem; margin: -.2rem 0 0 .15rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .15s; }
@@ -313,7 +314,6 @@ h4 { margin: 0; font-size: 1rem; font-weight: 700; }
 .menu .chip { justify-content: flex-start; white-space: nowrap; border-color: transparent; background: none; }
 .menu .chip:hover { background: var(--hover); }
 .menu .chip[aria-current=page] { background: var(--action); color: var(--on-action); }
-@media (max-width: 480px) { .picks .pick:last-child .menu { left: auto; right: 0; } }
 .map details { margin-top: .15rem; }
 .map summary { width: fit-content; min-height: 0; padding: .25rem 0; font-size: .9rem; font-weight: 500; color: var(--soft); cursor: pointer; }
 #round-form .btn { justify-self: start; }
@@ -401,3 +401,14 @@ input[type=checkbox]:checked::before { visibility: visible; }
 #options li:hover, #options li[aria-selected=true] { background: var(--action); color: var(--on-action); }
 .rest summary { cursor: pointer; font-weight: 600; padding: .6rem 0; margin-top: .5rem; }
 .rest table { margin-top: 0; }
+.mlist { list-style: none; margin: 2rem 0 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.mrow + .mrow { border-top: 1px solid var(--line); }
+.mrow > a, .mrow.none { display: flex; align-items: center; gap: .75rem; min-height: 3.25rem; padding: .5rem 1rem; color: var(--ink); text-decoration: none; }
+.mrow > a:hover { background: var(--hover); }
+.mrow .caret { transform: rotate(-45deg); margin: 0 .25rem 0 0; }
+.mrow.open .caret { transform: rotate(45deg); margin-top: -.2rem; }
+.mrow .count { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 600; }
+.mrow.none { color: var(--soft); padding-left: 2.15rem; }
+.mrow.none .count { font-weight: 400; }
+.mbody { padding: 0 1rem 1.25rem; }
+.mbody > section:first-child { margin-top: .5rem !important; }
