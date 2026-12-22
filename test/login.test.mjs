@@ -88,3 +88,10 @@ test('signing in to vote leads back to Events', async () => {
   assert.equal((await go('/api/callback?error=x', jar)).headers.get('location'), '/#/events?login=cancelled');
   assert.doesNotMatch(new URL((await go('/api/login?to=https://evil.com')).headers.get('location')).searchParams.get('state'), /evil/);
 });
+
+test('sign-in returns to the page it started from, and only to a page of the site', async () => {
+  for (const [to, back] of [['player/4586304', '/#/player/4586304'], ['admin/roles', '/#/admin/roles'], ['https://evil.example', '/#/discords'], ['feed?x=1', '/#/discords']]) {
+    const start = await go(`/api/login?to=${encodeURIComponent(to)}`), state = new URL(start.headers.get('location')).searchParams.get('state');
+    assert.equal((await go(`/api/callback?code=abc&state=${state}`, start.headers.getSetCookie()[0].split(';')[0])).headers.get('location'), back);
+  }
+});

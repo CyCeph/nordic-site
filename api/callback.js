@@ -1,12 +1,13 @@
 import { join } from './members.js';
-import { cookie, origin, osu, ready, redirect, seal, setCookie } from './_session.js';
+import { backTo, cookie, origin, osu, ready, redirect, seal, setCookie } from './_session.js';
 
 const MONTH = 30 * 24 * 3600;
 
 export default async function handler(req, res) {
   const clear = setCookie(req, 'login_state', '', 0);
-  const state = cookie(req, 'login_state'), back = `/#/${state?.endsWith('.events') ? 'events' : 'discords'}`;
-  const fail = why => redirect(res, `${back}?login=${why}`, [clear]);
+  const state = cookie(req, 'login_state'), to = backTo(state?.split('.')[1]), back = `/#/${to === 'home' ? '' : to ?? 'discords'}`;
+  // Only Events and Discords say why a sign-in failed
+  const fail = why => redirect(res, `/#/${to === 'events' ? 'events' : 'discords'}?login=${why}`, [clear]);
   if (!ready()) return fail('off');
   const q = new URL(req.url, 'http://x').searchParams;
   if (q.get('error')) return fail('cancelled');

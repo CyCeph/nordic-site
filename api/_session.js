@@ -32,3 +32,6 @@ export const json = (res, status, data) => { res.writeHead(status, { 'Content-Ty
 export const nonce = () => randomBytes(24).toString('base64url');
 export const ready = () => !!(process.env.OSU_CLIENT_ID && process.env.OSU_CLIENT_SECRET && process.env.SESSION_SECRET?.length >= 32);
 export const osu = () => process.env.OSU_URL ?? 'https://osu.ppy.sh'; // OSU_URL is only for the tests
+
+// A page of the site to return to after signing in, like events or player/123; anything else is dropped
+export const backTo = to => /^[a-z]+(\/[\w-]{1,20}){0,2}$/.test(to ?? '') && to.length <= 60 ? to : null;
