@@ -138,7 +138,8 @@ export function pickWeekly(maps, week, used = [], played = {}) {
 // Players osu! no longer ranks, most likely because they went inactive. Someone who was simply
 // passed and fell out of a full list is not one of them.
 export function goneQuiet(before, ranked, country, full = LISTED) {
-  const now = new Set(ranked.map(p => p.id)), last = ranked.length >= full ? ranked.at(-1).pp : 0;
+  // a full list can come a few short: someone who climbs between two pages comes twice, and counts once
+  const now = new Set(ranked.map(p => p.id)), last = ranked.length >= full * .98 ? ranked.at(-1).pp : 0;
   return before.filter(p => p.country === country && !now.has(p.id) && (ALWAYS.has(p.id) || p.pp > last));
 }
 
@@ -147,6 +148,26 @@ export function keepPlayer(p, best) {
   if (!ALWAYS.has(p.id) && (!best || (best[0] && !COUNTRIES.includes(best[0].user?.country_code ?? p.country)))) return null;
   const { change, ...rest } = p;
   return { ...rest, inactive: true };
+}
+
+// The same for the players in players.json, from osu!'s answer about 50 at a time. It says who is still ranked: someone
+// the ranking pages only missed this time stays as they are. null: the account is gone or moved out of the Nordics.
+export function keepLower(p, user) {
+  if (!user || !COUNTRIES.includes(user.country_code)) return null;
+  const { inactive, ...rest } = p, s = user.statistics_rulesets?.fruits, now = { ...rest, name: user.username, country: user.country_code };
+  return s?.is_ranked ? { ...now, pp: Math.round(s.pp), acc: +s.hit_accuracy.toFixed(2), plays: s.play_count } : s?.is_ranked === false ? { ...now, inactive: true } : p; // no figures: leave it for the next run
+}
+// osu! takes inactive players off its ranked score list. Those who were on ours stay with their last figures,
+// as long as that score is enough for a full list
+export function keepScores(now, before, people, full = 50) {
+  const have = new Set(now.map(p => p.id)), quiet = new Set(people.filter(p => p.inactive).map(p => p.id));
+  const floor = c => { const list = now.filter(p => p.country === c); return list.length >= full ? Math.min(...list.map(p => p.score)) : 0; };
+  return [...now, ...before.filter(p => !have.has(p.id) && (ALWAYS.has(p.id) || quiet.has(p.id) && p.score > floor(p.country)))];
+}
+async function usersById(ids) {
+  const found = new Map();
+  for (let i = 0; i < ids.length; i += 50) for (const u of JSON.parse(await get(`https://osu.ppy.sh/api/v2/users?${ids.slice(i, i + 50).map(id => `ids[]=${id}`).join('&')}`)).users) found.set(u.id, u);
+  return found;
 }
 
 // Who last took the highest pp on a map from another Nordic player, newest first: [...score, who had it before]
@@ -191,8 +212,8 @@ async function lookUp(id) {
   return { id: u.id, name: u.username, country: u.country_code, rank: s.country_rank ?? null, acc: +s.hit_accuracy.toFixed(2), plays: s.play_count, pp: Math.round(s.pp), below: true };
 }
 // players.json holds rows to stay small
-const pack = p => [p.id, p.name, p.country, p.rank, p.nordic ?? null, p.pp, p.acc, p.plays, p.more ? 1 : 0, p.firsts ?? 0];
-const unpack = ([id, name, country, rank, nordic, pp, acc, plays]) => ({ id, name, country, rank, nordic, pp, acc, plays, below: nordic === null });
+const pack = p => [p.id, p.name, p.country, p.rank, p.nordic ?? null, p.pp, p.acc, p.plays, p.more ? 1 : 0, p.firsts ?? 0, ...p.inactive ? [1] : []];
+const unpack = ([id, name, country, rank, nordic, pp, acc, plays, , , inactive]) => ({ id, name, country, rank, nordic, pp, acc, plays, below: nordic === null, ...inactive && { inactive: true } });
 const load = async (name, fallback) => { try { return JSON.parse(await readFile(new URL(name, DATA), 'utf8')); } catch (e) { if (e.code === 'ENOENT') return fallback; throw e; } };
 const save = (name, data) => writeFile(new URL(name, DATA), JSON.stringify(data));
 
@@ -209,9 +230,9 @@ async function main() {
   const old = await load('nordic.json', { players: [], maps: {}, scores: [] });
   const oldList = await load('players.json', { players: [] }), oldPlays = await load('plays.json', { scores: [], maps: {}, stars: {} }), oldFirsts = await load('firsts.json', { global: [], maps: {}, stars: {}, counts: {} });
   const rest = oldList.players.map(unpack).filter(p => !refresh.includes(p.country)), toFetch = [];
-  const byScore = (old.byScore ?? []).filter(p => !refresh.includes(p.country));
+  let byScore = (old.byScore ?? []).filter(p => !refresh.includes(p.country));
   const players = old.players.filter(p => !refresh.includes(p.country)), kept = new Set(players.map(p => p.id));
-  const best = old.scores.filter(s => kept.has(s[0])), maps = {}, recent = [], quiet = [];
+  const best = old.scores.filter(s => kept.has(s[0])), maps = {}, recent = [], quiet = [], quietLower = [], lower = oldList.players.map(unpack).filter(p => !p.below);
   for (const c of refresh) {
     const list = await ranking(c);
     if (!list.length) throw new Error(`No players found for ${c}; keeping the old data.`);
@@ -224,6 +245,7 @@ async function main() {
     }
     if (token) byScore.push(...await scoreRanking(c));
     quiet.push(...goneQuiet(old.players, list, c, token ? LISTED : CORE));
+    if (token) quietLower.push(...goneQuiet(lower, list, c));
     console.log(c, list.length, 'players');
   }
   for (const p of quiet) {
@@ -235,6 +257,13 @@ async function main() {
     else best.push(...old.scores.filter(s => s[0] === p.id));
     console.log('kept', p.name);
   }
+  const lost = quietLower.filter(p => ![...players, ...rest].some(x => x.id === p.id));
+  let users = null;
+  try { users = await usersById(lost.map(p => p.id)); }
+  catch (e) { console.error('Keeping the players who left the rankings as they were:', e.message); }
+  const stay = lost.map(p => users ? keepLower(p, users.get(p.id)) : p).filter(Boolean);
+  rest.push(...stay);
+  if (lost.length) console.log('left the rankings:', lost.length, 'lower players,', stay.length, 'kept,', stay.filter(p => p.inactive).length, 'inactive');
   for (const [, id] of best) maps[id] ??= old.maps[id];
 
   // plays.json: the top plays that aren't in nordic.json. One player failing keeps what we had for them
@@ -252,6 +281,7 @@ async function main() {
     }
   }
   for (const [id, list] of before) if ([...players, ...rest].some(p => p.id === id && !refresh.includes(p.country))) more.set(id, list);
+  for (const p of stay) if (before.has(p.id)) more.set(p.id, before.get(p.id)); // no new plays to ask for
   for (const p of toFetch) {
     if (have.has(p.id)) continue;
     try {
@@ -269,6 +299,10 @@ async function main() {
   const firsts = [], firstMaps = {}, counts = {};
   if (token) for (const id of new Set([...best, ...moreBest].map(s => s[0]))) {
     const p = [...players, ...rest].find(p => p.id === id);
+    if (ALWAYS.has(id) && oldFirsts.counts?.[id]) { // these stay as they were on 23 December 2026, also when someone beats one later
+      firsts.push(...oldFirsts.global.filter(s => s[0] === id)); counts[id] = oldFirsts.counts[id];
+      continue;
+    }
     if (!p || p.inactive) continue;
     try {
       if (!refresh.includes(p.country)) throw new Error('not refreshed this time');
@@ -319,7 +353,7 @@ async function main() {
   }
   for (const k of Object.keys(weekly.weeks).sort().slice(0, -52)) delete weekly.weeks[k];
 
-  byScore.sort((a, b) => b.score - a.score);
+  byScore = keepScores(byScore, old.byScore ?? [], [...players, ...rest]).sort((a, b) => b.score - a.score);
   let ranked = old.ranked ?? [], stars = old.stars ?? {}, moreStars = oldPlays.stars, firstStars = oldFirsts.stars;
   if (token) {
     stars = await modStars(best, maps, stars, askStars);

@@ -7,7 +7,7 @@ import callback from '../api/callback.js';
 import invites from '../api/invites.js';
 import me from '../api/me.js';
 import { seal } from '../api/_session.js';
-import { goneQuiet, isoWeek, keepPlayer, pickWeekly } from '../tools/update.mjs';
+import { goneQuiet, isoWeek, keepLower, keepPlayer, keepScores, pickWeekly } from '../tools/update.mjs';
 
 const routes = { login, callback, invites, me };
 const listen = s => new Promise(r => s.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${s.address().port}`)));
@@ -64,6 +64,24 @@ test('inactive players keep their pp', () => {
   assert.equal(keepPlayer(quiet, [{ user: { country_code: 'DE' } }]), null); // moved away
   assert.equal(keepPlayer(ash, null).pp, 19729); // always stays
   assert.equal(goneQuiet([{ ...ash, pp: 1 }], ranked, 'IS').length, 1);
+  assert.deepEqual(goneQuiet([quiet, passed], ranked.slice(1), 'IS', 50).map(p => p.id), [1]); // one short of full is still full
+});
+
+test('lower-ranked players who left the rankings', () => {
+  const p = { id: 1, name: 'Old', country: 'IS', pp: 500, acc: 98, plays: 10 };
+  const user = (is_ranked, country_code = 'IS') => ({ username: 'New', country_code, statistics_rulesets: { fruits: { is_ranked, pp: is_ranked ? 510.4 : 0, hit_accuracy: 98.123, play_count: 12 } } });
+  assert.deepEqual(keepLower(p, user(false)), { ...p, name: 'New', inactive: true }); // keeps the last pp, not osu!'s 0
+  assert.deepEqual(keepLower({ ...p, inactive: true }, user(true)), { id: 1, name: 'New', country: 'IS', pp: 510, acc: 98.12, plays: 12 }); // only missed by the pages, or back
+  assert.equal(keepLower(p, undefined), null); // account removed
+  assert.equal(keepLower(p, { username: 'New', country_code: 'IS' }), p); // no figures this time
+  assert.equal(keepLower(p, user(false, 'DE')), null); // moved away
+});
+
+test('inactive players stay on the ranked score list', () => {
+  const now = [{ id: 1, country: 'IS', score: 90 }, { id: 2, country: 'IS', score: 50 }], ash = { id: 7297777, country: 'IS', score: 10, pp: 19729 };
+  const quiet = { id: 3, country: 'IS', score: 70, pp: 500 }, low = { id: 4, country: 'IS', score: 40 }, passed = { id: 5, country: 'IS', score: 60 };
+  const people = [{ id: 3, inactive: true }, { id: 4, inactive: true }, { id: 5 }];
+  assert.deepEqual(keepScores(now, [now[0], ash, quiet, low, passed], people, 2), [...now, ash, quiet]); // Ash also without an account
 });
 
 test('weeks and weekly picks', () => {

@@ -78,7 +78,8 @@ nav { display: flex; gap: .25rem; }
 .head { padding: 2.75rem 0 1.75rem; display: grid; gap: .6rem; }
 p { text-wrap: pretty; }
 .head p { max-width: 62ch; color: var(--soft); }
-section + section { margin-top: 3.5rem; }
+section + section, table + section, .more + section { margin-top: 3.5rem; }
+section table { margin-top: 1rem; }
 section > h2 + p:not(.empty) { margin-top: .35rem; max-width: 65ch; color: var(--soft); }
 
 .tools { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: start; justify-content: space-between; margin: 1.5rem 0 1rem; }
@@ -94,7 +95,7 @@ section > h2 + p:not(.empty) { margin-top: .35rem; max-width: 65ch; color: var(-
 .ph { display: none; }
 .head + .tools, .head + .seg { margin-top: 0; }
 .seg + .tools, .seg + .you { margin-top: 1rem; }
-.seg + section { margin-top: 2.25rem; }
+.seg + section, .filters + section, .btn + section, .band + .wrap > section:first-child { margin-top: 2.25rem; }
 .chip[aria-pressed=true], .chip[aria-current=page], .btn.main { background: var(--action); border-color: var(--action); color: var(--on-action); }
 .btn.main:hover { filter: brightness(1.1); }
 input { border-color: var(--soft); width: 14rem; }
@@ -110,6 +111,14 @@ td { padding: .5rem 1rem; border-bottom: 1px solid var(--line); height: 3.5rem; 
 tr:last-child td { border-bottom: 0; }
 tbody tr:hover { background: var(--hover); }
 tbody tr.me { background: var(--you); }
+/* inactive: darker until you point at it */
+.quiet td { opacity: .5; transition: opacity .15s; }
+.quiet:hover td, .quiet:focus-within td { opacity: 1; }
+/* a heart keeps its colour, so in that cell everything around it goes darker instead */
+.quiet td:has(.heart) { opacity: 1; }
+.quiet:not(:hover, :focus-within) td:has(.heart) :is(.who > img, .flag) { opacity: .5; }
+.quiet:not(:hover, :focus-within) td:has(.heart) a { color: color-mix(in srgb, var(--ink) 50%, transparent); }
+.quiet .who .soft { color: inherit; }
 .r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pos { width: 3.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .pp { font-weight: 750; white-space: nowrap; }
@@ -117,7 +126,7 @@ tbody tr.me { background: var(--you); }
 .who { display: flex; align-items: center; gap: .75rem; min-width: 0; }
 .who a { padding-block: .5rem; color: var(--ink); font-weight: 650; text-decoration: none; overflow-wrap: anywhere; }
 .who a:hover { text-decoration: underline; }
-.who img { width: 2.25rem; height: 2.25rem; border-radius: 50%; background: var(--line); flex: none; object-fit: cover; }
+.who > img { width: 2.25rem; height: 2.25rem; border-radius: 50%; background: var(--line); flex: none; object-fit: cover; }
 .up { color: var(--action); }
 
 .list { list-style: none; padding: 0; background: var(--panel); border-radius: 10px; margin-top: 1rem; }
@@ -255,11 +264,13 @@ footer { border-top: 1px solid var(--line); color: var(--soft); font-size: .875r
 .atlas { display: grid; grid-template-columns: minmax(0, 3fr) minmax(16rem, 2fr); gap: 1.5rem; align-items: start; margin: 1rem 0 .5rem; }
 .atlas svg { width: 100%; height: auto; display: block; }
 .atlas path { fill: var(--action); stroke: var(--bg); stroke-width: 1; stroke-linejoin: round; transition: fill-opacity .15s; cursor: pointer; }
-.atlas a:hover path, .atlas a:focus-visible path { fill-opacity: 1 !important; }
+.atlas .hit { fill: transparent; stroke: transparent; stroke-width: 44; pointer-events: all; cursor: pointer; }
+.atlas rect.hit { stroke-width: 10; }
+.atlas a:hover path, .atlas a.near path, .atlas a:focus-visible path { fill-opacity: 1 !important; }
 .atlas a[aria-current] path { stroke: var(--ink); stroke-width: 2; }
 .atlas a:focus { outline: none; }
 .atlas a:focus-visible path { stroke: var(--ink); stroke-width: 2.5; }
-.atlas .spot { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.atlas .spot { pointer-events: none; fill: none; stroke: var(--ink); stroke-width: 1.5; }
 .atlas .inset { fill: none; stroke: var(--line); }
 .atlas .inset.on { stroke: var(--ink); }
 .atlas text { fill: var(--soft); font-size: 14px; text-anchor: middle; font-weight: 600; pointer-events: none; }
@@ -431,7 +442,6 @@ input[type=checkbox]:checked::before { visibility: visible; }
 #options li { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; padding: .35rem .6rem; border-radius: 5px; font-weight: 600; cursor: pointer; overflow-wrap: anywhere; }
 #options li:hover, #options li[aria-selected=true] { background: var(--action); color: var(--on-action); }
 .rest summary { cursor: pointer; font-weight: 600; padding: .6rem 0; margin-top: .5rem; }
-.rest table { margin-top: 0; }
 .mlist { list-style: none; margin: 2rem 0 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
 .mrow + .mrow { border-top: 1px solid var(--line); }
 .mrow > a, .mrow.none { display: flex; align-items: center; gap: .75rem; min-height: 3.25rem; padding: .5rem 1rem; color: var(--ink); text-decoration: none; }
@@ -442,5 +452,5 @@ input[type=checkbox]:checked::before { visibility: visible; }
 .mrow.none { color: var(--soft); padding-left: 2.4rem; }
 .mrow.none .count { font-weight: 400; }
 .mbody { padding: 0 1rem 1.25rem; }
-.mbody > section:first-child { margin-top: .5rem !important; }
+.mbody > section:first-child { margin-top: .5rem; }
 .mbody h2 { font-size: 1.1rem; }
