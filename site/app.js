@@ -131,7 +131,11 @@ function nextUp(me) {
 // ---------- CyCeph's farm list (track.cyceph.xyz): scores how often a map + mod gets FC'd for its pp
 const FARM = 'https://track.cyceph.xyz';
 const farmCredit = `<p class="soft small" style="margin-top:.75rem">Farm scores from <a href="${FARM}/list">CyCeph’s farm list</a>.</p>`;
-const farmGet = async path => { const r = await fetch(FARM + path); if (!r.ok) throw new Error(r.status); return r.json(); };
+const farmAsked = new Map();
+const farmGet = path => {
+  if (!farmAsked.has(path)) farmAsked.set(path, fetch(FARM + path).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch(e => { farmAsked.delete(path); throw e; }));
+  return farmAsked.get(path);
+};
 
 async function showFarmPicks(me) {
   const el = main.querySelector('#farm');
@@ -143,7 +147,8 @@ async function showFarmPicks(me) {
   try {
     const { data } = await farmGet(`/api/farm-picks?minPp=${low}&maxPp=${Math.round(top * 1.05)}&limit=400`);
     const picks = data.filter(d => !have.has(d.beatmapId) && d.fcPp >= low).sort((a, b) => b.farmScoreV4 - a.farmScoreV4).slice(0, 10);
-    el.innerHTML = picks.length ? `<ul class="list">${picks.map(d => `<li><img class="cover" src="https://assets.ppy.sh/beatmaps/${+d.beatmapsetId}/covers/list.jpg" alt="" loading="lazy"><div class="map"><a href="https://osu.ppy.sh/beatmaps/${+d.beatmapId}?mode=fruits">${esc(d.artist)} – ${esc(d.title)}</a><p><span class="stars"><svg aria-label="Stars"><use href="#star"/></svg>${(+d.stars).toFixed(2)}</span> ${esc(d.version)}, +${esc(d.modKey)}, ${clock(Math.round(d.length))}</p></div><div class="side"><span class="pp">${n(d.fcPp)} pp</span>${plural(d.fcCount, 'FC')}</div></li>`).join('')}</ul>${farmCredit}` : `<p class="empty">No farm picks found between ${n(low)} and ${n(top * 1.05)} pp.</p>`;
+    const row = d => `<li><img class="cover" src="https://assets.ppy.sh/beatmaps/${+d.beatmapsetId}/covers/list.jpg" alt="" loading="lazy"><div class="map"><a href="https://osu.ppy.sh/beatmaps/${+d.beatmapId}?mode=fruits">${esc(d.artist)} – ${esc(d.title)}</a><p><span class="stars"><svg aria-label="Stars"><use href="#star"/></svg>${(+d.stars).toFixed(2)}</span> ${esc(d.version)}, +${esc(d.modKey)}, ${clock(Math.round(d.length))}</p></div><div class="side"><span class="pp">${n(d.fcPp)} pp</span>${plural(d.fcCount, 'FC')}</div></li>`, ul = l => `<ul class="list">${l.map(row).join('')}</ul>`;
+    el.innerHTML = picks.length ? `${ul(picks.slice(0, 5))}${picks.length > 5 ? `<details class="rest"><summary>Show ${picks.length - 5} more</summary>${ul(picks.slice(5))}</details>` : ''}${farmCredit}` : `<p class="empty">No farm picks found between ${n(low)} and ${n(top * 1.05)} pp.</p>`;
   } catch {
     el.innerHTML = `<p class="empty">The farm list didn’t answer. <a href="${FARM}/list">Open it directly</a>.</p>`;
   }
@@ -507,8 +512,8 @@ const pages = {
         <section><h2>${me ? `Next up for ${esc(me.name)}` : 'Next up for you'}</h2>${me ? nextUp(me) : `<p>Tell us who you are to get maps that players around your level have in their top plays and you don’t.</p>${picker('claim', 'Your osu! name')}`}</section>
         <section><h2>Every ranked map, together</h2><div id="done"><p class="soft">Loading…</p></div></section>
         <section id="converts" hidden></section>
-        ${me ? '<section><h2>Farm picks for you</h2><p>Map and mod combos around your top plays that players FC far more often than others worth the same pp.</p><div id="farm" role="status"><p class="empty">Loading farm picks…</p></div></section>' : ''}</div>`,
-      after: () => { showCompletion(); if (me) showFarmPicks(me); },
+</div>`,
+      after: showCompletion,
     };
   },
 
@@ -629,7 +634,9 @@ const pages = {
         ${ABOUT[p.id] ? `<p class="about">${ABOUT[p.id]}</p>` : ''}
         <dl class="facts">${Object.entries(facts).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
         ${list.length >= ENOUGH ? `<div class="traits">${playstyle(list)}${whenSet(list)}</div>` : ''}
-        <section><h2>Top plays</h2>${list.length ? `${picker('versus', 'Compare with…')}<ul class="list">${list.slice(0, size).map(s => `<li>${cover(data.maps[s.map])}${mapText(s.map, data.maps[s.map], `, ${scoreLine(s)}`, starsOf(s))}<div class="side"><span class="pp">${n(s.pp)} pp</span><span class="opt">${shortDay(s.date)}</span></div></li>`).join('')}</ul>${more(list.length, size, 'Show more plays')}` : noPlays(p)}${listing(p)}</section></div>`,
+        <section><h2>Top plays</h2>${list.length ? `${picker('versus', 'Compare with…')}<ul class="list">${list.slice(0, size).map(s => `<li>${cover(data.maps[s.map])}${mapText(s.map, data.maps[s.map], `, ${scoreLine(s)}`, starsOf(s))}<div class="side"><span class="pp">${n(s.pp)} pp</span><span class="opt">${shortDay(s.date)}</span></div></li>`).join('')}</ul>${more(list.length, size, 'Show more plays')}` : noPlays(p)}${listing(p)}</section>
+        ${list.length >= ENOUGH ? `<section><h2>Farm picks for ${esc(p.name)}</h2><p>Map and mod combos around ${mine ? 'your' : 'their'} top plays that players FC far more often than others worth the same pp.</p><div id="farm" role="status"><p class="empty">Loading farm picks…</p></div></section>` : ''}</div>`,
+      after: list.length >= ENOUGH && (() => showFarmPicks(p)),
     };
   },
 
