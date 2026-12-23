@@ -100,6 +100,7 @@ section > h2 + p:not(.empty) { margin-top: .35rem; max-width: 65ch; color: var(-
 input { border-color: var(--soft); width: 14rem; }
 input::placeholder { color: var(--soft); opacity: 1; }
 .more { margin: 1rem auto 0; display: flex; }
+.list li[hidden] { display: none; }
 
 .you { background: var(--you); border: 1px solid var(--you-line); border-radius: 10px; padding: .875rem 1.125rem; display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; align-items: center; justify-content: space-between; margin: 1.5rem 0; }
 

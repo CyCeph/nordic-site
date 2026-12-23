@@ -18,7 +18,7 @@ let byId, plays, boards; // player by id, scores by player, scores by map
 let extra = { plays: new Map(), boards: new Map() }; // the same for the players outside nordic.json, see need()
 const playsOf = id => plays.get(id) ?? extra.plays.get(id) ?? [];
 let live = { ready: false }; // CatchLog's live feed from /api/live, see db/schema.sql
-const view = { country: 'all', find: '', pages: 1, by: 'pp', place: null, left: 1, maps: 'next' };
+const view = { country: 'all', find: '', pages: 1, by: 'pp', place: null, left: 1, maps: 'next', opened: new Set() };
 
 // ---------- helpers
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -144,14 +144,16 @@ function nextUp(me) {
   const best = [...found].map(([map, pps]) => ({ map, count: pps.length, pp: pps.sort((a, b) => a - b)[pps.length >> 1] }))
     .filter(x => x.pp >= floor).sort((a, b) => b.count - a.count || b.pp - a.pp)
     .filter(x => !songs.has(data.maps[x.map].set) && songs.add(data.maps[x.map].set)).slice(0, 10).sort((a, b) => b.pp - a.pp);
-  const own = me.id === myId(), row = x => `<li>${cover(data.maps[x.map])}${mapText(x.map, data.maps[x.map], `, ${clock(data.maps[x.map].len)}`)}<div class="side"><span class="pp"><span class="opt">about </span>${n(x.pp)} pp</span>${x.count} of ${near.length} nearby</div></li>`, ul = l => `<ul class="list">${l.map(row).join('')}</ul>`;
+  const own = me.id === myId(), row = x => `<li>${cover(data.maps[x.map])}${mapText(x.map, data.maps[x.map], `, ${clock(data.maps[x.map].len)}`)}<div class="side"><span class="pp"><span class="opt">about </span>${n(x.pp)} pp</span>${x.count} of ${near.length} nearby</div></li>`;
   return `<p>Maps the ${near.length} players nearest ${own ? 'your' : `${esc(me.name)}’s`} pp have in their top plays, and ${own ? 'you don’t' : `${esc(me.name)} doesn’t`}.</p>
-    ${best.length ? `${ul(best.slice(0, 5))}${best.length > 5 ? `<details class="rest"><summary>Show ${best.length - 5} more</summary>${ul(best.slice(5))}</details>` : ''}` : `<p class="empty">${own ? 'You already have' : `${esc(me.name)} already has`} everything the players nearby have.</p>`}`;
+    ${best.length ? `${fiveMore(best.map(row), 'next')}` : `<p class="empty">${own ? 'You already have' : `${esc(me.name)} already has`} everything the players nearby have.</p>`}`;
 }
 
 // ---------- CyCeph's farm list (track.cyceph.xyz): scores how often a map + mod gets FC'd for its pp
 const FARM = 'https://track.cyceph.xyz';
 const farmCredit = `<p class="soft small" style="margin-top:.75rem">Farm scores from <a href="${FARM}/list">CyCeph’s farm list</a>.</p>`;
+// A list that shows 5 rows, and a button under it that adds the rest to the same list, like "Show more plays"
+const fiveMore = (rows, key) => { const open = view.opened.has(key); return `<ul class="list">${rows.map((r, i) => i < 5 || open ? r : r.replace('<li', '<li hidden')).join('')}</ul>${rows.length > 5 && !open ? `<button class="btn more" data-reveal="${key}">Show ${rows.length - 5} more</button>` : ''}`; };
 const farmAsked = new Map();
 const farmGet = path => {
   if (!farmAsked.has(path)) farmAsked.set(path, fetch(FARM + path).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch(e => { farmAsked.delete(path); throw e; }));
@@ -168,8 +170,8 @@ async function showFarmPicks(me) {
   try {
     const { data } = await farmGet(`/api/farm-picks?minPp=${low}&maxPp=${Math.round(top * 1.05)}&limit=400`);
     const picks = data.filter(d => !have.has(d.beatmapId) && d.fcPp >= low).sort((a, b) => b.farmScoreV4 - a.farmScoreV4).slice(0, 10);
-    const row = d => `<li><img class="cover" src="https://assets.ppy.sh/beatmaps/${+d.beatmapsetId}/covers/list.jpg" alt="" loading="lazy"><div class="map"><a href="https://osu.ppy.sh/beatmaps/${+d.beatmapId}?mode=fruits">${esc(d.artist)} – ${esc(d.title)}</a><p><span class="stars"><svg aria-label="Stars"><use href="#star"/></svg>${(+d.stars).toFixed(2)}</span> ${esc(d.version)}, +${esc(d.modKey)}, ${clock(Math.round(d.length))}</p></div><div class="side"><span class="pp">${n(d.fcPp)} pp</span>${plural(d.fcCount, 'FC')}</div></li>`, ul = l => `<ul class="list">${l.map(row).join('')}</ul>`;
-    el.innerHTML = picks.length ? `${ul(picks.slice(0, 5))}${picks.length > 5 ? `<details class="rest"><summary>Show ${picks.length - 5} more</summary>${ul(picks.slice(5))}</details>` : ''}${farmCredit}` : `<p class="empty">No farm picks found between ${n(low)} and ${n(top * 1.05)} pp.</p>`;
+    const row = d => `<li><img class="cover" src="https://assets.ppy.sh/beatmaps/${+d.beatmapsetId}/covers/list.jpg" alt="" loading="lazy"><div class="map"><a href="https://osu.ppy.sh/beatmaps/${+d.beatmapId}?mode=fruits">${esc(d.artist)} – ${esc(d.title)}</a><p><span class="stars"><svg aria-label="Stars"><use href="#star"/></svg>${(+d.stars).toFixed(2)}</span> ${esc(d.version)}, +${esc(d.modKey)}, ${clock(Math.round(d.length))}</p></div><div class="side"><span class="pp">${n(d.fcPp)} pp</span>${plural(d.fcCount, 'FC')}</div></li>`;
+    el.innerHTML = picks.length ? `${fiveMore(picks.map(row), 'farm')}${farmCredit}` : `<p class="empty">No farm picks found between ${n(low)} and ${n(top * 1.05)} pp.</p>`;
   } catch {
     el.innerHTML = `<p class="empty">The farm list didn’t answer. <a href="${FARM}/list">Open it directly</a>.</p>`;
   }
@@ -784,7 +786,7 @@ function render() {
   const [path, query] = location.hash.slice(2).split('?'), at = document.activeElement, link = main.contains(at) && at.getAttribute('href') && { group: at.closest('[role=group]')?.getAttribute('aria-label'), text: at.textContent };
   const [name, ...args] = path.split('/');
   const first = lastPath === undefined, moved = path !== lastPath;
-  if (moved || query !== lastQuery) view.pages = 1;
+  if (moved || query !== lastQuery) { view.pages = 1; view.opened.clear(); }
   if (moved) { view.find = ''; view.left = 1; }
   lastQuery = query;
   lastPath = path;
@@ -927,6 +929,7 @@ main.addEventListener('click', e => {
   else if (b.dataset.place) { view.place = b.dataset.place; showAtlas(); main.querySelector(`button[data-place="${view.place}"]`).focus(); }
   else if ('left' in b.dataset) { const shown = main.querySelectorAll('#left li').length; view.left++; showCompletion(); main.querySelector(`#left li:nth-child(${shown + 1}) a`)?.focus({ preventScroll: true }); }
   else if ('listed' in b.dataset) setListed(b);
+  else if (b.dataset.reveal) { view.opened.add(b.dataset.reveal); const list = b.previousElementSibling, first = list.querySelector('li[hidden]'); for (const li of list.querySelectorAll('li[hidden]')) li.hidden = false; b.remove(); first?.querySelector('a')?.focus({ preventScroll: true }); }
   else if ('more' in b.dataset) { view.pages++; render(); main.querySelector('[data-more]')?.focus({ preventScroll: true }); }
   else if (b.dataset.maps) { view.maps = b.dataset.maps; for (const x of main.querySelectorAll('[data-maps]')) { x.setAttribute('aria-pressed', x === b); main.querySelector(`#m-${x.dataset.maps}`).hidden = x !== b; } }
 });
