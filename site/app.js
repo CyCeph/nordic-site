@@ -267,20 +267,26 @@ function showCompletion() {
     <div class="meter" role="progressbar" aria-label="${what[0].toUpperCase() + what.slice(1)} cleared in the Nordics" aria-valuemin="0" aria-valuemax="${of}" aria-valuenow="${x}" aria-valuetext="${text}, ${pct(x, of)}"><i style="width:${Math.floor(x * 1000 / of) / 10}%"></i></div>`; };
   const bar = (x, of) => `<span class="bar" aria-hidden="true"><i style="width:${Math.floor(x * 1000 / of) / 10}%"></i></span>`;
   const byCountry = (list, of) => `<ul class="rows">${Object.entries(list).sort((a, b) => b[1] - a[1]).map(([c, x]) => `<li><span class="name">${place(c)}</span>${bar(x, of)}<span class="num">${n(x)} · ${pct(x, of)}</span></li>`).join('')}</ul>`;
-  const byYear = list => `<ul class="rows years">${list.map(([y, [c, t]]) => `<li${c === t ? ' class="full"' : ''}><span class="name">${esc(y)}</span>${bar(c, t)}<span class="num">${c === t ? '<span aria-hidden="true">✓ </span><span class="sr">All done, </span>' : ''}${n(c)} of ${n(t)}</span></li>`).join('')}</ul>`;
-  const size = view.left * 10;
+  const byYear = list => `<ul class="rows years">${list.map(([y, [c, t]]) => `<li${c === t ? ' class="full"' : ''}><span class="name">${esc(y)}</span>${bar(c, t)}<span class="num">${c === t ? `<span aria-hidden="true">✓ </span><span class="sr">All done, </span>${n(c)} of ${n(t)}` : `${n(c)} of ${n(t)} · <b>${n(t - c)} left</b>`}</span></li>`).join('')}</ul>`;
+  // The finished years say the same thing, so they fold away behind the ones still open
+  const folded = list => { const last = list.filter(([, [c, t]]) => c < t)[0]?.[0], doneYears = last ? list.filter(([y]) => y < last) : []; return doneYears.length > 1 ? `${byYear(list.filter(([y]) => y >= last))}<details class="rest"><summary>Show ${esc(doneYears[0][0])}–${esc(doneYears.at(-1)[0])}</summary>${byYear(doneYears)}</details>` : byYear(list); };
+  const per = matchMedia('(max-width: 620px)').matches ? 5 : 10;
+  const size = view.left * per;
+  const shownLeft = left.slice(0, size), dupe = new Set(shownLeft.filter((m, i) => shownLeft.findIndex(x => x.set === m.set) !== i).map(m => m.set)); // same song twice: say which difficulty
   box.innerHTML = `${meter('ranked maps', cleared, total)}
     <div class="done-grid"><div><h3>By country</h3>${byCountry(countries, total)}</div>
-    <div><h3>By year ranked</h3>${upTo ? `<p class="soft small">${open ? `Every map ranked up to ${esc(upTo)} is done.` : 'Every ranked map is done.'}</p>` : ''}${byYear(years)}</div></div>
+    <div><h3>By year ranked</h3>${upTo ? `<p class="soft small">${open ? `Every map ranked up to ${esc(upTo)} is done.` : 'Every ranked map is done.'}</p>` : ''}${folded(years)}</div></div>
     <h3>Help us finish</h3>${left.length ? `<p class="soft small">Nobody in the Nordics has cleared these yet. Easiest first. ${n(left.length)} left.</p>
-    <ul class="list" id="left">${left.slice(0, size).map(m => `<li>${cover(m)}<div class="map"><a href="https://osu.ppy.sh/beatmapsets/${+m.set}#fruits/${+m.map}">${esc(m.artist)} – ${esc(m.title)}</a><p>${stars(m)} ${esc(m.diff)}, ${clock(m.len)}</p></div></li>`).join('')}</ul>${left.length > size ? '<button class="btn more" data-left>Show more maps</button>' : ''}` : '<p class="empty">Every ranked map has been cleared. Well done!</p>'}
-    <p class="soft small note">Counts come from osu!’s monthly data dump of ${shortDay(new Date(done.day))}, plus Nordic top plays on this site. Passes with NoFail don’t count. The dump covers the top 10,000 players and not scores set in lazer, so the real number may be higher.</p>`;
+    <ul class="list" id="left">${shownLeft.map(m => `<li>${cover(m)}<div class="map"><a href="https://osu.ppy.sh/beatmapsets/${+m.set}#fruits/${+m.map}">${esc(m.artist)} – ${esc(m.title)}${dupe.has(m.set) ? ` [${esc(m.diff)}]` : ''}</a><p>${stars(m)} ${esc(m.diff)}, ${clock(m.len)}</p></div></li>`).join('')}</ul>${left.length > size ? '<button class="btn more" data-left>Show more maps</button>' : ''}` : '<p class="empty">Every ranked map has been cleared. Well done!</p>'}
+`;
+  const note = document.getElementById('done-note');
+  note.hidden = false;
+  note.textContent = `Counts come from osu!’s monthly data dump of ${shortDay(new Date(done.day))}, plus Nordic top plays on this site. Passes with NoFail don’t count. The dump covers the top 10,000 players and not scores set in lazer, so the real number may be higher.`;
   const c = done.converts, more = document.getElementById('converts');
   if (!c) return;
   more.hidden = false;
   more.innerHTML = `<h2>Converts</h2>${meter('converts', c.cleared, c.total)}
-    <details${more.querySelector('details')?.open ? ' open' : ''}><summary>By country and year</summary><div class="done-grid"><div><h3>By country</h3>${byCountry(c.countries, c.total)}</div><div><h3>By year ranked</h3>${byYear(Object.entries(c.years).sort(([a], [b]) => a - b))}</div></div></details>
-    <p class="soft small note">From the data dump of ${shortDay(new Date(c.day))}. Passes with NoFail don’t count here either.</p>`;
+    <details${more.querySelector('details')?.open ? ' open' : ''}><summary>By country and year</summary><div class="done-grid"><div><h3>By country</h3>${byCountry(c.countries, c.total)}</div><div><h3>By year ranked</h3>${folded(Object.entries(c.years).sort(([a], [b]) => a - b))}</div></div></details>`;
 }
 
 // ---------- speedmapping: rounds in events.js, songs and votes from /api/event
@@ -449,6 +455,12 @@ function drawStaff(where = '', error = '') {
 const STAFF = { '': 'Site', roles: 'Roles', challenges: 'Challenges', events: 'Events', discords: 'Discords' };
 const FEED_PARTS = { global: 'Global #1s, also on profiles', converts: 'Converts among the global #1s', nordic: 'Nordic #1s', milestones: 'Milestones', ranked: 'Newly ranked maps' };
 const stamp = d => new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+// "2026-W52" -> its Monday, in UTC (ISO weeks start on the Monday of the week with 4 January in it)
+const weekMonday = key => { const [y, w] = key.split('-W').map(Number), jan4 = Date.UTC(y, 0, 4), day = (new Date(jan4).getUTCDay() + 6) % 7; return new Date(jan4 + ((w - 1) * 7 - day) * 864e5); };
+const weekSpan = key => {
+  const from = weekMonday(key), to = new Date(+from + 6 * 864e5), month = d => d.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' });
+  return from.getUTCMonth() === to.getUTCMonth() ? `${from.getUTCDate()}–${to.getUTCDate()} ${month(to)}` : `${from.getUTCDate()} ${month(from)} – ${to.getUTCDate()} ${month(to)}`;
+};
 const latestWeek = () => { const key = Object.keys(weekly.weeks).sort().pop(); return { key, ...weekly.weeks[key] }; };
 // the notice and swapped weekly maps, from /api/site
 let site = { notice: null, weeks: {}, feedOff: [] };
@@ -522,15 +534,16 @@ const pages = {
     const key = Object.keys(weekly.weeks).sort().pop(), week = weekly.weeks[key];
     const card = ({ level, map }) => {
       const m = week.maps[map], s = week.scores.map(score).filter(s => s.map === map && byId.has(s.uid)).sort((a, b) => b.acc - a.acc);
-      return `<article><img src="https://assets.ppy.sh/beatmaps/${m.set}/covers/card.jpg" alt=""><h3>${LEVEL[level]}</h3>${mapText(map, m, `, ${clock(m.len)}`)}
-        ${s.length ? `<ol>${s.slice(0, 5).map(s => `<li>${who(byId.get(s.uid))}<span>${s.acc.toFixed(2)}%</span></li>`).join('')}</ol>` : '<p class="soft small">No passes yet. The first one is up for grabs.</p>'}</article>`;
+      return `<article><a href="#/map/${map}" tabindex="-1" aria-hidden="true"><img src="https://assets.ppy.sh/beatmaps/${m.set}/covers/card.jpg" alt=""></a><h3>${LEVEL[level]}</h3>${mapText(map, m, `, ${clock(m.len)}`)}
+        ${s.length ? `<ol>${s.slice(0, 5).map(s => `<li>${who(byId.get(s.uid))}<span>${s.acc.toFixed(2)}%</span></li>`).join('')}</ol>` : '<p class="soft small">No passes yet.</p>'}</article>`;
     };
     return {
       title: 'Challenges',
       html: `<div class="wrap">${head('Challenges')}
-        <section><h2>Maps of week ${+key.slice(6)}</h2><p>Pass without NoFail to get on the list. Best accuracy wins. New maps every Monday.</p><div class="week">${week.picks.map(card).join('')}</div></section>
+        <section><h2>Maps of week ${+key.slice(6)} <span class="soft">· ${weekSpan(key)}</span></h2><p>Pass without NoFail to get on the list. Best accuracy wins. New maps on ${longDay(new Date(+weekMonday(key) + 7 * 864e5))}.</p><div class="week">${week.picks.map(card).join('')}</div></section>
         <section><h2>Every ranked map, together</h2><div id="done"><p class="soft">Loading…</p></div></section>
         <section id="converts" hidden></section>
+        <p class="soft small note" id="done-note" hidden></p>
 </div>`,
       after: showCompletion,
     };
@@ -911,7 +924,7 @@ main.addEventListener('click', e => {
   else if (b.dataset.unmap) changeStaff({ do: 'map', week: latestWeek().key, level: b.dataset.unmap, map: '' }, '#map-form input');
   else if (b.dataset.uncup) { if (confirm(`Remove ${b.dataset.name}?`)) changeStaff({ do: 'untournament', id: +b.dataset.uncup }, '#cup-form input'); }
   else if (b.dataset.place) { view.place = b.dataset.place; showAtlas(); main.querySelector(`button[data-place="${view.place}"]`).focus(); }
-  else if ('left' in b.dataset) { view.left++; showCompletion(); main.querySelector(`#left li:nth-child(${(view.left - 1) * 10 + 1}) a`)?.focus({ preventScroll: true }); }
+  else if ('left' in b.dataset) { const shown = main.querySelectorAll('#left li').length; view.left++; showCompletion(); main.querySelector(`#left li:nth-child(${shown + 1}) a`)?.focus({ preventScroll: true }); }
   else if ('listed' in b.dataset) setListed(b);
   else if ('more' in b.dataset) { view.pages++; render(); main.querySelector('[data-more]')?.focus({ preventScroll: true }); }
   else if (b.dataset.maps) { view.maps = b.dataset.maps; for (const x of main.querySelectorAll('[data-maps]')) { x.setAttribute('aria-pressed', x === b); main.querySelector(`#m-${x.dataset.maps}`).hidden = x !== b; } }
