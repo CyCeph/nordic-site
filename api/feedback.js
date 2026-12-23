@@ -57,7 +57,7 @@ export default async function handler(req, res) {
         title: kind[0], color: kind[1],
         description: message.replace(/[\\[]/g, '\\$&'), // no links that say one thing and open another
         author: { name: me.name, url: `https://osu.ppy.sh/users/${me.id}`, icon_url: `https://a.ppy.sh/${me.id}` },
-        ...page && { fields: [{ name: 'Sent from', value: `${origin(req)}/#/${page === 'home' ? '' : page}` }] },
+        ...page && { fields: [{ name: 'Page they had open before writing', value: `${origin(req)}/#/${page === 'home' ? '' : page}` }] },
       }],
     });
     json(res, 200, { sent: true });

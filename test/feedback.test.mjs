@@ -34,7 +34,7 @@ test('a message arrives as a DM from the bot, with who sent it and from where', 
   assert.deepEqual(got.map(g => [g.url, g.auth]), [['/api/v10/users/@me/channels', 'Bot hush'], ['/api/v10/channels/55/messages', 'Bot hush']]);
   assert.equal(got[0].body.recipient_id, '123456789012345678');
   const [e] = got[1].body.embeds;
-  assert.deepEqual([e.title, e.author.name, e.author.url, e.fields[0].value], ['Bug', 'p7', 'https://osu.ppy.sh/users/7', 'https://site.test/#/player/12']);
+  assert.deepEqual([e.title, e.author.name, e.author.url, e.fields[0].name, e.fields[0].value], ['Bug', 'p7', 'https://osu.ppy.sh/users/7', 'Page they had open before writing', 'https://site.test/#/player/12']);
   assert.equal(e.description, 'One\n\nTwo \\[a](https://evil.test) @everyone');
   assert.deepEqual(got[1].body.allowed_mentions, { parse: [] });
 });
