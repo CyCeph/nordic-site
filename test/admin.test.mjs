@@ -35,7 +35,7 @@ test('moderators look after the site, admins also change roles and invites, and 
   assert.equal((await post(owner, give('Eleven', 'admin'), 'text/plain')).status, 415);
   await post(owner, give('Eleven', 'moderator')); await post(owner, give('Twelve', 'organizer'));
   const upkeep = [cup, { do: 'untournament', id: 1 }, { do: 'notice', text: 'hi' }, { do: 'notice', text: '' }, { do: 'map', week: '2026-W01', level: 'easy', map: '' }];
-  const power = [...['admin', 'organizer', 'moderator'].map(r => give('Eleven', r)), { do: 'unrole', user: 12 }, { do: 'server', place: 'NO', url: '' }, { do: 'nonsense' }, {}];
+  const power = [...['admin', 'organizer', 'moderator'].map(r => give('Eleven', r)), { do: 'unrole', user: 12 }, { do: 'server', place: 'NO', url: '' }, { do: 'block', who: 'Twelve' }, { do: 'unblock', user: 12 }, { do: 'nonsense' }, {}];
   for (const id of [12, 99]) for (const b of [...upkeep, ...power]) assert.equal((await post(id, b)).status, 403);
   for (const b of upkeep) assert.equal((await post(11, b)).status, 200, b.do);
   for (const b of power) assert.equal((await post(11, b)).status, 403, b.do);
@@ -54,6 +54,14 @@ test('people are found by name, a name of digits, or a profile link', async () =
   for (const b of [give('', 'moderator'), give('Eleven', 'owner'), give('Eleven')]) assert.equal((await post(owner, b)).status, 400);
   assert.equal((await post(owner, give('CyCeph', 'moderator'))).status, 409);
   assert.equal((await get(owner)).people.length, 3);
+});
+
+test('admins block people from Feedback and let them back, and only admins see who', async () => {
+  const r = await post(owner, { do: 'block', who: 'https://osu.ppy.sh/users/12' });
+  assert.deepEqual([r.did, r.blocked], ['Twelve can’t send feedback any more.', [{ id: 12, name: 'Twelve' }]]);
+  assert.ok(!JSON.stringify(await get(0, '/site')).includes('Twelve'));
+  for (const [who, status] of [['CyCeph', 409], ['nobody', 404], ['', 400]]) assert.equal((await post(owner, { do: 'block', who })).status, status);
+  assert.deepEqual((await post(owner, { do: 'unblock', user: 12 })).blocked, []);
 });
 
 test('admins give roles, but only the owner touches admins', async () => {

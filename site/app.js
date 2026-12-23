@@ -444,7 +444,9 @@ function drawStaff(where = '', error = '') {
   box.innerHTML = {
     '': () => `<section><h2>Notice on every page</h2>
         <form id="notice-form" class="fields wide">${field('Text', `name="text" maxlength="200" value="${esc(site.notice?.text ?? '')}" placeholder="Speedmapping round 5 is on Saturday!"`)}${field('Link (optional)', `name="url" type="url" maxlength="300" value="${esc(site.notice?.url ?? '')}"`)}<div><button class="btn main">${site.notice ? 'Save' : 'Show it'}</button>${site.notice ? ' <button type="button" class="btn" data-unnotice>Take it down</button>' : ''}</div></form>${said('notice')}</section>
-      ${manages() ? `<section><h2>What the Feed shows</h2><form id="feed-form">${Object.entries(FEED_PARTS).map(([k, label]) => `<label class="check"><input name="${k}" type="checkbox" ${site.feedOff.includes(k) ? '' : 'checked'}> ${label}</label>`).join('')}<button class="btn main">Save</button></form>${said('feed')}</section>` : ''}
+      ${manages() ? `<section><h2>Blocked from Feedback</h2>${staff.blocked.length ? `<ul class="list staff">${staff.blocked.map(p => `<li>${face(p.id, p.name)}<button class="plain" data-unblock="${p.id}">Unblock<span class="sr"> ${esc(p.name)}</span></button></li>`).join('')}</ul>` : ''}${said('block')}
+        <form id="block-form" class="fields">${field('osu! name or profile link', 'name="who" required maxlength="100" data-list="players"')}<button class="btn main">Block</button></form></section>
+      <section><h2>What the Feed shows</h2><form id="feed-form">${Object.entries(FEED_PARTS).map(([k, label]) => `<label class="check"><input name="${k}" type="checkbox" ${site.feedOff.includes(k) ? '' : 'checked'}> ${label}</label>`).join('')}<button class="btn main">Save</button></form>${said('feed')}</section>` : ''}
       <section><h2>How the site is doing</h2><dl class="can">
         <dt>Leaderboard</dt><dd>${n(data.listed)} players, updated ${stamp(data.updated)}.${Date.now() - new Date(data.updated) > 864e5 ? ' That’s over a day old: new data is waiting for the next push.' : ''}</dd>
         <dt>Live scores</dt><dd>${live.plays ? live.plays.length ? `Working. The newest was set ${stamp(live.plays[0].set_at)}.` : 'Working, but nothing in the last 30 days.' : 'Not answering right now. The Feed shows the leaderboard’s own data.'}</dd></dl></section>`,
@@ -499,7 +501,7 @@ async function showStaff() {
   drawStaff('', error);
 }
 async function changeStaff(body, focus) {
-  const where = body.do.replace(/^un/, ''), sent = { role: '#role-form', tournament: '#cup-form', map: '#map-form', notice: '#notice-form', feed: '#feed-form', server: `[data-server="${body.place}"]` }[body.do];
+  const where = body.do.replace(/^un/, ''), sent = { role: '#role-form', tournament: '#cup-form', map: '#map-form', notice: '#notice-form', feed: '#feed-form', block: '#block-form', server: `[data-server="${body.place}"]` }[body.do];
   for (const b of main.querySelectorAll('#staff button')) b.disabled = true;
   const typed = [...main.querySelectorAll('#staff form input:not([type=radio]:not(:checked))')].map(i => [i.form.id ? `#${i.form.id}` : `[data-server="${i.form.dataset.server}"]`, i.name, i.value]);
   const error = await askStaff(body);
@@ -964,6 +966,7 @@ main.addEventListener('click', e => {
   else if (b.dataset.let) changeSongs({ do: 'let', user: +b.dataset.let, on: !!b.dataset.on }, `[data-let="${b.dataset.let}"]`);
   else if (b.dataset.drop) { if (confirm('Remove this song and its votes?')) changeSongs({ do: 'remove', song: +b.dataset.drop }, '#song-form input, [data-vote]'); }
   else if (b.dataset.unrole) { if (confirm(`Take the role away from ${b.dataset.name}?`)) changeStaff({ do: 'unrole', user: +b.dataset.unrole }, '#role-form input'); }
+  else if (b.dataset.unblock) changeStaff({ do: 'unblock', user: +b.dataset.unblock }, '#block-form input');
   else if ('unnotice' in b.dataset) changeStaff({ do: 'notice', text: '', url: '' }, '#notice-form input');
   else if (b.dataset.unmap) changeStaff({ do: 'map', week: latestWeek().key, level: b.dataset.unmap, map: '' }, '#map-form input');
   else if (b.dataset.uncup) { if (confirm(`Remove ${b.dataset.name}?`)) changeStaff({ do: 'untournament', id: +b.dataset.uncup }, '#cup-form input'); }
@@ -991,6 +994,7 @@ main.addEventListener('submit', e => {
   if (e.target.id === 'song-form') { e.preventDefault(); changeSongs({ do: 'suggest', ...Object.fromEntries(new FormData(e.target)) }, '#song-form input, [data-vote]'); return; }
   if (e.target.id === 'round-form') { e.preventDefault(); const f = e.target.elements; changeSongs({ do: 'round', date: f.date.value ? new Date(f.date.value).toISOString() : '', signups: f.signups.checked, voting: f.voting.checked, song: f.song.value }, '#round-form button'); return; }
   if (e.target.id === 'role-form') { e.preventDefault(); changeStaff({ do: 'role', ...Object.fromEntries(new FormData(e.target)) }, '#role-form input'); return; }
+  if (e.target.id === 'block-form') { e.preventDefault(); changeStaff({ do: 'block', ...Object.fromEntries(new FormData(e.target)) }, '#block-form input'); return; }
   if (e.target.id === 'feed-form') { e.preventDefault(); changeStaff({ do: 'feed', off: Object.keys(FEED_PARTS).filter(k => !e.target.elements[k].checked) }, '#feed-form button'); return; }
   if (e.target.id === 'notice-form') { e.preventDefault(); changeStaff({ do: 'notice', ...Object.fromEntries(new FormData(e.target)) }, '#notice-form input'); return; }
   if (e.target.id === 'map-form') { e.preventDefault(); changeStaff({ do: 'map', week: latestWeek().key, ...Object.fromEntries(new FormData(e.target)) }, '#map-form input'); return; }

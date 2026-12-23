@@ -1,10 +1,11 @@
 // The Feedback page: sends what someone wrote to the owner as a Discord DM, through a small bot of its own.
 // DISCORD_BOT_TOKEN=... (that bot's)   FEEDBACK_TO=... (the Discord user id that gets the DMs). The two must share a server.
 // POST { kind: 'bug' | 'idea' | 'help', text, page }. The message itself is never saved, only who sent one and when, for the limit.
+// Admins can block people on the Admin page: key 'block:<osu! id>' in the settings table.
 import { backTo, cookie, json, open, origin } from './_session.js';
 import { body, on, query } from './_events.js';
 
-export const LIMIT = 3, LIMIT_ALL = 30; // messages an hour: per person, and from everyone together
+export const LIMIT = 3, LIMIT_ALL = 10; // messages in 24 hours: per person, and from everyone together, so many accounts don't help
 const MAX = 1000; // characters
 const KINDS = { bug: ['Bug', 0xd9434f], idea: ['Idea', 0x2f7a4f], help: ['Help', 0x3f63c9] };
 
@@ -38,13 +39,17 @@ export default async function handler(req, res) {
   if (message.length > MAX) return json(res, 400, { error: `Keep it under ${MAX} characters.` });
   let row;
   try {
-    const now = Date.now(), hour = new Date(now - 36e5).toISOString();
-    [, , [row]] = await query([
+    const now = Date.now(), day = new Date(now - 864e5).toISOString();
+    let blocked;
+    [, , [blocked], [row]] = await query([
       ['CREATE TABLE IF NOT EXISTS feedback (user_id INTEGER NOT NULL, sent_at TEXT NOT NULL)'], // so there is nothing to set up by hand
-      ['DELETE FROM feedback WHERE sent_at < ?', hour],
-      ['INSERT INTO feedback (user_id, sent_at) SELECT ?, ? WHERE (SELECT count(*) FROM feedback WHERE user_id = ?) < ? AND (SELECT count(*) FROM feedback) < ? RETURNING rowid AS id', me.id, new Date(now).toISOString(), me.id, LIMIT, LIMIT_ALL],
+      // what blocked people sent doesn't use up everyone else's messages
+      ["DELETE FROM feedback WHERE sent_at < ? OR EXISTS (SELECT 1 FROM settings WHERE key = 'block:' || user_id AND value != '')", day],
+      ["SELECT 1 AS yes FROM settings WHERE key = ? AND value != ''", `block:${me.id}`],
+      ["INSERT INTO feedback (user_id, sent_at) SELECT ?, ? WHERE (SELECT count(*) FROM feedback WHERE user_id = ?) < ? AND (SELECT count(*) FROM feedback) < ? AND NOT EXISTS (SELECT 1 FROM settings WHERE key = ? AND value != '') RETURNING rowid AS id", me.id, new Date(now).toISOString(), me.id, LIMIT, LIMIT_ALL, `block:${me.id}`],
     ]);
-    if (!row) return json(res, 429, { error: 'That’s a lot of messages at once. Try again in an hour.' });
+    if (blocked) return json(res, 403, { error: 'You can’t send messages here any more.' });
+    if (!row) return json(res, 429, { error: 'That’s all the messages we take for one day. Try again tomorrow.' });
     const { id } = await discord('/users/@me/channels', { recipient_id: process.env.FEEDBACK_TO });
     await discord(`/channels/${id}/messages`, {
       allowed_mentions: { parse: [] },

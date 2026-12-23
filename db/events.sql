@@ -62,7 +62,7 @@ CREATE TABLE tournaments (
   added_at  TEXT    NOT NULL
 );
 
--- What admins set for the whole site: the notice, Discord invites and swapped weekly maps (keys in api/_events.js)
+-- What admins set for the whole site: the notice, Discord invites, swapped weekly maps and who is blocked from Feedback (keys in api/_events.js)
 CREATE TABLE settings (
   key         TEXT PRIMARY KEY,
   value       TEXT    NOT NULL,                -- '' = taken away
@@ -78,7 +78,7 @@ CREATE TABLE members (
   updated_at  TEXT    NOT NULL                 -- ISO 8601 UTC
 );
 
--- Who sent feedback in the last hour, for the limit (api/feedback.js, which also makes this table). The messages go to Discord and are not kept
+-- Who sent feedback in the last 24 hours, for the limit (api/feedback.js, which also makes this table). The messages go to Discord and are not kept
 CREATE TABLE IF NOT EXISTS feedback (
   user_id     INTEGER NOT NULL,                -- osu! id
   sent_at     TEXT    NOT NULL                 -- ISO 8601 UTC

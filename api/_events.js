@@ -42,7 +42,7 @@ export async function body(req, res) {
 }
 
 export const FEED = ['global', 'converts', 'nordic', 'milestones', 'ranked']; // the parts of the Feed admins can turn off
-// What admins set for the whole site: key 'notice', 'feed', 'server:NO' or 'week:2026-W52:easy'. An empty value takes it away.
+// What admins set for the whole site: key 'notice', 'feed', 'server:NO', 'block:123' or 'week:2026-W52:easy'. An empty value takes it away.
 export const settings = ['SELECT key, value FROM settings'];
 export const PLACES = ['NORDIC', 'NO', 'SE', 'FI', 'DK', 'IS', 'FO', 'GL', 'AX'];
 // The INVITES setting on the host, with what admins saved on top. Only ever sent to signed-in visitors.

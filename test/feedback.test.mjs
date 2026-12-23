@@ -49,15 +49,33 @@ test('needs a sign-in, JSON, a known kind and a message of a fair length', async
   assert.equal(got[1].body.embeds[0].fields, undefined); // an odd page is left out
 });
 
-test('only a few an hour, also when sent at the same time', async () => {
+test('only a few a day, also when sent at the same time', async () => {
   const all = await Promise.all(Array.from({ length: LIMIT + 3 }, () => post(user(7), hello)));
   assert.equal(all.filter(r => r.status === 200).length, LIMIT);
   assert.equal(all.filter(r => r.status === 429).length, 3);
   assert.equal((await post(user(8), hello)).status, 200);
   await query([["UPDATE feedback SET sent_at = '2026-01-01T00:00:00.000Z'"]]);
-  assert.equal((await post(user(7), hello)).status, 200); // an hour later
+  assert.equal((await post(user(7), hello)).status, 200); // a day later
   await query(Array.from({ length: LIMIT_ALL }, (_, i) => ['INSERT INTO feedback VALUES (?, ?)', 100 + i, new Date().toISOString()]));
   assert.equal((await post(user(9), hello)).status, 429);
+});
+
+test('many accounts together still can’t send more than the daily cap', async () => {
+  const all = await Promise.all(Array.from({ length: LIMIT_ALL + 8 }, (_, i) => post(user(200 + i), hello)));
+  assert.equal(all.filter(r => r.status === 200).length, LIMIT_ALL);
+  assert.equal(got.filter(g => g.url.endsWith('/messages')).length, LIMIT_ALL);
+});
+
+test('someone blocked sends nothing and uses up nobody else’s messages', async () => {
+  const block = value => query([["INSERT INTO settings VALUES ('block:7', ?, 1, '') ON CONFLICT (key) DO UPDATE SET value = excluded.value", value]]);
+  await query(Array.from({ length: LIMIT_ALL }, () => ['INSERT INTO feedback VALUES (7, ?)', new Date().toISOString()]));
+  assert.equal((await post(user(8), hello)).status, 429);
+  await block('p7');
+  assert.equal((await post(user(7), hello)).status, 403);
+  assert.equal(got.length, 0);
+  assert.equal((await post(user(8), hello)).status, 200);
+  await block('');
+  assert.equal((await post(user(7), hello)).status, 200);
 });
 
 test('a DM that fails says so, does not count, and never shows the token', async t => {

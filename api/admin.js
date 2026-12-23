@@ -1,8 +1,8 @@
 // The Admin page: roles, tournaments coming up, the notice on top of the site, Discord invites and swapped weekly maps (tables in db/events.sql).
 // GET tells anyone signed in their own role, and gives moderators and up the lists they can change.
-// Moderators can't see or change roles and Discord invites.
+// Moderators can't see or change roles, Discord invites and who is blocked from Feedback.
 // POST: { do: 'role', who: 'osu! name or profile link', role }, { do: 'unrole', user }, { do: 'tournament', name, url, date, note }, { do: 'untournament', id },
-//   { do: 'feed', off: ['converts', …] }, { do: 'notice', text, url }, { do: 'server', place, url }, { do: 'map', week, level, map: 'link, or empty for the automatic pick' }
+//   { do: 'feed', off: ['converts', …] }, { do: 'notice', text, url }, { do: 'server', place, url }, { do: 'block', who }, { do: 'unblock', user }, { do: 'map', week, level, map: 'link, or empty for the automatic pick' }
 // Only the owner (site/events.js) can make, change or remove admins, and the owner's own role can't be changed here.
 import { cookie, json, open, osu } from './_session.js';
 import { FEED, PLACES, ROLES, body, invites, looksAfter, manages, on, query, roleOf, settings, site, text } from './_events.js';
@@ -75,6 +75,15 @@ async function change(b, me, role) {
     if (!Array.isArray(b.off) || b.off.some(x => !FEED.includes(x))) return [400, 'Something is missing. Reload the page and try again.'];
     return set('feed', JSON.stringify(FEED.filter(x => b.off.includes(x))), 'Saved. Everyone sees it within a minute.');
   }
+  if (b.do === 'block') { // from sending feedback (api/feedback.js)
+    const who = text(b.who);
+    if (!who || who.length > 100) return [400, 'Write an osu! name or paste a profile link.'];
+    const p = await player(who);
+    if (!p) return [404, `osu! has no player called “${who}”. Check the spelling.`];
+    if (owners.includes(p.id)) return [409, `${p.name} is the owner.`];
+    return set(`block:${p.id}`, p.name, `${p.name} can’t send feedback any more.`);
+  }
+  if (b.do === 'unblock') return set(`block:${Number.isSafeInteger(b.user) ? b.user : 0}`, '', 'They can send feedback again.');
   if (b.do === 'server') {
     const url = text(b.url);
     if (!PLACES.includes(b.place)) return [400, 'Unknown server.'];
@@ -115,7 +124,7 @@ export default async function handler(req, res) {
       sql = [c.sql]; did = c.did;
     } else if (!looksAfter(role)) return json(res, 200, { ready: true, role });
     const [people, tournaments, saved] = (await query([...sql, ...lists])).slice(-3);
-    json(res, 200, { ready: true, role, did, tournaments, site: site(saved), ...manages(role) && { owners, people, servers: invites(saved) } });
+    json(res, 200, { ready: true, role, did, tournaments, site: site(saved), ...manages(role) && { owners, people, servers: invites(saved), blocked: saved.filter(r => r.value && r.key.startsWith('block:')).map(r => ({ id: +r.key.slice(6), name: r.value })) } });
   } catch (e) {
     console.error(e);
     json(res, 502, { ready: true, error: 'That didn’t go through. Try again in a minute.' });
