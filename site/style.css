@@ -298,6 +298,7 @@ footer { border-top: 1px solid var(--line); color: var(--soft); font-size: .875r
 .rows.years li:not(.full) .num { color: var(--ink); }
 .rows + details.rest { margin-top: .25rem; }
 .week article > a { display: block; }
+#left .diff { color: var(--ink); font-weight: 650; }
 #converts summary { cursor: pointer; font-weight: 600; padding: .6rem 0; margin-top: .75rem; }
 #done .note, #converts .note { margin-top: 1.5rem; max-width: 65ch; }
 @media (max-width: 760px) { .done-grid { grid-template-columns: minmax(0, 1fr); } .rows li { gap: .35rem .5rem; } .rows:not(.years) li { grid-template-columns: minmax(0, 1fr) auto; } .rows:not(.years) .bar { grid-row: 2; grid-column: 1 / -1; } }

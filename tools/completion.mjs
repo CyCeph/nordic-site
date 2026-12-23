@@ -2,7 +2,9 @@
 // and by the year the map was ranked, and which maps nobody has cleared yet. Converts (osu! maps played in osu!catch) are only counted.
 // Clears come from nordic_clears in Turso, filled once a month from osu!'s data dump by the farm list
 // (CyCeph/ctb-track); the list of ranked maps comes from the farm list's public API.
-// Runs after the data refresh and only does the work when there is a new dump. `node tools/completion.mjs [--force]`
+// Runs after the data refresh. The dump part only does the work when there is a new dump. `node tools/completion.mjs [--force]`
+// Between dumps, with OSU_CLIENT_ID + OSU_CLIENT_SECRET set, it also reads the osu! leaderboard (top 100) of every map still
+// left: a Nordic pass there without NoFail counts as a clear at once, lazer scores included. Saved as `board`: { map id: [countries] }.
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
@@ -46,6 +48,29 @@ export function converts(rows, day) {
   return out;
 }
 
+const NORDIC = new Set(['NO', 'SE', 'FI', 'DK', 'IS', 'FO', 'GL', 'AX']);
+// scores: a map's osu! leaderboard -> the Nordic countries with a pass on it that didn't use NoFail
+export const boardClears = scores => [...new Set(scores.filter(s => NORDIC.has(s.user?.country_code) && s.passed !== false && !s.mods?.some(m => (m.acronym ?? m) === 'NF')).map(s => s.user.country_code))].sort();
+
+async function checkBoards(out, old) {
+  const { OSU_CLIENT_ID: client_id, OSU_CLIENT_SECRET: client_secret } = process.env;
+  if (!client_id || !client_secret) return console.log('No osu! API key, skipping the leaderboard check');
+  const res = await fetch('https://osu.ppy.sh/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ client_id, client_secret, grant_type: 'client_credentials', scope: 'public' }) });
+  if (!res.ok) throw new Error(`osu! refused the API key (${res.status})`);
+  const { access_token } = await res.json(), board = {};
+  // Once seen it stays, as long as the dump still lists the map as left
+  for (const m of out.left) if (old?.board?.[m.map]) board[m.map] = old.board[m.map];
+  for (const m of out.left.filter(m => !board[m.map])) {
+    const started = Date.now();
+    const r = await fetch(`https://osu.ppy.sh/api/v2/beatmaps/${m.map}/scores?mode=fruits&limit=100`, { headers: { Authorization: `Bearer ${access_token}`, 'x-api-version': '20240529' }, signal: AbortSignal.timeout(30000) });
+    if (r.ok) { const who = boardClears((await r.json()).scores ?? []); if (who.length) board[m.map] = who; }
+    else console.log(`Leaderboard of ${m.map}: ${r.status}`);
+    await new Promise(done => setTimeout(done, Math.max(0, 1000 - (Date.now() - started)))); // osu! allows about 60 a minute
+  }
+  out.board = board;
+  console.log(`Leaderboards: ${Object.keys(board).length} of ${out.left.length} maps left have a Nordic pass`);
+}
+
 const dumpDay = name => name?.match(/^(\d{4})_(\d\d)_(\d\d)/)?.slice(1).join('-');
 
 async function main() {
@@ -53,7 +78,12 @@ async function main() {
   const old = await readFile(FILE, 'utf8').then(JSON.parse, () => null);
   const meta = Object.fromEntries(await query("SELECT key, value FROM nordic_clears_meta WHERE key IN ('dump', 'convert_dump')"));
   const day = dumpDay(meta.dump), convertDay = dumpDay(meta.convert_dump);
-  if (!day || (old?.day === day && (!convertDay || old.converts?.day === convertDay) && !process.argv.includes('--force'))) return console.log('No new dump since', old?.day);
+  if (!day || (old?.day === day && (!convertDay || old.converts?.day === convertDay) && !process.argv.includes('--force'))) {
+    if (!old) return;
+    console.log('No new dump since', old.day);
+    await checkBoards(old, old);
+    return writeFile(FILE, JSON.stringify(old));
+  }
   const clears = await query('SELECT beatmap_id, country FROM nordic_clears');
   const res = await fetch('https://track.cyceph.xyz/api/maps', { signal: AbortSignal.timeout(120000) });
   if (!res.ok) throw new Error(`Farm list ${res.status}`);
@@ -61,6 +91,7 @@ async function main() {
   if (!out.cleared) throw new Error('No clears matched the map list; keeping the old data.');
   const c = convertDay && converts(await query('SELECT scope, year, cleared, total FROM nordic_convert_totals'), convertDay);
   if (c?.cleared) out.converts = c; else if (old?.converts) out.converts = old.converts;
+  await checkBoards(out, old).catch(e => console.log('Leaderboard check failed:', e.message));
   await writeFile(FILE, JSON.stringify(out));
   console.log(`${out.cleared} of ${out.total} ranked maps and ${out.converts?.cleared ?? 'no'} of ${out.converts?.total ?? 0} converts cleared, as of ${day}`);
 }

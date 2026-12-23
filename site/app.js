@@ -257,10 +257,12 @@ function showCompletion() {
   const box = document.getElementById('done');
   if (!box) return;
   if (!done) { json('data/completion.json').then(d => { done = d; showCompletion(); }, () => { box.innerHTML = '<p class="empty">The numbers didn’t load. Refresh to try again.</p>'; }); return; }
-  // A map the site already has a Nordic top play on without NoFail counts as cleared, even if the dump is older
-  const fresh = done.left.filter(m => boards.get(m.map)?.some(s => !s.mods.includes('NF')));
+  // A map counts as cleared before the next dump if the site has a Nordic top play on it without NoFail,
+  // or the update found a Nordic pass on its osu! leaderboard
+  const by = m => new Set([...(boards.get(m.map) ?? []).filter(s => !s.mods.includes('NF')).map(s => byId.get(s.uid)?.country).filter(Boolean), ...done.board?.[m.map] ?? []]);
+  const fresh = done.left.filter(m => by(m).size);
   const left = done.left.filter(m => !fresh.includes(m)), { total } = done, cleared = done.cleared + fresh.length, countries = { ...done.countries };
-  for (const m of fresh) for (const c of new Set(boards.get(m.map).filter(s => !s.mods.includes('NF')).map(s => byId.get(s.uid).country))) countries[c] = (countries[c] ?? 0) + 1;
+  for (const m of fresh) for (const c of by(m)) countries[c] = (countries[c] ?? 0) + 1;
   const years = Object.entries(done.years).map(([y, [c, t]]) => [y, [c + fresh.filter(m => m.year === y).length, t]]).sort(([a], [b]) => a - b), open = years.find(([, [c, t]]) => c < t)?.[0];
   const upTo = years.filter(([y]) => !open || y < open).at(-1)?.[0];
   const meter = (what, x, of) => { const text = `${n(x)} of ${n(of)} ${what} cleared`; return `<div class="meter-text"><b>${text}</b><span>${pct(x, of)}</span></div>
@@ -272,16 +274,15 @@ function showCompletion() {
   const folded = list => { const last = list.filter(([, [c, t]]) => c < t)[0]?.[0], doneYears = last ? list.filter(([y]) => y < last) : []; return doneYears.length > 1 ? `${byYear(list.filter(([y]) => y >= last))}<details class="rest"><summary>Show ${esc(doneYears[0][0])}–${esc(doneYears.at(-1)[0])}</summary>${byYear(doneYears)}</details>` : byYear(list); };
   const per = matchMedia('(max-width: 620px)').matches ? 5 : 10;
   const size = view.left * per;
-  const shownLeft = left.slice(0, size), dupe = new Set(shownLeft.filter((m, i) => shownLeft.findIndex(x => x.set === m.set) !== i).map(m => m.set)); // same song twice: say which difficulty
   box.innerHTML = `${meter('ranked maps', cleared, total)}
     <div class="done-grid"><div><h3>By country</h3>${byCountry(countries, total)}</div>
     <div><h3>By year ranked</h3>${upTo ? `<p class="soft small">${open ? `Every map ranked up to ${esc(upTo)} is done.` : 'Every ranked map is done.'}</p>` : ''}${folded(years)}</div></div>
     <h3>Help us finish</h3>${left.length ? `<p class="soft small">Nobody in the Nordics has cleared these yet. Easiest first. ${n(left.length)} left.</p>
-    <ul class="list" id="left">${shownLeft.map(m => `<li>${cover(m)}<div class="map"><a href="https://osu.ppy.sh/beatmapsets/${+m.set}#fruits/${+m.map}">${esc(m.artist)} – ${esc(m.title)}${dupe.has(m.set) ? ` [${esc(m.diff)}]` : ''}</a><p>${stars(m)} ${esc(m.diff)}, ${clock(m.len)}</p></div></li>`).join('')}</ul>${left.length > size ? '<button class="btn more" data-left>Show more maps</button>' : ''}` : '<p class="empty">Every ranked map has been cleared. Well done!</p>'}
+    <ul class="list" id="left">${left.slice(0, size).map(m => `<li>${cover(m)}<div class="map"><a href="https://osu.ppy.sh/beatmapsets/${+m.set}#fruits/${+m.map}">${esc(m.artist)} – ${esc(m.title)}</a><p>${stars(m)} <b class="diff">${esc(m.diff)}</b>, ${clock(m.len)}</p></div></li>`).join('')}</ul>${left.length > size ? '<button class="btn more" data-left>Show more maps</button>' : ''}` : '<p class="empty">Every ranked map has been cleared. Well done!</p>'}
 `;
   const note = document.getElementById('done-note');
   note.hidden = false;
-  note.textContent = `Counts come from osu!’s monthly data dump of ${shortDay(new Date(done.day))}, plus Nordic top plays on this site. Passes with NoFail don’t count. The dump covers the top 10,000 players and not scores set in lazer, so the real number may be higher.`;
+  note.textContent = `Counts come from osu!’s monthly data dump of ${shortDay(new Date(done.day))}, plus Nordic top plays on this site and the osu! leaderboards of the maps still left, checked four times a day. Passes with NoFail don’t count. The dump covers the top 10,000 players and not scores set in lazer, so the real number may be higher.`;
   const c = done.converts, more = document.getElementById('converts');
   if (!c) return;
   more.hidden = false;
