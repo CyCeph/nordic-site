@@ -84,7 +84,7 @@ section > h2 + p:not(.empty) { margin-top: .35rem; max-width: 65ch; color: var(-
 
 .tools { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: start; justify-content: space-between; margin: 1.5rem 0 1rem; }
 .chips { display: flex; flex-wrap: wrap; gap: .375rem; flex: 1; min-width: min(100%, 36rem); }
-.chip, .btn, input { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; min-height: 2.75rem; padding: .4rem .875rem; }
+.chip, .btn, input, textarea { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; min-height: 2.75rem; padding: .4rem .875rem; }
 .chip, .btn { cursor: pointer; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: .4rem; text-decoration: none; transition: background .15s, border-color .15s; }
 .chip:hover, .btn:hover { background: var(--hover); border-color: var(--soft); }
 .btn:active, .chip:active { transform: translateY(1px); }
@@ -98,7 +98,8 @@ section > h2 + p:not(.empty) { margin-top: .35rem; max-width: 65ch; color: var(-
 .seg + section, .filters + section, .btn + section, .band + .wrap > section:first-child { margin-top: 2.25rem; }
 .chip[aria-pressed=true], .chip[aria-current=page], .btn.main { background: var(--action); border-color: var(--action); color: var(--on-action); }
 .btn.main:hover { filter: brightness(1.1); }
-input { border-color: var(--soft); width: 14rem; }
+input, textarea { border-color: var(--soft); width: 14rem; }
+textarea { display: block; min-height: 10rem; resize: vertical; }
 input::placeholder { color: var(--soft); opacity: 1; }
 .more { margin: 1rem auto 0; display: flex; }
 .list li[hidden] { display: none; }
@@ -217,6 +218,9 @@ tbody tr.me { background: var(--you); }
 .server b .small { display: block; font-weight: 400; }
 .loading { padding: 4rem 0; color: var(--soft); }
 footer { border-top: 1px solid var(--line); color: var(--soft); font-size: .875rem; padding: 1.5rem 0; }
+footer .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; }
+footer p { flex: 1 1 24rem; }
+footer .btn[hidden] { display: none; }
 
 @media (max-width: 860px) {
   .top .wrap { flex-wrap: wrap; gap: 0 1rem; padding-top: .5rem; }
@@ -410,7 +414,7 @@ h4 { margin: 0; font-size: 1rem; font-weight: 700; }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem 1rem; margin-top: .75rem; max-width: 36rem; }
 .fields h3 { grid-column: 1 / -1; }
 .fields label { font-size: .875rem; font-weight: 600; }
-.fields label > input:not([type=radio]) { width: 100%; margin-top: .25rem; font-weight: 400; font-size: 1rem; }
+.fields label > textarea, .fields label > input:not([type=radio]) { width: 100%; margin-top: .25rem; font-weight: 400; font-size: 1rem; }
 .fields .btn { justify-self: start; align-self: end; }
 .can { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1rem; margin-top: 1.5rem; max-width: 40rem; font-size: .9375rem; }
 .can dt { font-weight: 600; }

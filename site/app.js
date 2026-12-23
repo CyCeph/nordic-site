@@ -717,6 +717,20 @@ const pages = {
     };
   },
 
+  // The message goes to the owner as a Discord DM (api/feedback.js)
+  feedback: () => {
+    const kinds = [['bug', 'Something’s wrong'], ['idea', 'An idea'], ['help', 'I need help']], from = cameFrom();
+    return {
+      title: 'Feedback',
+      html: `<div class="wrap">${head('Feedback and support', session.feedback ? 'Found a bug, have an idea or need help? Your message goes straight to CyCeph, who runs this site.' : 'Messages aren’t switched on right now.')}
+        ${!session.feedback ? '' : !session.user ? '<a class="btn main" href="/api/login">Sign in with osu!</a><p class="soft small" style="margin-top:.6rem">So we know who to answer. We only see your osu! name, id and country.</p>'
+          : `<form id="feedback-form" class="fields wide"><fieldset class="choice"><legend>What is it about?</legend>${kinds.map(([v, label], i) => `<label><input type="radio" name="kind" value="${v}" ${i ? '' : 'checked'}><span class="chip">${label}</span></label>`).join('')}</fieldset>
+          <label>Your message<textarea name="text" required maxlength="1000"></textarea></label>
+          <p class="soft small">We send your osu! name${from ? ' and the page you came from' : ''} along. Answers come as a message on osu!.</p>
+          <button class="btn main">Send</button><p id="feedback-said" role="status"></p></form>`}</div>`,
+    };
+  },
+
   map: (q, id) => {
     const m = data.maps[id] ?? Object.values(weekly.weeks).map(w => w.maps[id]).find(Boolean);
     if (!m) return loading('plays') ? wait : missing(files.plays === 'failed' ? NOT_LOADED : 'No Nordic player has this map in their top plays.');
@@ -783,8 +797,23 @@ const need = name => asks[name] ??= (files[name] = 'loading', json(`data/${name}
 // What this page is still missing. plays.json is only useful together with players.json
 function missingFiles(name, args) {
   const who = id => { const p = byId.get(+id); return !p ? ['players', 'plays'] : p.more ? ['players', 'plays'] : []; };
-  const want = { leaderboard: ['players'], feed: ['players', 'firsts', ...feedFilter().pp ? ['plays'] : []], admin: [], map: ['players', 'plays'], player: who(args[0]), compare: args.slice(0, 2).flatMap(who), challenges: ['players', ...myId() ? who(myId()) : []] }[name] ?? (session.user && !byId.has(session.user.id) ? ['players'] : []);
+  const want = { leaderboard: ['players'], feed: ['players', 'firsts', ...feedFilter().pp ? ['plays'] : []], admin: [], feedback: [], map: ['players', 'plays'], player: who(args[0]), compare: args.slice(0, 2).flatMap(who), challenges: ['players', ...myId() ? who(myId()) : []] }[name] ?? (session.user && !byId.has(session.user.id) ? ['players'] : []);
   return [...new Set(want)].filter(loading);
+}
+
+// The page someone was on before Feedback, also after signing in there
+const cameFrom = path => { try { if (path !== undefined) sessionStorage.setItem('from', path); return sessionStorage.getItem('from') ?? ''; } catch { return ''; } };
+async function sendFeedback(form) {
+  const button = form.querySelector('button'), said = document.getElementById('feedback-said'), { kind, text } = form.elements;
+  button.disabled = true; said.className = 'soft'; said.textContent = 'Sending…';
+  let error = '';
+  try {
+    const r = await fetch('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: kind.value, text: text.value, page: cameFrom() }) });
+    if (!r.ok) error = (await r.json()).error;
+  } catch { error = 'That didn’t go through. Check your connection and try again.'; }
+  button.disabled = false; said.className = error ? 'miss' : 'soft';
+  said.textContent = error || 'Sent. Thank you!';
+  if (!error) text.value = ''; // on an error the message stays, to try again
 }
 
 let lastPath, lastQuery;
@@ -801,6 +830,7 @@ function render() {
   if (moved) { view.find = ''; view.left = 1; }
   lastQuery = query;
   lastPath = path;
+  if (name !== 'feedback') cameFrom(path || 'home');
   const want = missingFiles(name, args);
   if (want.length) Promise.all(want.map(need)).then(() => { if (path === lastPath) again(); });
   const page = (Object.hasOwn(pages, name) ? pages[name] : () => missing('That page doesn’t exist.'))(new URLSearchParams(query), ...args);
@@ -957,6 +987,7 @@ main.addEventListener('input', e => {
   if (id === 'versus' && String(p.id) !== self) location.hash = `#/compare/${self}/${p.id}`;
 });
 main.addEventListener('submit', e => {
+  if (e.target.id === 'feedback-form') { e.preventDefault(); sendFeedback(e.target); return; }
   if (e.target.id === 'song-form') { e.preventDefault(); changeSongs({ do: 'suggest', ...Object.fromEntries(new FormData(e.target)) }, '#song-form input, [data-vote]'); return; }
   if (e.target.id === 'round-form') { e.preventDefault(); const f = e.target.elements; changeSongs({ do: 'round', date: f.date.value ? new Date(f.date.value).toISOString() : '', signups: f.signups.checked, voting: f.voting.checked, song: f.song.value }, '#round-form button'); return; }
   if (e.target.id === 'role-form') { e.preventDefault(); changeStaff({ do: 'role', ...Object.fromEntries(new FormData(e.target)) }, '#role-form input'); return; }
@@ -985,6 +1016,7 @@ try {
   collect(data.scores, plays, boards);
   document.getElementById('updated').textContent = `Updated ${new Date(data.updated).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.`;
   document.getElementById('account').innerHTML = session.user ? `<a class="me-name icon" href="#/player/${session.user.id}" title="Your profile">${esc(session.user.name)}</a> <form action="/api/logout" method="post"><button class="icon">Sign out</button></form>` : session.ready ? '<a class="icon" href="/api/login">Sign in</a>' : '';
+  document.getElementById('feedback').hidden = !session.feedback;
   render();
   addEventListener('hashchange', render);
   getLive().catch(() => {});

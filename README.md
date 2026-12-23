@@ -52,3 +52,11 @@ Never put the secret or the invite links in the code.
 - `node --test` checks the sign-in and the weekly map picker.
 - Star ratings next to a play include its mods (DT, HR, EZ, HT). The refresh asks osu! for each map and mod combination once and keeps the answer in `nordic.json` under `stars`; `site/mods.js` names the combinations. The feed's newly ranked maps come from the same refresh (`ranked`).
 - Song voting (`api/event.js`) keeps suggestions and votes in its own Turso database, nordic-events (tables in `db/events.sql`). The host needs `EVENTS_URL` and `EVENTS_TOKEN`, a token that can write to that database only. Without them the page says sign-ups open soon. To try it locally: `node test/turso.mjs 4180`, then start the site with `EVENTS_URL=http://127.0.0.1:4180` and any `EVENTS_TOKEN`.
+- The Feedback page (`api/feedback.js`) sends messages to the owner as a Discord DM. It shows up once the host has all four of `EVENTS_URL`, `EVENTS_TOKEN`, `DISCORD_BOT_TOKEN` and `FEEDBACK_TO`:
+  1. On <https://discord.com/developers/applications>, make a new application just for this. On its Bot page, press Reset Token and copy the token. It needs no permissions or intents.
+  2. On its Installation page, under Default Install Settings, add the `bot` scope to Guild Install and save; without it the link adds only an app, not the bot. Then open the install link and pick Add to Server, for a server you are in, such as a private one. A bot can only DM people it shares a server with.
+  3. In that server's privacy settings, allow direct messages.
+  4. In Discord's settings, turn on Developer Mode, right-click your own name and pick Copy User ID.
+  5. On the host, set `DISCORD_BOT_TOKEN` to the token and `FEEDBACK_TO` to the id, then redeploy.
+
+  Each person can send 3 messages an hour, and everyone together 30. The messages themselves are not saved. If one doesn't arrive, the host's log has Discord's error code; 50007 means your privacy settings block the bot.

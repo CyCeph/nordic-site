@@ -77,3 +77,9 @@ CREATE TABLE members (
   listed      INTEGER NOT NULL DEFAULT 1,      -- 0 = they asked us to leave their plays out
   updated_at  TEXT    NOT NULL                 -- ISO 8601 UTC
 );
+
+-- Who sent feedback in the last hour, for the limit (api/feedback.js, which also makes this table). The messages go to Discord and are not kept
+CREATE TABLE IF NOT EXISTS feedback (
+  user_id     INTEGER NOT NULL,                -- osu! id
+  sent_at     TEXT    NOT NULL                 -- ISO 8601 UTC
+);
