@@ -1,4 +1,4 @@
-import { starKey } from './mods.js';
+import { plain, starKey } from './mods.js';
 import { ENOUGH, traitsOf } from './traits.js';
 import { next, past, topLists, tournamentsPast } from './events.js';
 import { cupNames, worldCups } from './world-cups.js';
@@ -18,7 +18,7 @@ let byId, plays, boards; // player by id, scores by player, scores by map
 let extra = { plays: new Map(), boards: new Map() }; // the same for the players outside nordic.json, see need()
 const playsOf = id => plays.get(id) ?? extra.plays.get(id) ?? [];
 let live = { ready: false }; // CatchLog's live feed from /api/live, see db/schema.sql
-const view = { country: 'all', find: '', pages: 1, by: 'pp', place: null, left: 1 };
+const view = { country: 'all', find: '', pages: 1, by: 'pp', place: null, left: 1, maps: 'next' };
 
 // ---------- helpers
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -48,6 +48,23 @@ const longDay = d => date(d, { weekday: 'long', day: 'numeric', month: 'long' })
 const shortDay = d => date(d, { day: 'numeric', month: 'short', year: 'numeric' });
 const percent = x => `${Math.round(x)}%`;
 const TRAITS = [['Stars', x => x.toFixed(2)], ['Map length', x => clock(Math.round(x))], ['No mods', percent], ['No misses', percent]]; // the order in traits.js
+// The mods a top play was set with, as one name: PF/SD and other run-enders don't count, NC is DT
+const modGroup = mods => plain(mods) ? 'No mods' : modLine((mods.match(/../g) ?? []).filter(m => !['SD', 'PF', 'MU', 'AC'].includes(m)).map(m => ({ NC: 'DT', DC: 'HT' })[m] ?? m).filter((m, i, all) => all.indexOf(m) === i).join(''));
+const modShare = list => { const c = new Map(); for (const s of list) { const g = modGroup(s.mods); c.set(g, (c.get(g) ?? 0) + 1); } return new Map([...c].map(([g, k]) => [g, k / list.length * 100])); };
+let nordicMods;
+const nordicModShare = () => {
+  if (nordicMods) return nordicMods;
+  const all = data.players.map(p => playsOf(p.id)).filter(l => l.length >= ENOUGH).map(modShare), sum = new Map();
+  for (const m of all) for (const [g, x] of m) sum.set(g, (sum.get(g) ?? 0) + x / all.length);
+  return nordicMods = sum;
+};
+const modsPart = list => {
+  const mine = [...modShare(list)].sort((a, b) => b[1] - a[1]), shown = mine.slice(0, mine.length > 4 ? 3 : 4), rest = mine.slice(shown.length).reduce((t, [, x]) => t + x, 0);
+  const parts = [...shown.map(([g, x], i) => ({ g, x, o: [1, .7, .5, .32][i] })), ...rest ? [{ g: 'Other', x: rest, other: true }] : []];
+  const avg = g => nordicModShare().get(g), say = ({ g, x }) => `${g} ${percent(x)}${avg(g) != null && g !== 'Other' ? `, Nordic average ${percent(avg(g))}` : ''}`;
+  return `<dl class="mods"><dt>Mods</dt><dd class="split" role="img" aria-label="${parts.map(say).join('; ')}">${parts.map(x => `<b class="${x.other ? 'other' : ''}" style="flex:${x.x.toFixed(1)}" title="${say(x)}"></b>`).join('')}</dd>
+    <dd><ul>${parts.map(x => `<li class="${x.other ? 'other' : ''}" style="--o:${x.o ?? 1}" title="${say(x)}">${esc(x.g)} <span>${percent(x.x)}</span></li>`).join('')}</ul></dd></dl>`;
+};
 const playstyle = list => {
   const makers = new Map();
   for (const s of list) { const name = data.maps[s.map].mapper; makers.set(name, (makers.get(name) ?? 0) + 1); }
@@ -55,7 +72,7 @@ const playstyle = list => {
   const at = (x, { min, max }) => `${Math.min(100, Math.max(0, (x - min) / (max - min || 1) * 100)).toFixed(1)}%`;
   const mine = traitsOf(list.map(s => ({ mods: s.mods, miss: s.miss, len: data.maps[s.map].len, sr: starsOf(s).sr })));
   return `<section><h2>Playstyle</h2><p>From the top ${list.length}. The line is the Nordic average.</p>
-    <dl class="style">${TRAITS.map(([label, show], i) => { const x = mine[i], scale = data.traits[i], avg = `Nordic average ${show(scale.avg)}`; return `<div><dt>${label}</dt><dd class="track" role="img" aria-label="${avg}" title="${avg}"><span><u style="left:${at(scale.avg, scale)}"></u><i style="left:${at(x, scale)}"></i></span></dd><dd>${show(x)}</dd></div>`; }).join('')}</dl>
+    <dl class="style">${TRAITS.map(([label, show], i) => label === 'No mods' ? '' : (() => { const x = mine[i], scale = data.traits[i], avg = `Nordic average ${show(scale.avg)}`; return `<div><dt>${label}</dt><dd class="track" role="img" aria-label="${avg}" title="${avg}"><span><u style="left:${at(scale.avg, scale)}"></u><i style="left:${at(x, scale)}"></i></span></dd><dd>${show(x)}</dd></div>`; })()).join('')}</dl>${modsPart(list)}
     ${made > 1 ? `<p>Most played mapper: <b>${esc(maker)}</b>, ${plural(made, 'map')}</p>` : ''}</section>`;
 };
 const whenSet = list => {
@@ -69,7 +86,7 @@ const pick = (label, now, links, changed) => `<details class="pick"><summary cla
 const picker = (id, label) => `<div class="tools"><label class="sr" for="${id}">${label}</label><input id="${id}" data-list="players" placeholder="${label}" autocomplete="off"></div>`;
 const more = (total, size, label) => total > size ? `<button class="btn more" data-more>${label}</button>` : '';
 const missing = text => ({ title: 'Not found', html: `<div class="wrap">${head('Nothing here', text)}<a href="#/leaderboard">Back to the leaderboard</a></div>` });
-// Signed in, you are your osu! account; otherwise whoever this browser picked with "Use as my view"
+// Signed in, you are your osu! account; otherwise whoever this browser picked on Home
 const myId = () => session.user?.id ?? (+store.get('me') || null);
 
 // ---------- leaderboard
@@ -122,10 +139,14 @@ function nextUp(me) {
   const near = data.players.filter(p => p !== me && playsOf(p.id).length && !APART.has(p.id)).sort((a, b) => Math.abs(a.pp - me.pp) - Math.abs(b.pp - me.pp)).slice(0, 12);
   const found = new Map();
   for (const p of near) for (const s of playsOf(p.id)) if (!have.has(s.map)) found.set(s.map, [...(found.get(s.map) ?? []), s.pp]);
+  // The 10 maps most of them share, one difficulty per song, shown best pp first
+  const songs = new Set();
   const best = [...found].map(([map, pps]) => ({ map, count: pps.length, pp: pps.sort((a, b) => a - b)[pps.length >> 1] }))
-    .filter(x => x.pp >= floor).sort((a, b) => b.count - a.count || b.pp - a.pp).slice(0, 10);
-  return `<p>Maps that the ${near.length} players closest to you in pp have in their top plays${mine.length ? ' and that aren’t in your top 100. Some you may have played, just for less pp' : '. We don’t have your own plays, so you may know some already'}.</p>
-    ${best.length ? `<ul class="list">${best.map(x => `<li>${cover(data.maps[x.map])}${mapText(x.map, data.maps[x.map], `, ${clock(data.maps[x.map].len)}`)}<div class="side"><span class="pp">about ${n(x.pp)} pp</span>${x.count} of ${near.length} have it</div></li>`).join('')}</ul>` : '<p class="empty">You already have everything the players around you have.</p>'}`;
+    .filter(x => x.pp >= floor).sort((a, b) => b.count - a.count || b.pp - a.pp)
+    .filter(x => !songs.has(data.maps[x.map].set) && songs.add(data.maps[x.map].set)).slice(0, 10).sort((a, b) => b.pp - a.pp);
+  const own = me.id === myId(), row = x => `<li>${cover(data.maps[x.map])}${mapText(x.map, data.maps[x.map], `, ${clock(data.maps[x.map].len)}`)}<div class="side"><span class="pp"><span class="opt">about </span>${n(x.pp)} pp</span>${x.count} of ${near.length} nearby</div></li>`, ul = l => `<ul class="list">${l.map(row).join('')}</ul>`;
+  return `<p>Maps the ${near.length} players nearest ${own ? 'your' : `${esc(me.name)}’s`} pp have in their top plays, and ${own ? 'you don’t' : `${esc(me.name)} doesn’t`}.</p>
+    ${best.length ? `${ul(best.slice(0, 5))}${best.length > 5 ? `<details class="rest"><summary>Show ${best.length - 5} more</summary>${ul(best.slice(5))}</details>` : ''}` : `<p class="empty">${own ? 'You already have' : `${esc(me.name)} already has`} everything the players nearby have.</p>`}`;
 }
 
 // ---------- CyCeph's farm list (track.cyceph.xyz): scores how often a map + mod gets FC'd for its pp
@@ -499,7 +520,7 @@ const pages = {
   },
 
   challenges: () => {
-    const key = Object.keys(weekly.weeks).sort().pop(), week = weekly.weeks[key], me = byId.get(myId());
+    const key = Object.keys(weekly.weeks).sort().pop(), week = weekly.weeks[key];
     const card = ({ level, map }) => {
       const m = week.maps[map], s = week.scores.map(score).filter(s => s.map === map && byId.has(s.uid)).sort((a, b) => b.acc - a.acc);
       return `<article><img src="https://assets.ppy.sh/beatmaps/${m.set}/covers/card.jpg" alt=""><h3>${LEVEL[level]}</h3>${mapText(map, m, `, ${clock(m.len)}`)}
@@ -509,7 +530,6 @@ const pages = {
       title: 'Challenges',
       html: `<div class="wrap">${head('Challenges')}
         <section><h2>Maps of week ${+key.slice(6)}</h2><p>Pass without NoFail to get on the list. Best accuracy wins. New maps every Monday.</p><div class="week">${week.picks.map(card).join('')}</div></section>
-        <section><h2>${me ? `Next up for ${esc(me.name)}` : 'Next up for you'}</h2>${me ? nextUp(me) : `<p>Tell us who you are to get maps that players around your level have in their top plays and you don’t.</p>${picker('claim', 'Your osu! name')}`}</section>
         <section><h2>Every ranked map, together</h2><div id="done"><p class="soft">Loading…</p></div></section>
         <section id="converts" hidden></section>
 </div>`,
@@ -624,18 +644,22 @@ const pages = {
   player: (q, id) => {
     const p = byId.get(+id);
     if (!p) return loading('players') ? wait : missing(files.players === 'failed' ? NOT_LOADED : 'That player isn’t in the top 1 000 of a Nordic country.');
-    const list = playsOf(p.id), mine = p.id === myId(), size = view.pages * 20;
+    const list = playsOf(p.id), mine = p.id === myId(), size = view.pages * 10;
     const facts = { ...!p.below && { 'In the Nordics': `#${n(p.nordic)}` }, ...p.rank && { [`In ${inCountry(p.country)}`]: `#${n(p.rank)}` }, pp: n(p.pp), Accuracy: `${p.acc.toFixed(2)}%`, Plays: n(p.plays), ...p.firsts && !site.feedOff.includes('global') && { [p.firsts === 1 ? 'Global #1' : 'Global #1s']: n(p.firsts) } };
     return {
       title: p.name,
-      html: `<div class="wrap"><div class="profile"><img src="https://a.ppy.sh/${p.id}" alt="" width="96" height="96"><div><h1>${marked(p)}</h1><p>${place(p.country)}</p></div>
-        <div class="actions">${session.user || APART.has(p.id) ? '' : `<button class="btn" data-me="${mine ? '' : p.id}">${mine ? 'Stop using as my view' : 'Use as my view'}</button>`}<a class="btn" href="https://osu.ppy.sh/users/${p.id}/fruits">osu! profile</a>
-        ${session.user || APART.has(p.id) ? '' : `<p class="note">Saved in this browser only.${session.ready ? ' <a href="/api/login">Sign in</a> to make it yours for real.' : ''}</p>`}</div></div>
+      html: `<div class="wrap"><div class="two"><aside class="side-col">
+        <div class="ident"><img src="https://a.ppy.sh/${p.id}" alt="" width="72" height="72"><div><h1>${marked(p)}</h1><p>${place(p.country)}</p></div></div>
+        <div class="actions"><a class="btn" href="https://osu.ppy.sh/users/${p.id}/fruits">osu! profile</a></div>
         ${ABOUT[p.id] ? `<p class="about">${ABOUT[p.id]}</p>` : ''}
         <dl class="facts">${Object.entries(facts).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
-        ${list.length >= ENOUGH ? `<div class="traits">${playstyle(list)}${whenSet(list)}</div>` : ''}
+        ${list.length >= ENOUGH ? playstyle(list) + whenSet(list) : ''}
+      </aside><div class="main-col">
         <section><h2>Top plays</h2>${list.length ? `${picker('versus', 'Compare with…')}<ul class="list">${list.slice(0, size).map(s => `<li>${cover(data.maps[s.map])}${mapText(s.map, data.maps[s.map], `, ${scoreLine(s)}`, starsOf(s))}<div class="side"><span class="pp">${n(s.pp)} pp</span><span class="opt">${shortDay(s.date)}</span></div></li>`).join('')}</ul>${more(list.length, size, 'Show more plays')}` : noPlays(p)}${listing(p)}</section>
-        ${list.length >= ENOUGH ? `<section><h2>Farm picks for ${esc(p.name)}</h2><p>Map and mod combos around ${mine ? 'your' : 'their'} top plays that players FC far more often than others worth the same pp.</p><div id="farm" role="status"><p class="empty">Loading farm picks…</p></div></section>` : ''}</div>`,
+        ${list.length >= ENOUGH ? `<section><h2>Maps to try</h2><div class="seg" role="group" aria-label="Maps to try">${[['next', 'Next up'], ['farm', 'Farm picks']].map(([k, label]) => `<button class="chip" type="button" data-maps="${k}" aria-pressed="${view.maps === k}">${label}</button>`).join('')}</div>
+          <div id="m-next"${view.maps === 'next' ? '' : ' hidden'}>${nextUp(p)}</div>
+          <div id="m-farm"${view.maps === 'farm' ? '' : ' hidden'}><p>Map and mod combos around ${mine ? 'your' : 'their'} top plays that players FC far more often than others worth the same pp.</p><div id="farm" role="status"><p class="empty">Loading farm picks…</p></div></div></section>` : ''}
+      </div></div></div>`,
       after: list.length >= ENOUGH && (() => showFarmPicks(p)),
     };
   },
@@ -891,7 +915,7 @@ main.addEventListener('click', e => {
   else if ('left' in b.dataset) { view.left++; showCompletion(); main.querySelector(`#left li:nth-child(${(view.left - 1) * 10 + 1}) a`)?.focus({ preventScroll: true }); }
   else if ('listed' in b.dataset) setListed(b);
   else if ('more' in b.dataset) { view.pages++; render(); main.querySelector('[data-more]')?.focus({ preventScroll: true }); }
-  else if ('me' in b.dataset) { store.set('me', b.dataset.me); render(); main.querySelector('[data-me]').focus(); }
+  else if (b.dataset.maps) { view.maps = b.dataset.maps; for (const x of main.querySelectorAll('[data-maps]')) { x.setAttribute('aria-pressed', x === b); main.querySelector(`#m-${x.dataset.maps}`).hidden = x !== b; } }
 });
 main.addEventListener('input', e => {
   if (e.target.dataset.list && e.detail !== 'chosen') openOptions(e.target);
@@ -899,7 +923,6 @@ main.addEventListener('input', e => {
   if (id === 'find') { view.find = value; view.pages = 1; document.getElementById('rows').innerHTML = board(); return; }
   const p = data.players.find(p => p.name.toLowerCase() === value.trim().toLowerCase());
   if (!p) return;
-  if (id === 'claim') { store.set('me', p.id); render(); }
   const self = location.hash.split('/')[2];
   if (id === 'versus' && String(p.id) !== self) location.hash = `#/compare/${self}/${p.id}`;
 });

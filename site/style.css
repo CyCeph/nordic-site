@@ -143,35 +143,53 @@ tbody tr.me { background: var(--you); }
 .week ol { padding: 0; list-style: none; border-top: 1px solid var(--line); margin-top: .5rem; }
 .week ol li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .5rem 0; border-bottom: 1px solid var(--line); }
 
-.profile { display: grid; grid-template-columns: auto minmax(10rem, 1fr) auto; gap: 1.25rem; align-items: center; padding: 2.75rem 0 1.5rem; }
-.profile h1 { overflow-wrap: anywhere; }
-@media (max-width: 620px) { .profile { grid-template-columns: auto minmax(0, 1fr); } .profile .actions { max-width: none; grid-column: 1 / -1; margin-left: 0; justify-content: flex-start; } .actions .note { text-align: left; } }
-.about { max-width: 65ch; margin: 0 0 1.5rem; }
-.profile > img { width: 6rem; height: 6rem; border-radius: 12px; object-fit: cover; background: var(--line); }
-.actions { max-width: 22rem; margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
-.actions .note { flex: 1 0 100%; margin: 0; text-align: right; font-size: .85rem; color: var(--soft); }
-.facts { display: flex; flex-wrap: wrap; gap: .75rem 2.5rem; padding: 1rem 0; margin: 0 0 2rem; border-block: 1px solid var(--line); }
+.about { max-width: 65ch; margin: 0; }
+/* profile: who they are on the left, staying in view; their lists on the right */
+.two { display: grid; grid-template-columns: 19rem minmax(0, 1fr); gap: 3.5rem; align-items: start; padding-top: 2.5rem; }
+.side-col { display: grid; gap: 1.5rem; }
+@media (min-width: 861px) and (min-height: 1050px) { .side-col { position: sticky; top: 1.5rem; } }
+.side-col section { margin: 0; }
+.side-col h2 { font-size: 1.05rem; }
+.ident { display: flex; gap: 1rem; align-items: center; }
+.ident > img { width: 4.5rem; height: 4.5rem; flex: none; border-radius: 12px; object-fit: cover; background: var(--line); }
+.ident h1 { font-size: 2rem; overflow-wrap: anywhere; }
+.ident p { margin: 0; }
+.actions { display: flex; gap: .5rem; }
+.actions .btn { flex: 1; }
+.main-col > section:first-child { margin-top: 0; }
+.main-col > section:first-child h2 { margin-top: .25rem; }
+@media (max-width: 860px) { .two { grid-template-columns: minmax(0, 1fr); gap: 2.5rem; padding-top: 1.75rem; } .side-col { position: static; } }
+.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem .75rem; padding: 1rem 0; margin: 0; border-block: 1px solid var(--line); }
 .facts div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
 .facts dt { font-size: .875rem; color: var(--soft); }
 .facts dd { margin: 0; font-weight: 750; font-size: 1.125rem; }
 
 /* what the top plays say about a player */
-.traits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3rem 3.5rem; margin-bottom: 3rem; }
-.traits section { display: flex; flex-direction: column; margin: 0; }
-.style { display: grid; gap: 1.1rem; margin: 1.25rem 0; }
-.style div { display: grid; grid-template-columns: 6rem minmax(0, 1fr) 3rem; gap: 1rem; align-items: center; }
+.style { display: grid; gap: .8rem; margin: .9rem 0; }
+.style div { display: grid; grid-template-columns: 5.25rem minmax(0, 1fr) 2.75rem; gap: .6rem; align-items: center; font-size: .9375rem; }
+/* the mods in the top plays, as one split bar */
+.mods { margin: 0 0 .9rem; }
+.mods dt { font-size: .9375rem; margin-bottom: .45rem; }
+.mods dd { margin: 0; }
+.mods .split { display: flex; height: .5rem; gap: 2px; border-radius: 99px; overflow: hidden; background: var(--line); }
+.split b { background: var(--action); }
+.split b:nth-child(2) { opacity: .7; } .split b:nth-child(3) { opacity: .5; } .split b:nth-child(4) { opacity: .32; } .split b.other { opacity: 1; background: var(--soft); }
+.mods ul { display: flex; flex-wrap: wrap; gap: .3rem 1rem; margin: .6rem 0 0; padding: 0; list-style: none; font-size: .875rem; }
+.mods li { display: flex; align-items: center; gap: .4rem; }
+.mods li::before { content: ''; width: .6rem; height: .6rem; border-radius: 2px; background: var(--action); opacity: var(--o, 1); }
+.mods li.other::before { opacity: 1; background: var(--soft); }
+.mods li span { color: var(--soft); }
 .style dd { margin: 0; font-weight: 750; text-align: right; }
 .style .track { height: .5rem; padding-inline: .5rem; border-radius: 99px; background: var(--line); }
 .track span { position: relative; display: block; height: 100%; }
 .track i, .track u { position: absolute; top: 50%; transform: translate(-50%, -50%); }
 .track i { width: 1rem; height: 1rem; border-radius: 50%; background: var(--action); }
 .track u { width: 2px; height: 1.15rem; background: var(--soft); }
-.when { display: flex; gap: .4rem; height: 12rem; margin: 1.25rem 0 0; padding: 0; list-style: none; }
-.when li { display: flex; flex: 1; max-width: 5rem; flex-direction: column; justify-content: flex-end; min-width: 0; font-size: .875rem; text-align: center; }
+.when { display: flex; gap: .25rem; height: 7.5rem; margin: .9rem 0 0; padding: 0; list-style: none; }
+.when li { display: flex; flex: 1; max-width: 5rem; flex-direction: column; justify-content: flex-end; min-width: 0; font-size: .75rem; text-align: center; }
 .when i { flex: none; height: calc((100% - 3rem) * var(--part)); min-height: 3px; border-radius: 5px 5px 0 0; background: var(--action); }
 .when .none { background: var(--line); border-radius: 0; }
 .when span { padding-top: .3rem; color: var(--soft); }
-@media (max-width: 960px) { .traits { grid-template-columns: minmax(0, 1fr); gap: 2.5rem; } }
 @media (max-width: 350px) { .when { gap: .15rem; } .when li { font-size: .75rem; } .style div { gap: .75rem; } }
 .back { display: inline-block; margin-top: 1.5rem; }
 
@@ -222,9 +240,6 @@ footer { border-top: 1px solid var(--line); color: var(--soft); font-size: .875r
   .picks .chip { padding-inline: .6rem; gap: .3rem; }
   th, td { padding-inline: .625rem; }
   .pos { width: 2.5rem; }
-  .actions { margin: 0; width: 100%; }
-  .actions > .btn { flex: 1; }
-  .actions .note { text-align: left; }
   .lineups li { grid-template-columns: 1fr; }
   .names { grid-column: 1; }
   .cover { width: 3rem; }
