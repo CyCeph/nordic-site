@@ -25,7 +25,13 @@ Never put the secret or the invite links in the code.
 ## Changing things
 
 - **Admin page** (`#/admin`, linked in the header for admins): a notice on every page and how the site is doing, roles (admin, event organizer, moderator), swapping a weekly map, the speedmapping round, tournaments coming up, and Discord invites. The owner is `owners` in `site/events.js`; only the owner can add or remove admins. Moderators see the page too, without roles and Discord invites. The server reads roles from nordic-events on every request, so a change counts at once. Invites saved here win over the `INVITES` setting. The data refresh reads `/api/site` so passes on a swapped map count.
-- **Speedmapping:** admins and event organizers set the next round's date, open or close sign-ups and song voting and name the winner under “Manage round” on the Events page, and can add any number of songs. Players join the round there, and only those who joined can vote. The site shows only the counts, never who voted for what. Both start closed. Finished rounds are in `site/events.js`. When a round is over, move it to `past` and raise `round`: the new round starts with an empty vote.
+- **Speedmapping:** admins and event organizers run the round under “Manage round” on the Events page. Players join there, and only those who joined can suggest a song and vote. The site shows only the counts, never who voted for what. A new round starts with everything closed. In order:
+  1. Set the date and open sign-ups and song suggestions. Organizers can add any number of songs, also while suggestions are closed.
+  2. Close suggestions and open voting. Both can be open at once too.
+  3. Fill in the winning song, which closes both, and paste the link to the starter file when mapping starts.
+  4. When the set is on osu!, paste its link under “Finish the round”, check who mapped each difficulty and finish. The round moves to Earlier rounds and the next one opens by itself. “Reopen” takes that back.
+
+  Rounds 1 to 4 are in `site/events.js`. Later ones are in the `settings` table of nordic-events, under `finished:5` and so on, so there is nothing to edit or deploy.
 - **World Cup results:** add each new osu!catch World Cup to `worldCups` in `site/world-cups.js`, and any new names to `cupNames`.
 - **Tournament history:** add finished tournaments to `tournamentsPast` in `site/events.js`.
 - **Top players by vote:** edit `topLists` in `site/events.js`; the comment there says how the votes were counted.

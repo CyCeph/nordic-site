@@ -8,15 +8,31 @@ import { next, past } from '../site/events.js';
 import { turso } from './turso.mjs';
 
 const listen = s => new Promise(r => s.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${s.address().port}`)));
-const db = turso(), site = createServer(event), wasOpen = next.voting;
+// Set 700 was uploaded by one person, whom osu! then names for every difficulty; in set 701 the mappers are filled in
+const map = (id, sr, version, owner, mode = 'fruits') => ({ id, mode, convert: false, difficulty_rating: sr, version, user_id: owner, owners: [{ id: owner, username: `p${owner}` }] });
+const set = (id, beatmaps) => ({ id, artist: 'Ar', title: `Set ${id}`, creator: 'p2', user_id: 2, submitted_date: '2027-01-17T01:00:00Z', beatmaps });
+const sets = {
+  700: set(700, [map(72, 5.996, 'P1\'s Rain', 2), map(71, 3.2, 'kiwi was here', 2), map(73, 6.5, 'Leinou\'s Sacrifice of p1', 2), map(74, 7, 'Nobody\'s Hard', 2), map(75, 1, '[4K] x', 2, 'mania')]),
+  701: set(701, [map(81, 4, 'p1\'s joke by someone else', 3), map(82, 5, 'Mine', 2)]),
+  702: set(702, [map(91, 4, '4K', 2, 'mania')]),
+};
+let asked = 0;
+const osu = createServer((req, res) => {
+  asked++;
+  if (req.url === '/oauth/token') return res.end('{"access_token":"t"}');
+  const s = sets[req.url.match(/^\/api\/v2\/beatmapsets\/(\d+)$/)?.[1]];
+  res.writeHead(s ? 200 : req.url.endsWith('/500') ? 500 : 404); res.end(JSON.stringify(s ?? {}));
+});
+const db = turso(), site = createServer(event), was = { ...next };
 let base;
-test.before(async () => { next.voting = next.signups = true; Object.assign(process.env, { OSU_CLIENT_ID: '1', OSU_CLIENT_SECRET: 't', SESSION_SECRET: 'x'.repeat(32), EVENTS_TOKEN: 't', EVENTS_URL: await listen(db) }); base = await listen(site); await role(4023183, 'moderator'); });
+test.before(async () => { next.voting = next.signups = next.suggestions = true; Object.assign(process.env, { OSU_URL: await listen(osu), OSU_CLIENT_ID: '1', OSU_CLIENT_SECRET: 't', SESSION_SECRET: 'x'.repeat(32), EVENTS_TOKEN: 't', EVENTS_URL: await listen(db) }); base = await listen(site); await role(4023183, 'moderator'); });
 const role = (id, r) => query([r ? ["INSERT INTO roles VALUES (?, 'p', ?, 1, '')", id, r] : ['DELETE FROM roles WHERE user_id = ?', id]]);
-test.after(() => { next.voting = next.signups = wasOpen; db.close(); site.close(); });
+test.after(() => { Object.assign(next, was); db.close(); osu.close(); site.close(); });
 
 const user = (id, country = 'NO') => `session=${seal({ id, name: `p${id}`, country }, 60)}`;
 const get = async (cookie = '') => (await fetch(base, { headers: { cookie } })).json();
 const post = async (cookie, body, type = 'application/json') => { const r = await fetch(base, { method: 'POST', headers: { cookie, 'Content-Type': type }, body: JSON.stringify(body) }); return { status: r.status, ...await r.json() }; };
+const settle = (cookie, b = {}) => post(cookie, { do: 'round', round: next.round, date: '', signups: false, suggestions: false, voting: false, song: '', file: '', ...b });
 const song = (title, url) => ({ do: 'suggest', artist: 'A', title, url });
 
 test('voting needs a sign-in, JSON, and a Nordic player or an earlier mapper', async () => {
@@ -62,38 +78,38 @@ test('only the one who suggested it or an admin can remove a song', async () => 
 });
 
 test('nothing changes once voting is closed', async () => {
-  next.voting = false;
+  next.voting = next.suggestions = false;
   assert.equal((await post(user(1), song('Late'))).status, 409);
-  next.voting = true;
+  next.voting = next.suggestions = true;
 });
 
 test('only admins can change the round, and what they save decides if voting is open', async () => {
-  const admin = user(4586304), round = { do: 'round', date: '2027-01-16T18:00:00.000Z', signups: false, voting: false, song: '' };
+  const admin = user(4586304), round = { do: 'round', round: next.round, date: '2027-01-16T18:00:00.000Z', signups: false, suggestions: false, voting: false, song: '', file: '' };
   assert.equal((await post('', round)).status, 401);
   for (const id of [1, 4023183]) assert.equal((await post(user(id), round)).status, 403);
   assert.deepEqual([(await get(user(4023183))).admin, (await get(user(4023183))).removes, (await get(admin)).admin], [false, true, true]);
-  for (const bad of [{ date: 'soon' }, { date: '2027-02-31T18:00:00.000Z' }, { date: null }, { voting: 'yes' }, { signups: undefined }, { song: 'x'.repeat(201) }]) assert.equal((await post(admin, { ...round, ...bad })).status, 400);
-  assert.deepEqual((await get()).now, { date: next.date, signups: true, voting: true, song: next.song });
+  for (const bad of [{ date: 'soon' }, { date: '2027-02-31T18:00:00.000Z' }, { date: null }, { voting: 'yes' }, { signups: undefined }, { suggestions: undefined }, { file: 'http://x.com/a.osz' }, { file: 'javascript:alert(1)' }, { file: `https://x.com/${'x'.repeat(500)}` }, { song: 'x'.repeat(201) }]) assert.equal((await post(admin, { ...round, ...bad })).status, 400);
+  assert.deepEqual((await get()).now, { date: next.date, signups: true, voting: true, song: next.song, suggestions: true, file: null });
 
   await post(user(5), song('Keep'));
-  assert.deepEqual((await post(admin, round)).now, { date: round.date, signups: false, voting: false, song: null });
+  assert.deepEqual((await post(admin, round)).now, { date: round.date, signups: false, voting: false, song: null, suggestions: false, file: null });
   const { id } = (await get()).songs[0];
   for (const b of [song('Late'), { do: 'vote', song: id, on: true }]) assert.equal((await post(user(6), b)).status, 409);
   assert.equal((await post(user(5), { do: 'remove', song: id })).status, 409);
-  assert.deepEqual((await post(admin, { ...round, date: '', voting: true })).now, { date: null, signups: false, voting: true, song: null });
+  assert.deepEqual((await post(admin, { ...round, date: '', voting: true })).now, { date: null, signups: false, voting: true, song: null, suggestions: false, file: null });
   assert.equal((await post(user(6), { do: 'vote', song: id, on: true })).songs[0].votes, 1);
-  assert.deepEqual((await post(admin, { ...round, voting: true, song: 'A – Keep' })).now, { date: round.date, signups: false, voting: false, song: 'A – Keep' });
+  assert.deepEqual((await post(admin, { ...round, voting: true, suggestions: true, song: 'A – Keep', file: 'https://discord.com/channels/1/2/3' })).now, { date: round.date, signups: false, voting: false, song: 'A – Keep', suggestions: false, file: 'https://discord.com/channels/1/2/3' });
   assert.deepEqual((await post(user(4023183), { do: 'remove', song: id })).songs, []);
 });
 
 test('admins add any number of songs, and only votes from people taking part count', async () => {
   const admin = user(4586304), votes = async t => (await get()).songs.find(s => s.title === t)?.votes;
-  await post(admin, { do: 'round', date: '', signups: false, voting: false, song: '' });
+  await settle(admin, { signups: false, voting: false });
   assert.equal((await post(user(7), { do: 'join', on: true })).status, 409); // locked until someone opens it
   assert.equal((await get()).people.some(p => p.id === 7), false);
   for (const t of ['One', 'Two']) assert.equal((await post(admin, song(t))).status, 200); // also before voting opens
   assert.deepEqual([await votes('One'), await votes('Two')], [0, 0]);
-  await post(admin, { do: 'round', date: '', signups: true, voting: true, song: '' });
+  await settle(admin, { signups: true, voting: true });
   const { id } = (await get()).songs.find(s => s.title === 'One'), up = { do: 'vote', song: id, on: true };
   assert.equal((await post(admin, up)).status, 403); // the manager votes only when taking part
   assert.equal((await post(admin, { do: 'join', on: true })).taking, true);
@@ -116,7 +132,7 @@ test('admins add any number of songs, and only votes from people taking part cou
 });
 
 test('an event organizer can open and close sign-ups', async () => {
-  const set = signups => post(user(8), { do: 'round', date: '', signups, voting: false, song: '' });
+  const set = signups => settle(user(8), { signups });
   assert.equal((await set(true)).status, 403);
   await role(8, 'organizer');
   try {
@@ -136,7 +152,7 @@ test('nobody is told who voted, not even an admin', async () => {
 test('a moderator can take people off the round and let them back, but not run it', async () => {
   const mod = user(4023183), names = async c => (await get(c)).people.map(p => [p.id, p.removed]);
   await role(8, 'organizer');
-  await post(user(8), { do: 'round', date: '', signups: true, voting: true, song: '' });
+  await settle(user(8), { signups: true, voting: true });
   await post(user(20), { do: 'join', on: true });
   assert.equal((await post(user(21), { do: 'let', user: 20, on: false })).status, 403);
   assert.equal((await post(mod, { do: 'let', user: 20, on: false })).status, 200);
@@ -144,6 +160,62 @@ test('a moderator can take people off the round and let them back, but not run i
   assert.deepEqual((await names(mod)).find(([id]) => id === 20), [20, 1]);
   assert.equal((await post(mod, { do: 'let', user: 20, on: true })).status, 200);
   assert.ok((await names('')).some(([id]) => id === 20));
-  assert.equal((await post(mod, { do: 'round', date: '', signups: false, voting: false, song: '' })).status, 403);
+  assert.equal((await settle(mod, { signups: false, voting: false })).status, 403);
+  await role(8);
+});
+
+test('suggestions have their own switch, so they can be collected before the vote', async () => {
+  const admin = user(4586304), late = song('Collected');
+  await settle(admin, { signups: true, suggestions: true });
+  assert.equal((await post(user(30), late)).status, 403); // hasn't joined
+  await post(user(30), { do: 'join', on: true });
+  const r = await post(user(30), late), { id } = r.songs.find(s => s.title === 'Collected');
+  assert.equal((await post(user(30), { do: 'vote', song: id, on: true })).status, 409);
+  await settle(admin, { signups: true, voting: true });
+  await post(user(31), { do: 'join', on: true });
+  assert.equal((await post(user(31), song('Too late'))).status, 409);
+  assert.equal((await post(user(31), { do: 'vote', song: id, on: true })).songs.find(s => s.id === id).votes, 1);
+  await settle(admin, { signups: true, suggestions: true });
+  assert.equal((await post(user(30), { do: 'remove', song: id })).songs.some(s => s.id === id), false); // you can change your mind while they're collected
+  // a round saved before the switch existed took suggestions while voting was open
+  await query([["DELETE FROM settings WHERE key = ?", `round:${next.round}`], ['UPDATE rounds SET voting = 1']]);
+  assert.equal((await get()).now.suggestions, true);
+});
+
+test('an organizer finishes a round from its osu! link, and can take it back', async () => {
+  const boss = user(8), no = next.round, link = id => `https://osu.ppy.sh/beatmapsets/${id}#fruits/1`, look = (set, round = no) => post(boss, { do: 'look', round, set });
+  const finish = (mappers, set = link(700), round = no) => post(boss, { do: 'finish', round, set, mappers });
+  await role(8, 'organizer');
+  await settle(boss, { date: '2027-01-16T18:00:00.000Z', signups: true });
+  for (const id of [1, 40]) await post(user(id), { do: 'join', on: true });
+  const before = asked;
+  for (const c of [user(1), user(4023183)]) for (const b of [{ do: 'look' }, { do: 'finish' }, { do: 'reopen' }]) assert.equal((await post(c, { ...b, round: no, set: link(700) })).status, 403);
+  for (const [set, status] of [['https://evil.com/beatmapsets/700', 400], ['', 400], [link(past[0].set), 409]]) assert.equal((await look(set)).status, status);
+  assert.equal(asked, before); // osu! isn't asked for any of those
+  for (const [set, status] of [[link(702), 400], [link(404), 404], [link(500), 502]]) assert.equal((await look(set)).status, status);
+
+  const { found } = await look(link(700)), jonne = past.flatMap(r => r.maps).find(m => m[3].startsWith('Leinou'))[1];
+  assert.deepEqual(found.maps, [{ id: 71, diff: 'kiwi was here', sr: 3.2, mapper: 0 }, { id: 72, diff: 'P1\'s Rain', sr: 6, mapper: 1 }, { id: 73, diff: 'Leinou\'s Sacrifice of p1', sr: 6.5, mapper: jonne }, { id: 74, diff: 'Nobody\'s Hard', sr: 7, mapper: 0 }]);
+  assert.deepEqual((await look(link(701))).found.maps.map(m => m.mapper), [3, 2]); // osu! knows better than the name
+  assert.deepEqual((await get()).finished, []); // looking changes nothing
+
+  for (const bad of [undefined, {}, { 71: 2, 72: 1, 73: jonne }, { 71: 2, 72: 1, 73: jonne, 74: 999 }]) assert.equal((await finish(bad)).status, 400);
+  const done = await finish({ 71: 2, 72: 1, 73: jonne, 74: 40 });
+  assert.deepEqual([done.round, done.now, done.people, done.songs, done.reopen], [no + 1, { date: null, signups: false, voting: false, song: null, suggestions: false, file: null }, [], [], no]);
+  assert.deepEqual((await get()).finished, [{ round: no, date: '2027-01-16', artist: 'Ar', title: 'Set 700', set: 700, maps: [[71, 2, 'p2', 'kiwi was here', 3.2], [72, 1, 'p1', 'P1\'s Rain', 6], [73, jonne, 'ES Jonne', 'Leinou\'s Sacrifice of p1', 6.5], [74, 40, 'p40', 'Nobody\'s Hard', 7]] }]);
+  assert.equal((await get()).reopen, undefined);
+  assert.equal((await post(user(1, 'US'), { do: 'join', on: false })).status, 200); // mapped in it, so may join from anywhere now
+
+  // a tab left open on the old round can't touch the new one
+  assert.equal((await finish({ 71: 2, 72: 1, 73: jonne, 74: 40 })).status, 409);
+  assert.equal((await settle(boss, { signups: true })).status, 409);
+  assert.equal((await look(link(700), no + 1)).status, 409); // already used
+  assert.equal((await settle(boss, { round: no + 1, signups: true })).now.signups, true);
+
+  assert.equal((await post(boss, { do: 'reopen', round: no })).status, 409);
+  const back = await post(boss, { do: 'reopen', round: no + 1 });
+  assert.deepEqual([back.round, back.finished, back.reopen, back.now.date, back.people.some(p => p.id === 40)], [no, [], null, '2027-01-16T18:00:00.000Z', true]);
+  assert.equal((await post(boss, { do: 'reopen', round: no })).status, 409); // nothing left to take back
+  assert.equal((await post(user(1, 'US'), { do: 'join', on: false })).status, 403);
   await role(8);
 });

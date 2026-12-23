@@ -4,7 +4,7 @@
 // POST: { do: 'role', who: 'osu! name or profile link', role }, { do: 'unrole', user }, { do: 'tournament', name, url, date, note }, { do: 'untournament', id },
 //   { do: 'feed', off: ['converts', …] }, { do: 'notice', text, url }, { do: 'server', place, url }, { do: 'block', who }, { do: 'unblock', user }, { do: 'map', week, level, map: 'link, or empty for the automatic pick' }
 // Only the owner (site/events.js) can make, change or remove admins, and the owner's own role can't be changed here.
-import { cookie, json, open, osu } from './_session.js';
+import { askOsu, cookie, json, open } from './_session.js';
 import { FEED, PLACES, ROLES, body, invites, looksAfter, manages, on, query, roleOf, settings, site, text } from './_events.js';
 import { owners } from '../site/events.js';
 
@@ -21,16 +21,6 @@ async function player(who) {
   const id = key && /^\d+$/.test(key) ? key : `@${key ? decodeURIComponent(key) : who}`; // a name can be all digits too
   const u = await askOsu(`users/${encodeURIComponent(id)}/fruits`);
   return u && { id: u.id, name: u.username };
-}
-// null when osu! doesn't have it
-async function askOsu(path) {
-  const headers = { 'Content-Type': 'application/json', Accept: 'application/json' }, signal = AbortSignal.timeout(8000);
-  const t = await fetch(`${osu()}/oauth/token`, { method: 'POST', headers, signal, body: JSON.stringify({ client_id: process.env.OSU_CLIENT_ID, client_secret: process.env.OSU_CLIENT_SECRET, grant_type: 'client_credentials', scope: 'public' }) });
-  if (!t.ok) throw new Error(`osu! token ${t.status}`);
-  const u = await fetch(`${osu()}/api/v2/${path}`, { headers: { ...headers, Authorization: `Bearer ${(await t.json()).access_token}` }, signal });
-  if (u.status === 404) return null;
-  if (!u.ok) throw new Error(`osu! ${path} ${u.status}`);
-  return u.json();
 }
 
 const web = url => url.length <= 300 && URL.canParse(url) && new URL(url).protocol === 'https:';

@@ -1,19 +1,21 @@
-// The speedmapping event: edit this file to announce a round, open or close voting, or add a finished round.
+// The speedmapping event. Organizers run and finish rounds on the website; this file holds the starting values and the rounds finished before that.
 // Used by the page and by api/event.js, so the server knows which round is open and who may take part.
 
-// date, signups, voting and song are the starting values: once an admin or organizer saves the round on the website, what they saved counts instead.
+// The starting values: once an admin or organizer saves the round on the website, what they saved counts instead.
+// Rounds finished on the website count up from here by themselves, so round only needs changing if you add one to past by hand.
 export const next = {
   round: 5,
   date: null,     // when it starts, in UTC: '2027-01-16T18:00Z'. null = not decided yet
   signups: false, // true = people can join the round
-  voting: false,  // true = people taking part can suggest songs and vote. false = the list stays up, but closed
+  suggestions: false, // true = people taking part can suggest a song each
+  voting: false,  // true = people taking part can vote. false = the list stays up, but closed
   song: null,     // the winner, once picked: 'Artist - Title'
 };
 
 // osu! ids. The owner can do everything, and gives admins, organizers and moderators their roles on the Admin page. CyCeph
 export const owners = [4586304];
 
-// Finished rounds, newest first. maps: [difficulty id, mapper's osu! id, mapper, difficulty, stars], easiest first
+// Finished rounds, newest first. The ones finished on the website are in the database and shown on top of these. maps: [difficulty id, mapper's osu! id, mapper, difficulty, stars], easiest first
 export const past = [
   { round: 4, date: '2026-09-05', artist: 'Sakuzyo', title: 'Imprinting', set: 2615734, maps: [
     [5864975, 6953927, 'kiriwi', 'kiwi put some notes in here', 2.86],

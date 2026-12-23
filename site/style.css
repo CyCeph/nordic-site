@@ -84,7 +84,7 @@ section > h2 + p:not(.empty) { margin-top: .35rem; max-width: 65ch; color: var(-
 
 .tools { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: start; justify-content: space-between; margin: 1.5rem 0 1rem; }
 .chips { display: flex; flex-wrap: wrap; gap: .375rem; flex: 1; min-width: min(100%, 36rem); }
-.chip, .btn, input, textarea { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; min-height: 2.75rem; padding: .4rem .875rem; }
+.chip, .btn, input, select, textarea { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; min-height: 2.75rem; padding: .4rem .875rem; }
 .chip, .btn { cursor: pointer; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: .4rem; text-decoration: none; transition: background .15s, border-color .15s; }
 .chip:hover, .btn:hover { background: var(--hover); border-color: var(--soft); }
 .btn:active, .chip:active { transform: translateY(1px); }
@@ -98,7 +98,7 @@ section > h2 + p:not(.empty) { margin-top: .35rem; max-width: 65ch; color: var(-
 .seg + section, .filters + section, .btn + section, .band + .wrap > section:first-child { margin-top: 2.25rem; }
 .chip[aria-pressed=true], .chip[aria-current=page], .btn.main { background: var(--action); border-color: var(--action); color: var(--on-action); }
 .btn.main:hover { filter: brightness(1.1); }
-input, textarea { border-color: var(--soft); width: 14rem; }
+input, select, textarea { border-color: var(--soft); width: 14rem; }
 textarea { display: block; min-height: 10rem; resize: vertical; }
 input::placeholder { color: var(--soft); opacity: 1; }
 .more { margin: 1rem auto 0; display: flex; }
@@ -340,11 +340,16 @@ h4 { margin: 0; font-size: 1rem; font-weight: 700; }
 #song-form .btn { justify-self: start; }
 #manage { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 #manage summary { cursor: pointer; font-weight: 600; padding: .5rem 0; }
-#round-form { display: grid; gap: .75rem; max-width: 24rem; }
-#round-form label { font-size: .875rem; font-weight: 600; }
-#round-form input:not([type=checkbox]) { width: 100%; margin-top: .25rem; font-weight: 400; font-size: 1rem; }
+#round-form, #look-form, #finish-form { display: grid; gap: .75rem; max-width: 24rem; }
+#round-form label, #look-form label, #finish-form label { font-size: .875rem; font-weight: 600; }
+#round-form input:not([type=checkbox]), #look-form input, #finish-form select { width: 100%; margin-top: .25rem; font-weight: 400; font-size: 1rem; }
 #round-form .check, #feed-form .check { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; font-size: 1rem; }
 #round-form .check input, #feed-form .check input { margin: 0; }
+#round-form .btn, #look-form .btn, #finish-form .btn { justify-self: start; }
+#finish-form { margin-top: 1.25rem; max-width: 30rem; }
+#finish-form ul { list-style: none; padding: 0; display: grid; gap: .75rem; }
+#finish-form li { overflow-wrap: anywhere; }
+.starter { margin-bottom: 1.5rem; }
 #feed-form { margin-top: .75rem; }
 #feed-form .btn { margin-top: .75rem; }
 .filters { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .6rem 1.25rem; margin-top: 1.25rem; }

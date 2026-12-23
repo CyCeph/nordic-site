@@ -303,18 +303,20 @@ function showCompletion() {
     <details${more.querySelector('details')?.open ? ' open' : ''}><summary>By country and year</summary><div class="done-grid"><div><h3>By country</h3>${byCountry(c.countries, c.total)}</div><div><h3>By year ranked</h3>${folded(Object.entries(c.years).sort(([a], [b]) => a - b))}</div></div></details>`;
 }
 
-// ---------- speedmapping: rounds in events.js, songs and votes from /api/event
+// ---------- speedmapping: the round, songs, votes and newly finished rounds from /api/event, older rounds in events.js
 const LOGIN = { off: 'Sign-in isn’t switched on yet.', cancelled: 'You cancelled the sign-in. Nothing was shared.', expired: 'That sign-in took too long. Try again.', failed: 'osu! didn’t answer. Try again in a minute.' };
 const userLink = (id, name) => byId.has(id) ? `<a href="#/player/${id}">${named(byId.get(id))}</a>` : `<a href="https://osu.ppy.sh/users/${+id}/fruits">${esc(name)}</a>`;
-function speedmapping() {
-  const round = r => `<li><img src="https://assets.ppy.sh/beatmaps/${r.set}/covers/card.jpg" alt="" loading="lazy"><div><h4>Round ${r.round}: <a href="https://osu.ppy.sh/beatmapsets/${r.set}#fruits">${esc(r.artist)} – ${esc(r.title)}</a></h4>
+const roundRow = r => `<li><img src="https://assets.ppy.sh/beatmaps/${r.set}/covers/card.jpg" alt="" loading="lazy"><div><h4>Round ${r.round}: <a href="https://osu.ppy.sh/beatmapsets/${r.set}#fruits">${esc(r.artist)} – ${esc(r.title)}</a></h4>
     <p class="soft small">${shortDay(new Date(r.date))}, ${plural(new Set(r.maps.map(m => m[1])).size, 'mapper')}</p>
     <details><summary>See the ${plural(r.maps.length, 'difficulty', 'difficulties')}</summary><ul>${r.maps.map(([id, uid, name, diff, sr]) => `<li><a href="${osuMap(r.set, id)}">${esc(diff)}</a><span class="small">${stars({ sr })} by ${userLink(uid, name)}</span></li>`).join('')}</ul></details></div></li>`;
+const roundRows = () => [...vote?.finished ?? [], ...past].map(roundRow).join('');
+const roundNo = () => vote?.round ?? next.round;
+function speedmapping() {
   return `<section><h2>Speedmapping</h2><p>Everyone maps the same song for 90 minutes in a Discord voice chat. Afterwards we play all the difficulties together in multiplayer.</p>
-    <div class="next"><h3>Round ${next.round}</h3><p id="round-now">&nbsp;</p>
+    <div class="next"><h3 id="round-title">${vote ? `Round ${roundNo()}` : 'Next round'}</h3><p id="round-now">&nbsp;</p>
     <ul class="soft small"><li>Map the part you think is the peak, or more if you have time. Any difficulty, any AR and CS, any gimmick.</li><li>Put your name in the difficulty name, like a guest difficulty.</li><li>You must be willing to have your map submitted to osu!.</li></ul>
     <div id="songs"></div></div>
-    <h3 class="gap">Earlier rounds</h3><ul class="rounds">${past.map(round).join('')}</ul></section>`;
+    <h3 class="gap">Earlier rounds</h3><ul class="rounds">${roundRows()}</ul></section>`;
 }
 
 // tournament history and top lists: one line each, tap to open the rest
@@ -363,10 +365,11 @@ function cupsPage(top) {
 }
 
 let vote; // the last answer from /api/event
+let found; // the set an organizer looked up to finish the round, until it's finished
 async function askSongs(body) {
   try {
     const r = await fetch('/api/event', body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), d = await r.json();
-    if (r.ok) vote = d;
+    if (r.ok) { if (d.found || d.round !== vote?.round) found = d.found; vote = d; }
     return d.error ?? '';
   } catch { return 'That didn’t go through. Check your connection and try again.'; }
 }
@@ -378,41 +381,54 @@ async function showSongs() {
 }
 const localTime = iso => { const d = new Date(iso); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); }; // for <input type="datetime-local">
 // only admins and event organizers get this; the server checks it again
-const roundForm = (now, songs, people, said, runs) => `<details id="manage"><summary>Manage round ${next.round}</summary>${runs ? `<form id="round-form"><p class="soft small">Only admins and event organizers see this.</p>
+const roundForm = (now, songs, people, said, runs) => `<details id="manage"><summary>Manage round ${roundNo()}</summary>${runs ? `<form id="round-form"><p class="soft small">Only admins and event organizers see this.</p>
     <label>Start, in your own time zone<input name="date" type="datetime-local" value="${now.date ? localTime(now.date) : ''}"></label>
     <label class="check"><input name="signups" type="checkbox" ${now.signups ? 'checked' : ''}> Sign-ups are open</label>
+    <label class="check"><input name="suggestions" type="checkbox" ${now.suggestions ? 'checked' : ''}> Song suggestions are open</label>
     <label class="check"><input name="voting" type="checkbox" ${now.voting ? 'checked' : ''}> Voting is open</label>
     <label>Winning song<input name="song" maxlength="200" data-list="songs" autocomplete="off" value="${esc(now.song ?? '')}"></label>
-    <p class="soft small">Leave empty until it’s decided. Filling it in closes the vote.</p>
+    <p class="soft small">Leave empty until it’s decided. Filling it in closes suggestions and voting.</p>
+    <label>Link to the starter file<input name="file" type="url" maxlength="500" autocomplete="off" placeholder="https://" value="${esc(now.file ?? '')}"></label>
+    <p class="soft small">The .osz everyone starts from. It shows on this page as soon as you save. Links to files on Discord stop working after a day, so link to the message instead.</p>
     <button class="btn main">Save round</button><p role="status">${esc(said)}</p></form>` : ''}
-    ${people.length ? `<h4>Who takes part</h4><ul class="people">${people.map(p => `<li>${userLink(p.id, p.name)}${p.removed ? ' <span class="soft small">taken off the list</span>' : ''}<button class="plain" data-let="${p.id}" data-on="${p.removed ? 1 : ''}">${p.removed ? 'Let back in' : 'Take off'}<span class="sr"> ${esc(p.name)}</span></button></li>`).join('')}</ul>` : runs ? '' : '<p class="soft small">Nobody has joined yet.</p>'}</details>`;
+    ${people.length ? `<h4>Who takes part</h4><ul class="people">${people.map(p => `<li>${userLink(p.id, p.name)}${p.removed ? ' <span class="soft small">taken off the list</span>' : ''}<button class="plain" data-let="${p.id}" data-on="${p.removed ? 1 : ''}">${p.removed ? 'Let back in' : 'Take off'}<span class="sr"> ${esc(p.name)}</span></button></li>`).join('')}</ul>` : runs ? '' : '<p class="soft small">Nobody has joined yet.</p>'}${runs ? finishForms() : ''}</details>`;
+const finishForms = () => `<h4>Finish the round</h4>
+    <form id="look-form"><label>Link to the finished set on osu!<input name="set" type="url" required maxlength="300" autocomplete="off" placeholder="https://osu.ppy.sh/beatmapsets/…" value="${found ? `https://osu.ppy.sh/beatmapsets/${found.set}` : ''}"></label><button class="btn${found ? '' : ' main'}">Look it up</button></form>
+    ${found ? `<form id="finish-form"><p><b>${esc(found.artist)} – ${esc(found.title)}</b></p><p class="soft small">Check who mapped what. osu! often names the uploader for every difficulty, so some are a guess from the difficulty name.</p>
+      <ul>${found.maps.map(m => `<li><label><span>${esc(m.diff)} <span class="soft">${stars(m)}</span></span><select name="${m.id}" required><option value="">Pick a mapper</option>${found.names.map(p => `<option value="${p.id}"${p.id === m.mapper ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label></li>`).join('')}</ul>
+      <p class="soft small">Someone missing? Set them as the difficulty’s mapper on osu!, then look it up again.</p><button class="btn main">Finish round ${roundNo()}</button></form>`
+    : vote.reopen ? `<p class="soft small">Something wrong with round ${vote.reopen}? <button class="plain" data-reopen="${vote.reopen}">Reopen round ${vote.reopen}</button></p>` : ''}`;
 function drawSongs(error = '', said = '') {
   const box = document.getElementById('songs');
   if (!box) return;
   const now = vote?.now ?? next;
+  document.getElementById('round-title').textContent = `Round ${roundNo()}`;
+  const rows = main.querySelector('.rounds'), fresh = JSON.stringify(vote?.finished ?? []);
+  if ((rows.dataset.finished ?? '[]') !== fresh) { rows.dataset.finished = fresh; rows.innerHTML = roundRows(); } // only when it changed, so opened rounds stay open
   const when = now.date && new Date(now.date).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });
   document.getElementById('round-now').innerHTML = `${when ? `${new Date(now.date) < new Date() ? 'Started' : 'Starts'} ${when}.` : 'The date isn’t set yet.'} ${now.song ? `The song is <b>${esc(now.song)}</b>.` : vote?.ready && now.signups ? 'Sign-ups are open.' : ''}`;
   if (!vote?.ready) { box.innerHTML = error ? `<p class="soft" role="alert">${esc(error)}</p>` : '<p class="soft">Sign-ups open soon.</p>'; return; }
-  const { songs, joins, removes, admin, taking, off, people } = vote, me = session.user, can = now.voting && taking, top = Math.max(1, ...songs.map(s => s.votes));
+  const { songs, joins, removes, admin, taking, off, people } = vote, me = session.user, can = now.voting && taking, listed = now.voting || now.suggestions, counts = now.voting || now.song || songs.some(s => s.votes), top = Math.max(1, ...songs.map(s => s.votes));
   const mine = songs.some(s => s.user_id === me?.id && !s.by_admin), here = people.filter(p => !p.removed);
-  box.innerHTML = `<h4>Taking part${here.length ? ` (${here.length})` : ''}</h4><p>${here.length ? here.map(p => userLink(p.id, p.name)).join(', ') : `<span class="soft">Nobody yet.${now.signups ? ' Be the first!' : ''}</span>`}</p>
+  box.innerHTML = `${now.file ? `<p class="starter"><a class="btn main" href="${esc(now.file)}" rel="noopener">Get the starter file</a></p>` : ''}<h4>Taking part${here.length ? ` (${here.length})` : ''}</h4><p>${here.length ? here.map(p => userLink(p.id, p.name)).join(', ') : `<span class="soft">Nobody yet.${now.signups ? ' Be the first!' : ''}</span>`}</p>
     ${!now.signups && !taking && !off ? '<p class="soft small">Sign-ups aren’t open right now.</p>' : !me ? '<a class="btn main" href="/api/login?to=events">Sign in with osu! to join</a>' : off ? '<p class="soft small">An admin has taken you off the list for this round.</p>' : !joins ? '<p class="soft small">The event is for Nordic players and people who have mapped in an earlier round.</p>' : taking ? '<p class="soft small">You’re in. <button class="plain" data-join="">Leave the round</button></p>' : `<button class="btn main" data-join="1">Join round ${next.round}</button>`}
-    <h4 class="gap">${now.voting ? 'Vote for the song' : now.song ? 'How the vote ended' : 'Songs'}</h4><p class="soft small">${now.voting ? 'Only people taking part can vote, and votes are anonymous. Vote for as many as you like, and suggest one of your own.' : now.song ? '' : 'Voting is closed.'}</p>
-    ${songs.length ? `<ul class="songs">${songs.map(s => `<li><div class="map"><b>${esc(s.artist)} – ${esc(s.title)}</b><p>${s.by_admin ? 'Added' : 'Suggested'} by ${userLink(s.user_id, s.username)}${s.url ? `. <a href="${esc(s.url)}" rel="nofollow noopener">Listen</a>` : ''}${me && (removes || now.voting && s.user_id === me.id) ? ` <button class="plain" data-drop="${s.id}">Remove<span class="sr"> ${esc(s.title)}</span></button>` : ''}</p><span class="bar" aria-hidden="true"><i style="width:${s.votes / top * 100}%"></i></span></div>
-      ${can ? `<button class="chip" data-vote="${s.id}" aria-pressed="${!!s.voted}" aria-label="${s.voted ? 'Take back your vote for' : 'Vote for'} ${esc(s.title)}, ${plural(s.votes, 'vote')}">${s.voted ? '✓ ' : ''}${plural(s.votes, 'vote')}</button>` : `<span class="num">${plural(s.votes, 'vote')}</span>`}</li>`).join('')}</ul>` : '<p class="soft">No songs yet.</p>'}
+    <h4 class="gap">${now.voting ? 'Vote for the song' : now.song ? 'How the vote ended' : 'Songs'}</h4><p class="soft small">${now.voting ? `Only people taking part can vote, and votes are anonymous. Vote for as many as you like${now.suggestions ? ', and suggest one of your own' : ''}.` : now.suggestions ? 'Everyone taking part can suggest one song. Voting opens afterwards.' : now.song ? '' : 'Voting is closed.'}</p>
+    ${songs.length ? `<ul class="songs">${songs.map(s => `<li><div class="map"><b>${esc(s.artist)} – ${esc(s.title)}</b><p>${s.by_admin ? 'Added' : 'Suggested'} by ${userLink(s.user_id, s.username)}${s.url ? `. <a href="${esc(s.url)}" rel="nofollow noopener">Listen</a>` : ''}${me && (removes || listed && s.user_id === me.id) ? ` <button class="plain" data-drop="${s.id}">Remove<span class="sr"> ${esc(s.title)}</span></button>` : ''}</p>${counts ? `<span class="bar" aria-hidden="true"><i style="width:${s.votes / top * 100}%"></i></span>` : ''}</div>
+      ${can ? `<button class="chip" data-vote="${s.id}" aria-pressed="${!!s.voted}" aria-label="${s.voted ? 'Take back your vote for' : 'Vote for'} ${esc(s.title)}, ${plural(s.votes, 'vote')}">${s.voted ? '✓ ' : ''}${plural(s.votes, 'vote')}</button>` : counts ? `<span class="num">${plural(s.votes, 'vote')}</span>` : ''}</li>`).join('')}</ul>` : '<p class="soft">No songs yet.</p>'}
     <p class="miss" role="alert">${esc(error)}</p>
-    ${admin || can && !mine ? `<form id="song-form"><h4>${admin ? 'Add a song' : 'Suggest a song'}</h4><label>Artist<input name="artist" required maxlength="100" autocomplete="off"></label><label>Title<input name="title" required maxlength="100" autocomplete="off"></label><label>Link to listen (optional)<input name="url" type="url" maxlength="300" placeholder="https://youtu.be/…" autocomplete="off"></label><button class="btn main">${admin ? 'Add song' : 'Suggest song'}</button></form>` : ''}
+    ${admin || now.suggestions && taking && !mine ? `<form id="song-form"><h4>${admin ? 'Add a song' : 'Suggest a song'}</h4><label>Artist<input name="artist" required maxlength="100" autocomplete="off"></label><label>Title<input name="title" required maxlength="100" autocomplete="off"></label><label>Link to listen (optional)<input name="url" type="url" maxlength="300" placeholder="https://youtu.be/…" autocomplete="off"></label><button class="btn main">${admin ? 'Add song' : 'Suggest song'}</button></form>` : ''}
     ${removes ? roundForm(now, songs, people, said, admin) : ''}`;
 }
 async function changeSongs(body, focus) {
   const buttons = main.querySelectorAll('#songs button');
   for (const b of buttons) b.disabled = true;
-  const sent = { suggest: 'song-form', round: 'round-form' }[body.do], managing = document.getElementById('manage')?.open;
-  const typed = [...main.querySelectorAll('#songs form input')].map(i => [i.form.id, i.name, i.value, i.checked]);
+  const sent = { suggest: 'song-form', round: 'round-form', look: 'finish-form' }[body.do], managing = document.getElementById('manage')?.open, was = roundNo();
+  const typed = [...main.querySelectorAll('#songs form :is(input, select)')].map(i => [i.form.id, i.name, i.value, i.checked]);
   const error = await askSongs(body);
-  drawSongs(error, body.do === 'round' && !error ? 'Saved. Everyone sees it now.' : '');
+  const moved = roundNo() !== was; // finished or reopened: what was typed belongs to the other round
+  drawSongs(error, error ? '' : body.do === 'round' ? 'Saved. Everyone sees it now.' : body.do === 'finish' && moved ? `Round ${was} is under Earlier rounds now. This is round ${roundNo()}.` : '');
   if (managing && document.getElementById('manage')) document.getElementById('manage').open = true;
-  for (const [form, k, v, on] of typed) { const i = (form !== sent || error) && main.querySelector(`#${form} [name="${k}"]`); if (i) { i.value = v; i.checked = on; } } // keep what was being typed
+  if (!moved) for (const [form, k, v, on] of typed) { const i = (form !== sent || error) && main.querySelector(`#${form} [name="${k}"]`); if (i) { i.value = v; i.checked = on; } } // keep what was being typed
   main.querySelector(focus)?.focus({ preventScroll: true });
 }
 
@@ -454,12 +470,12 @@ function drawStaff(where = '', error = '') {
       <ul class="list staff">${staff.owners.map(id => `<li>${face(id, byId.get(id)?.name ?? 'Owner')}<span class="soft">Owner</span></li>`).join('')}${staff.people.map(p => `<li>${face(p.id, p.name)}${p.role === 'admin' && !owner ? '<span class="soft">Admin</span>' : `<span class="chips" role="group" aria-label="Role for ${esc(p.name)}">${roles.map(r => `<button class="chip" data-give="${r}" data-user="${p.id}" aria-pressed="${r === p.role}">${ROLE[r]}</button>`).join('')}</span><button class="plain" data-unrole="${p.id}" data-name="${esc(p.name)}">Remove<span class="sr"> ${esc(p.name)}</span></button>`}</li>`).join('')}</ul>
       ${said('role')}
       <form id="role-form" class="fields"><h3>Give someone a role</h3>${field('osu! name or profile link', 'name="who" required maxlength="100" data-list="players"')}${choice('Role', 'role', roles.map(r => [r, ROLE[r]]), 'moderator')}<button class="btn main">Give role</button></form>
-      <dl class="can"><dt>Admin</dt><dd>Everything, including roles and Discord links. Only the owner can add or remove admins.</dd><dt>Event organizer</dt><dd>Runs the speedmapping round: date, sign-ups, voting, songs and who takes part.</dd><dt>Moderator</dt><dd>Looks after the site: the notice, weekly maps, upcoming tournaments, song suggestions and who takes part in the round.</dd></dl></section>`,
+      <dl class="can"><dt>Admin</dt><dd>Everything, including roles and Discord links. Only the owner can add or remove admins.</dd><dt>Event organizer</dt><dd>Runs the speedmapping round: date, sign-ups, songs, voting, who takes part and finishing it.</dd><dt>Moderator</dt><dd>Looks after the site: the notice, weekly maps, upcoming tournaments, song suggestions and who takes part in the round.</dd></dl></section>`,
     challenges: () => `<section><h2>Maps of week ${+week.key.slice(6)}</h2><p>Swap a map if this week’s pick is a bad one. Passes on the old map stop counting.</p>
       <ul class="list">${week.picks.map(p => { const m = week.maps[p.map]; return `<li>${cover(m)}${mapText(p.map, m, `. ${LEVEL[p.level]}`)}${p.map !== p.auto ? `<button class="plain" data-unmap="${p.level}">Undo<span class="sr"> the swap of ${esc(m.title)}</span></button>` : ''}</li>`; }).join('')}</ul>
       ${said('map')}
       <form id="map-form" class="fields"><h3>Swap a map</h3>${choice('Level', 'level', week.picks.map(p => [p.level, LEVEL[p.level]]), week.picks[0].level)}${field('Link to the new map', 'name="map" type="url" required placeholder="https://osu.ppy.sh/beatmapsets/…"')}<button class="btn main">Swap map</button></form></section>`,
-    events: () => `<section><h2>Speedmapping round ${next.round}</h2><p id="round-state">${roundState()}</p><a class="btn" href="#/events?manage">Manage the round</a></section>
+    events: () => `<section><h2>Speedmapping round ${roundNo()}</h2><p id="round-state">${roundState()}</p><a class="btn" href="#/events?manage">Manage the round</a></section>
     <section><h2>Tournaments coming up</h2>
       ${staff.tournaments.length ? `<ul class="list">${staff.tournaments.map(t => cupRow(t.date < today ? { ...t, note: `${t.note ? `${t.note} · ` : ''}Over, no longer shown` } : t, `<button class="plain" data-uncup="${t.id}" data-name="${esc(t.name)}">Remove<span class="sr"> ${esc(t.name)}</span></button>`)).join('')}</ul>` : '<p class="empty">None added yet.</p>'}
       ${said('tournament')}
@@ -494,7 +510,7 @@ function applySite(s) {
   if (redraw) again();
   box.innerHTML = said ? `<p class="wrap">${/^https:\/\//.test(s.notice.url) ? `<a href="${esc(s.notice.url)}" rel="noopener">${said}</a>` : said}</p>` : '';
 }
-const roundState = () => vote?.ready ? `${vote.now.date ? `Starts ${new Date(vote.now.date).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })}` : 'No date yet'}. Sign-ups are ${vote.now.signups ? 'open' : 'closed'}, voting is ${vote.now.voting ? 'open' : 'closed'}, ${plural(vote.people.filter(p => !p.removed).length, 'person', 'people')} taking part.` : '';
+const roundState = () => vote?.ready ? `${vote.now.date ? `Starts ${new Date(vote.now.date).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })}` : 'No date yet'}. Sign-ups are ${vote.now.signups ? 'open' : 'closed'}, suggestions are ${vote.now.suggestions ? 'open' : 'closed'}, voting is ${vote.now.voting ? 'open' : 'closed'}, ${plural(vote.people.filter(p => !p.removed).length, 'person', 'people')} taking part.` : '';
 async function showStaff() {
   if (staff) drawStaff(); // what we know already, so the tabs don't blink
   const [error] = await Promise.all([askStaff(), askSongs()]);
@@ -965,6 +981,7 @@ main.addEventListener('click', e => {
   else if ('join' in b.dataset) { if (b.dataset.join || confirm('Leave the round? Your votes won’t count any more.')) changeSongs({ do: 'join', on: !!b.dataset.join }, '[data-join]'); }
   else if (b.dataset.let) changeSongs({ do: 'let', user: +b.dataset.let, on: !!b.dataset.on }, `[data-let="${b.dataset.let}"]`);
   else if (b.dataset.drop) { if (confirm('Remove this song and its votes?')) changeSongs({ do: 'remove', song: +b.dataset.drop }, '#song-form input, [data-vote]'); }
+  else if (b.dataset.reopen) { if (confirm(`Reopen round ${b.dataset.reopen}? It leaves Earlier rounds until you finish it again.`)) changeSongs({ do: 'reopen', round: roundNo() }, '#look-form input'); }
   else if (b.dataset.unrole) { if (confirm(`Take the role away from ${b.dataset.name}?`)) changeStaff({ do: 'unrole', user: +b.dataset.unrole }, '#role-form input'); }
   else if (b.dataset.unblock) changeStaff({ do: 'unblock', user: +b.dataset.unblock }, '#block-form input');
   else if ('unnotice' in b.dataset) changeStaff({ do: 'notice', text: '', url: '' }, '#notice-form input');
@@ -992,7 +1009,9 @@ main.addEventListener('input', e => {
 main.addEventListener('submit', e => {
   if (e.target.id === 'feedback-form') { e.preventDefault(); sendFeedback(e.target); return; }
   if (e.target.id === 'song-form') { e.preventDefault(); changeSongs({ do: 'suggest', ...Object.fromEntries(new FormData(e.target)) }, '#song-form input, [data-vote]'); return; }
-  if (e.target.id === 'round-form') { e.preventDefault(); const f = e.target.elements; changeSongs({ do: 'round', date: f.date.value ? new Date(f.date.value).toISOString() : '', signups: f.signups.checked, voting: f.voting.checked, song: f.song.value }, '#round-form button'); return; }
+  if (e.target.id === 'round-form') { e.preventDefault(); const f = e.target.elements; changeSongs({ do: 'round', round: roundNo(), date: f.date.value ? new Date(f.date.value).toISOString() : '', signups: f.signups.checked, suggestions: f.suggestions.checked, voting: f.voting.checked, song: f.song.value, file: f.file.value }, '#round-form button'); return; }
+  if (e.target.id === 'look-form') { e.preventDefault(); changeSongs({ do: 'look', round: roundNo(), set: e.target.elements.set.value }, '#look-form input').then(() => main.querySelector('#finish-form select')?.focus({ preventScroll: true })); return; }
+  if (e.target.id === 'finish-form') { e.preventDefault(); changeSongs({ do: 'finish', round: roundNo(), set: `https://osu.ppy.sh/beatmapsets/${found.set}`, mappers: Object.fromEntries([...new FormData(e.target)].map(([k, v]) => [k, +v])) }, '#round-form button'); return; }
   if (e.target.id === 'role-form') { e.preventDefault(); changeStaff({ do: 'role', ...Object.fromEntries(new FormData(e.target)) }, '#role-form input'); return; }
   if (e.target.id === 'block-form') { e.preventDefault(); changeStaff({ do: 'block', ...Object.fromEntries(new FormData(e.target)) }, '#block-form input'); return; }
   if (e.target.id === 'feed-form') { e.preventDefault(); changeStaff({ do: 'feed', off: Object.keys(FEED_PARTS).filter(k => !e.target.elements[k].checked) }, '#feed-form button'); return; }

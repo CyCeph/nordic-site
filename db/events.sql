@@ -62,7 +62,8 @@ CREATE TABLE tournaments (
   added_at  TEXT    NOT NULL
 );
 
--- What admins set for the whole site: the notice, Discord invites, swapped weekly maps and who is blocked from Feedback (keys in api/_events.js)
+-- What admins set for the whole site: the notice, Discord invites, swapped weekly maps and who is blocked from Feedback (keys in api/_events.js).
+-- Also the rest of a speedmapping round: 'round:5' = { suggestions, file }, and 'finished:5' = the round as in past in site/events.js (api/event.js)
 CREATE TABLE settings (
   key         TEXT PRIMARY KEY,
   value       TEXT    NOT NULL,                -- '' = taken away
