@@ -86,8 +86,8 @@ const pick = (label, now, links, changed) => `<details class="pick"><summary cla
 const picker = (id, label) => `<div class="tools"><label class="sr" for="${id}">${label}</label><input id="${id}" data-list="players" placeholder="${label}" autocomplete="off"></div>`;
 const more = (total, size, label) => total > size ? `<button class="btn more" data-more>${label}</button>` : '';
 const missing = text => ({ title: 'Not found', html: `<div class="wrap">${head('Nothing here', text)}<a href="#/leaderboard">Back to the leaderboard</a></div>` });
-// Signed in, you are your osu! account; otherwise whoever this browser picked on Home
-const myId = () => session.user?.id ?? (+store.get('me') || null);
+// You are your osu! account once signed in; before that, nobody
+const myId = () => session.user?.id ?? null;
 
 // ---------- leaderboard
 const PRINT = `<svg class="print" viewBox="0 0 540 192" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
@@ -487,7 +487,6 @@ const pages = {
   '': () => {
     const first = data.players[0], team = teamsToday()[0], week = weekly.weeks[Object.keys(weekly.weeks).sort().pop()];
     const latest = [...plays.values()].flat().reduce((a, s) => s.date > a.date ? s : a);
-    const known = session.user || byId.has(myId());
     const now = [
       [`<b>${named(first)}</b> leads the Nordics with ${n(first.pp)} pp.`, 'leaderboard', 'Leaderboard'],
       [`This week’s maps are ${week.picks.map(p => `<b>${esc(week.maps[p.map].title)}</b>`).join(', ').replace(/, (?!.*, )/, ' and ')}.`, 'challenges', 'Challenges'],
@@ -498,7 +497,7 @@ const pages = {
     return {
       title: 'Home',
       html: `<div class="band tall">${TALL.replace('"print"', '"print tall-art"')}${PRINT.replace('"print"', '"print wide-art"')}<div class="wrap"><div class="pitch"><h1>Nordic osu!catch</h1>
-        ${known ? youBar() : `<form id="me-form"><label class="sr" for="me-name">Your osu! name</label><input id="me-name" data-list="players" placeholder="Your osu! name" autocomplete="off" required><button class="btn main">Find me</button></form><p id="me-miss" class="small" role="status"></p>`}
+        ${session.user ? youBar() : `<form id="me-form"><label class="sr" for="me-name">Find a player</label><input id="me-name" data-list="players" placeholder="Find a player" autocomplete="off" required><button class="btn">Find</button></form><p id="me-miss" class="small" role="status"></p>${session.ready ? '<p class="sign"><a class="btn main" href="/api/login">Sign in with osu!</a><span class="soft small">to see where you stand.</span></p>' : ''}`}
         </div></div></div>
         <div class="wrap"><section style="margin-top:2.5rem"><h2>The Nordics on a map</h2><div id="atlas"><p class="soft">Loading the map…</p></div></section>
         <section style="margin-top:2.5rem"><h2>Right now</h2><ul class="list now">${now.map(([text, to, label]) => `<li><span>${text}</span><a href="#/${to}">${label}</a></li>`).join('')}</ul></section></div>`,
@@ -923,6 +922,7 @@ main.addEventListener('input', e => {
   if (id === 'find') { view.find = value; view.pages = 1; document.getElementById('rows').innerHTML = board(); return; }
   const p = data.players.find(p => p.name.toLowerCase() === value.trim().toLowerCase());
   if (!p) return;
+  if (id === 'me-name' && e.detail === 'chosen') { location.hash = `#/player/${p.id}`; return; }
   const self = location.hash.split('/')[2];
   if (id === 'versus' && String(p.id) !== self) location.hash = `#/compare/${self}/${p.id}`;
 });
@@ -938,7 +938,7 @@ main.addEventListener('submit', e => {
   if (e.target.id !== 'me-form') return; // not the sign-out form
   e.preventDefault();
   const name = document.getElementById('me-name').value.trim(), p = data.players.find(p => p.name.toLowerCase() === name.toLowerCase());
-  if (p) { store.set('me', p.id); render(); }
+  if (p) location.hash = `#/player/${p.id}`;
   else document.getElementById('me-miss').textContent = `“${name}” isn’t in the top 1 000 of a Nordic country. Check the spelling.`;
 });
 document.getElementById('theme').addEventListener('click', () => {
