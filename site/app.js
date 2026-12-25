@@ -319,10 +319,16 @@ const pct = (x, of) => x && x * 1000 < of ? 'under 0.1%' : `${(Math.floor(x * 10
 // A map counts as cleared before the next dump if the site has a Nordic top play on it without NoFail,
 // or the update found a Nordic pass on its osu! leaderboard
 const clearedBy = m => new Set([...(boards.get(m.map) ?? []).filter(s => !s.mods.includes('NF')).map(s => byId.get(s.uid)?.country).filter(Boolean), ...done.board?.[m.map] ?? []]);
+function jumpToLeft() {
+  const list = toLeft && document.getElementById('help');
+  if (!list) return;
+  list.scrollIntoView(); list.focus({ preventScroll: true });
+  if (!missingFiles('challenges', []).length) toLeft = false; // the page is drawn once more when those are in
+}
 function showCompletion() {
   const box = document.getElementById('done');
   if (!box) return;
-  if (!done) { json('data/completion.json').then(d => { done = d; showCompletion(); }, () => { box.innerHTML = '<p class="empty">The numbers didn’t load. Refresh the page to try again.</p>'; }); return; }
+  if (!done) { json('data/completion.json').then(d => { done = d; showCompletion(); jumpToLeft(); }, () => { box.innerHTML = '<p class="empty">The numbers didn’t load. Refresh the page to try again.</p>'; }); return; }
   const fresh = done.left.filter(m => clearedBy(m).size);
   const left = done.left.filter(m => !fresh.includes(m)), { total } = done, cleared = done.cleared + fresh.length, countries = { ...done.countries };
   for (const m of fresh) for (const c of clearedBy(m)) countries[c] = (countries[c] ?? 0) + 1;
@@ -340,7 +346,7 @@ function showCompletion() {
   box.innerHTML = `${meter('ranked maps', cleared, total)}
     <div class="done-grid"><div><h3>By country</h3>${byCountry(countries, total)}</div>
     <div><h3>By year ranked</h3>${upTo ? `<p class="soft small">${open ? `Every map ranked up to ${esc(upTo)} is done.` : 'Every ranked map is done.'}</p>` : ''}${folded(years)}</div></div>
-    <h3>Help us finish</h3>${left.length ? `<p class="soft small">Nobody in the Nordics has cleared these yet. Easiest first. ${n(left.length)} left.</p>
+    <h3 id="help" tabindex="-1">Help us finish</h3>${left.length ? `<p class="soft small">Nobody in the Nordics has cleared these yet. Easiest first. ${n(left.length)} left.</p>
     <ul class="list" id="left">${left.slice(0, size).map(m => `<li>${cover(m)}<div class="map"><a href="${osuMap(m.set, m.map)}">${esc(m.artist)} – ${esc(m.title)}</a><p>${stars(m)} <b class="diff">${esc(m.diff)}</b>, ${clock(m.len)}</p></div></li>`).join('')}</ul>${left.length > size ? '<button class="btn more" data-left>Show more maps</button>' : ''}` : '<p class="empty">Every ranked map has been cleared. Well done!</p>'}
 `;
   const note = document.getElementById('done-note');
@@ -390,17 +396,23 @@ const cups = () => `<section><h2>Tournament history</h2><ul class="log">${tourna
     t.top.map((x, i) => [i + 1, list(x, userLink) + (x.team || x[2] ? ` <span class="soft small">${x.team ? `as ${esc(x.team)}` : `then ${esc(x[2])}`}</span>` : '')]),
     [t.hosts.length && `Hosted by ${t.hosts.map(u => esc(u[1])).join(', ')}.`, `<a href="${t.url}">Tournament page</a>`, t.bracket && `<a href="${t.bracket}">Bracket</a>`]);
 }).join('')}</ul></section>`;
-// The last line under Right now: the yearly vote while it's open and you haven't voted, otherwise the ranked maps nobody here has cleared
+// Two lines under Right now that load a moment later: the yearly vote on top while it's open, and the ranked maps nobody here has cleared at the end
 const nowLine = ([text, to, label]) => `<span>${text}</span> <a href="#/${to}">${label}</a>`;
-async function showLastLine() {
+function showLine(id, line) {
+  const li = document.getElementById(id);
+  if (li) { li.innerHTML = nowLine(line); li.hidden = false; }
+}
+async function showVoteLine() {
   if (!poll) await askPoll();
-  const open = poll?.now, voting = open && new Date(open.closes) > new Date() && !open.mine.length;
-  if (!voting) try { done ??= await json('data/completion.json'); } catch { return; }
-  const left = voting ? 0 : done.left.filter(m => !clearedBy(m).size).length, line = document.getElementById('last-line');
-  if (!line || !voting && !left) return;
-  line.innerHTML = nowLine(voting ? [`Voting for the <b>top 10 Nordic players of ${open.year}</b> is open until ${longDay(new Date(open.closes))}.`, 'events/votes', 'Vote']
-    : [`<b>${plural(left, 'ranked map')}</b> left that nobody in the Nordics has cleared.`, 'challenges', 'Maps left']);
-  line.hidden = false;
+  const open = poll?.now;
+  if (!open || new Date(open.closes) <= new Date()) return;
+  const what = `<b>top 10 Nordic players of ${open.year}</b>`, until = longDay(new Date(open.closes));
+  showLine('vote-line', open.mine.length ? [`You’ve voted for the ${what}.`, 'events/votes', 'Your vote'] : [`Vote for the ${what} by ${until}.`, 'events/votes', 'Vote here']);
+}
+async function showLeftLine() {
+  try { done ??= await json('data/completion.json'); } catch { return; }
+  const left = done.left.filter(m => !clearedBy(m).size).length;
+  if (left) showLine('left-line', [`<b>${plural(left, 'ranked map')}</b> left that nobody in the Nordics has cleared.`, 'challenges?left', 'Maps left']);
 }
 
 // ---------- the yearly vote (api/ballot.js)
@@ -717,8 +729,8 @@ const pages = {
         ${session.user && !guest() ? youBar() : `${guest() ? `<p>${welcome()}</p>` : ''}<form id="me-form"><label class="sr" for="me-name">Find a player</label><input id="me-name" data-list="players" placeholder="Find a player" autocomplete="off" required><button class="btn">Find</button></form><p id="me-miss" class="small" role="status"></p>${session.ready && !session.user ? '<p class="sign"><a class="btn main" href="/api/login">Sign in with osu!</a><span class="soft small">to see where you stand.</span></p>' : ''}`}
         </div></div></div>
         <div class="wrap home"><section><h2>The Nordics on a map</h2><div id="atlas"><p class="soft">Loading the map…</p></div></section>
-        <section><h2>Right now</h2><ul class="list now">${now.map(x => `<li>${nowLine(x)}</li>`).join('')}<li id="last-line" hidden></li></ul></section></div>`,
-      after: () => { showAtlas(); showLastLine(); },
+        <section><h2>Right now</h2><ul class="list now"><li id="vote-line" hidden></li>${now.map(x => `<li>${nowLine(x)}</li>`).join('')}<li id="left-line" hidden></li></ul></section></div>`,
+      after: () => { showAtlas(); showVoteLine(); showLeftLine(); },
     };
   },
 
@@ -749,7 +761,7 @@ const pages = {
         <section id="converts" hidden></section>
         <p class="soft small note" id="done-note" hidden></p>
 </div>`,
-      after: showCompletion,
+      after: () => { showCompletion(); jumpToLeft(); },
     };
   },
 
@@ -1005,7 +1017,10 @@ async function sendFeedback(form) {
 }
 
 let lastPath, lastQuery;
+let toLeft = false; // "Maps left" on the home page goes straight to that list on Challenges, which loads a moment later
 function render() {
+  if (location.hash === '#/challenges?left') { toLeft = true; history.replaceState(null, '', '#/challenges'); }
+  else if (location.hash !== '#/challenges') toLeft = false;
   for (const [old, now] of [['community', 'feed'], ['tournaments', 'events/tournaments']]) if (location.hash.startsWith(`#/${old}`)) history.replaceState(null, '', location.hash.replace(old, now)); // the pages' old names
   if (/^#\/feed(\?|$)/.test(location.hash)) {
     if (location.hash === '#/feed' && store.get('feed')) history.replaceState(null, '', `#/feed?${store.get('feed')}`);
