@@ -44,7 +44,7 @@ export async function body(req, res) {
 export const FEED = ['global', 'converts', 'nordic', 'milestones', 'ranked']; // the parts of the Feed admins can turn off
 // What admins set for the whole site: key 'notice', 'feed', 'server:NO', 'block:123' or 'week:2026-W52:easy'. An empty value takes it away.
 // api/event.js keeps 'round:5' and 'finished:5' in the same table, and api/ballot.js 'topvote:2026'.
-export const settings = ['SELECT key, value FROM settings'];
+export const settings = ['SELECT key, value, updated_at FROM settings'];
 export const NORDIC = Object.keys(countries);
 export const PLACES = ['NORDIC', ...NORDIC]; // the Discord servers
 // The INVITES setting on the host, with what admins saved on top. Only ever sent to signed-in visitors.
@@ -53,9 +53,15 @@ export function invites(rows) {
   for (const { key, value } of rows) if (key.startsWith('server:')) links[key.slice(7)] = value;
   return links;
 }
+// A notice that links to the yearly vote goes away when that vote closes. One saved after that, like the results, stays.
+export const toVote = url => /#\/events\/votes\b/.test(url);
+const over = (rows, now) => {
+  const said = rows.find(r => r.key === 'notice');
+  return toVote(JSON.parse(said.value).url) && rows.some(r => r.key.startsWith('topvote:') && r.value > said.updated_at && r.value <= now);
+};
 // The part everyone may see, so never the invites
-export function site(rows) {
+export function site(rows, now = new Date().toISOString()) {
   const at = Object.fromEntries(rows.filter(r => r.value).map(r => [r.key, r.value])), weeks = {};
   for (const key of Object.keys(at)) if (key.startsWith('week:')) { const [, week, level] = key.split(':'); (weeks[week] ??= {})[level] = JSON.parse(at[key]); }
-  return { notice: at.notice ? JSON.parse(at.notice) : null, weeks, feedOff: at.feed ? JSON.parse(at.feed) : [] };
+  return { notice: at.notice && !over(rows, now) ? JSON.parse(at.notice) : null, weeks, feedOff: at.feed ? JSON.parse(at.feed) : [] };
 }

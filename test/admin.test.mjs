@@ -124,3 +124,25 @@ test('admins choose what the Feed shows, moderators and others cannot', async ()
   assert.equal((await post(owner, { do: 'feed', off: [] })).status, 200);
   assert.deepEqual((await get(0, '/site')).feedOff, []);
 });
+
+test('a notice that links to the yearly vote goes away when the vote closes, and one saved later stays', async () => {
+  const vote = { do: 'notice', text: 'Vote now', url: 'https://ctbnordic.com/#/events/votes' }, soon = ms => new Date(Date.now() + ms).toISOString();
+  const closes = at => query([["INSERT INTO settings VALUES ('topvote:2026', ?, 1, '') ON CONFLICT (key) DO UPDATE SET value = excluded.value", at]]), saved = at => query([["UPDATE settings SET updated_at = ? WHERE key = 'notice'", at]]);
+  const up = async () => (await get(0, '/site')).notice?.text;
+  await closes(soon(6e4));
+  assert.equal((await post(owner, vote)).did, 'The notice is on every page now. It goes away when the vote closes.');
+  await saved(soon(-6e4));
+  assert.equal(await up(), 'Vote now');
+  await closes(soon(-1000));
+  assert.equal(await up(), undefined);
+  assert.equal((await get(owner)).site.notice, null); // the Admin page has an empty form again
+  await closes(soon(6e4)); // opened again, or moved
+  assert.equal(await up(), 'Vote now');
+  await closes(soon(-1000));
+  assert.equal((await post(owner, { ...vote, text: 'The results are in' })).did, 'The notice is on every page now.');
+  assert.equal(await up(), 'The results are in');
+  await post(owner, { do: 'notice', text: 'Round 5 soon', url: 'https://ctbnordic.com/#/events' });
+  await saved(soon(-6e4));
+  assert.equal(await up(), 'Round 5 soon'); // nothing to do with the vote
+  await query([["DELETE FROM settings WHERE key IN ('notice', 'topvote:2026')"]]);
+});

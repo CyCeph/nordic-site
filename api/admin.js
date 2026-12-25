@@ -5,7 +5,7 @@
 //   { do: 'feed', off: ['converts', …] }, { do: 'notice', text, url }, { do: 'server', place, url }, { do: 'block', who }, { do: 'unblock', user }, { do: 'map', week, level, map: 'link, or empty for the automatic pick' }
 // Only the owner (site/events.js) can make, change or remove admins, and the owner's own role can't be changed here.
 import { askOsu, cookie, json, open } from './_session.js';
-import { FEED, PLACES, ROLES, body, invites, looksAfter, manages, on, query, roleOf, settings, site, text } from './_events.js';
+import { FEED, PLACES, ROLES, body, invites, looksAfter, manages, on, query, roleOf, settings, site, text, toVote } from './_events.js';
 import { owners } from '../site/events.js';
 
 const lists = [
@@ -60,7 +60,8 @@ async function change(b, me, role) {
     if (say.length > 200) return [400, 'Keep the notice under 200 characters.'];
     if (url && !say) return [400, 'Write the notice too, not only the link.'];
     if (url && !web(url)) return [400, 'Use a link that starts with https://'];
-    return set('notice', say && JSON.stringify({ text: say, url }), say ? 'The notice is on every page now.' : 'The notice is gone.');
+    const voting = toVote(url) && (await query([["SELECT 1 AS yes FROM settings WHERE key LIKE 'topvote:%' AND value > ?", now]]))[0].length;
+    return set('notice', say && JSON.stringify({ text: say, url }), say ? `The notice is on every page now.${voting ? ' It goes away when the vote closes.' : ''}` : 'The notice is gone.');
   }
   if (b.do === 'feed') {
     if (!Array.isArray(b.off) || b.off.some(x => !FEED.includes(x))) return [400, 'Something is missing. Reload the page and try again.'];
