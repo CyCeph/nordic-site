@@ -5,6 +5,8 @@ import admin from '../api/admin.js';
 import event from '../api/event.js';
 import invites from '../api/invites.js';
 import site from '../api/site.js';
+import { join } from '../api/members.js';
+import { query } from '../api/_events.js';
 import { seal } from '../api/_session.js';
 import { turso } from './turso.mjs';
 
@@ -41,9 +43,17 @@ test('moderators look after the site, admins also change roles and invites, and 
   for (const b of power) assert.equal((await post(11, b)).status, 403, b.do);
   assert.deepEqual(await get(12), { ready: true, role: 'organizer' });
   const seen = await get(11);
-  assert.deepEqual(Object.keys(seen).sort(), ['ready', 'role', 'site', 'tournaments']); // no roles, no invites
+  assert.deepEqual(Object.keys(seen).sort(), ['members', 'ready', 'role', 'site', 'tournaments']); // no roles, no invites
   assert.ok(!JSON.stringify(seen).includes('discord.gg'));
   assert.deepEqual((await get(owner)).people, [{ id: 11, name: 'Eleven', role: 'moderator' }, { id: 12, name: 'Twelve', role: 'organizer' }]);
+});
+
+test('counts each Nordic player who signed in once, also after they take their plays off', async () => {
+  assert.equal((await get(owner)).members, 0);
+  for (const p of [{ id: 21, country: 'NO' }, { id: 22, country: 'SE' }, { id: 21, country: 'NO' }, { id: 23, country: 'DE' }]) await join(p);
+  await query([['UPDATE members SET listed = 0 WHERE user_id = ?', 22]]);
+  assert.equal((await get(owner)).members, 2);
+  assert.equal((await get(12)).members, undefined); // organizers don't see the page
 });
 
 test('people are found by name, a name of digits, or a profile link', async () => {
