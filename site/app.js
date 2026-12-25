@@ -397,13 +397,15 @@ async function askPoll(body) {
 }
 const untilWhen = iso => new Date(iso).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 const pickRow = ([id, name], i) => `<li><span class="nth">${nth(i + 1)}</span>${who(byId.get(id) ?? { id, name, away: true }, APART.has(id) && byId.has(id) ? marked(byId.get(id)) : called(id, name))}<span class="soft small worth">${plural(PICKS - i, 'point')}</span><span class="moves">${[[-1, 'up', 'Move up', !i], [1, 'down', 'Move down', i === picks.length - 1]].map(([by, way, label, off]) => `<button class="fold ${way}" type="button" data-move="${i}" data-by="${by}" aria-label="${label}: ${esc(name)}"${off ? ' disabled' : ''}><span class="caret" aria-hidden="true"></span></button>`).join('')}<button class="plain" type="button" data-unpick="${i}">Remove<span class="sr"> ${esc(name)}</span></button></span></li>`;
+// How many specialists have a name so far
+const filled = () => { const some = Object.values(best).filter(x => x.trim()).length; return some ? `${some} of ${Object.keys(specialists).length} filled in` : ''; };
 function pollForm(now) {
   if (!session.user) return session.ready ? '<a class="btn main" href="/api/login">Sign in with osu! to vote</a>' : '';
-  const left = PICKS - picks.length, some = Object.values(best).filter(x => x.trim()).length;
+  const left = PICKS - picks.length;
   return `<p class="soft small">Pick up to ${PICKS} players, best first. 1st place gives ${PICKS} points, 2nd gives ${PICKS - 1}, and so on. Think of how they played in ${now.year}. ${idle?.[now.year] ? 'Anyone who hasn’t played osu!catch that year can’t be picked. ' : ''}You can’t vote for yourself. Admins can see that you voted, but nobody else sees who you voted for.</p>
     ${picks.length ? `<ol class="ballot">${picks.map(pickRow).join('')}</ol>` : ''}
     ${left ? `<form id="pick-form"><label for="pick">${picks.length ? `Your ${nth(picks.length + 1)} place` : 'Your 1st place'}</label><div><input id="pick" data-list="voted" autocomplete="off" placeholder="Player name"><button class="btn">Add</button></div></form>` : ''}
-    <details id="specialists"><summary>Specialists (optional)${some ? ` <span class="soft small">${some} of ${Object.keys(specialists).length} filled in</span>` : ''}</summary><p class="soft small">Name one player for each, or leave out the ones you’re not sure about. The most votes win.</p><div class="fields">${Object.entries(specialists).map(([k, label]) => `<label>${label}<input data-best="${k}" data-list="others" autocomplete="off" maxlength="40" placeholder="Player name" value="${esc(best[k] ?? '')}"></label>`).join('')}</div></details>
+    <details id="specialists"><summary>Specialists (optional) <span class="soft small" id="filled">${filled()}</span></summary><p class="soft small">Name one player for each, or leave out the ones you’re not sure about. The most votes win.</p><div class="fields">${Object.entries(specialists).map(([k, label]) => `<label>${label}<input data-best="${k}" data-list="others" autocomplete="off" maxlength="40" placeholder="Player name" value="${esc(best[k] ?? '')}"></label>`).join('')}</div></details>
     <div class="cast">${castRow(now)}</div>`;
 }
 const castRow = now => {
@@ -1160,7 +1162,7 @@ main.addEventListener('pointerover', e => { const c = e.target.closest('.hit')?.
 main.addEventListener('input', e => {
   if (e.target.dataset.list && e.detail !== 'chosen') openOptions(e.target);
   const { id, value } = e.target;
-  if (e.target.dataset.best) { best[e.target.dataset.best] = value; main.querySelector('.cast').innerHTML = castRow(poll.now); return; }
+  if (e.target.dataset.best) { best[e.target.dataset.best] = value; main.querySelector('.cast').innerHTML = castRow(poll.now); document.getElementById('filled').textContent = filled(); return; }
   if (id === 'pick') { if (e.detail === 'chosen') addPick(value); return; }
   if (id === 'find') { view.find = value; view.pages = 1; document.getElementById('rows').innerHTML = board(); return; }
   const p = data.players.find(p => p.name.toLowerCase() === value.trim().toLowerCase());
