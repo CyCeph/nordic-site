@@ -1,6 +1,6 @@
 import { plain, starKey } from './mods.js';
 import { ENOUGH, traitsOf } from './traits.js';
-import { countries as COUNTRY, next, past, remembered, specialists, topLists, tournamentsPast } from './events.js';
+import { countries as COUNTRY, cupSlug, next, past, remembered, specialists, topLists, tournamentsPast } from './events.js';
 import { cupNames, worldCups } from './world-cups.js';
 const lands = () => Object.keys(COUNTRY).filter(c => data.counts[c]); // the ones with players, for menus and lists
 const inCountry = c => (c === 'FO' ? 'the ' : '') + COUNTRY[c];
@@ -394,8 +394,19 @@ const cups = () => `<section><h2>Tournament history</h2><ul class="log">${tourna
   const people = x => x.players ?? [x], list = (x, f) => people(x).map(u => f(u[0], u[1])).join(', ');
   return logRow(t.year, t.name, t.note, list(t.top[0], called),
     t.top.map((x, i) => [i + 1, list(x, userLink) + (x.team || x[2] ? ` <span class="soft small">${x.team ? `as ${esc(x.team)}` : `then ${esc(x[2])}`}</span>` : '')]),
-    [t.hosts.length && `Hosted by ${t.hosts.map(u => esc(u[1])).join(', ')}.`, `<a href="${t.url}">Tournament page</a>`, t.bracket && `<a href="${t.bracket}">Bracket</a>`]);
+    [t.hosts.length && `Hosted by ${t.hosts.map(u => esc(u[1])).join(', ')}.`, cupSlug(t) && `<a href="#/cup/${cupSlug(t)}">Mappools and results</a>`, `<a href="${t.url}">Tournament page</a>`, t.bracket && `<a href="${t.bracket}">Bracket</a>`]);
 }).join('')}</ul></section>`;
+// One of our cups on wyBin, a stage at a time: who won each match, and the maps. From data/cups.json, saved by tools/cups.mjs
+function cupStage(c, g, last) {
+  const name = s => s.team ? `${esc(s.team)}<small>${s.players.map(p => userLink(...p)).join(', ')}</small>` : userLink(...s.players[0]);
+  const sideOf = (m, i) => `<span class="foe${m.won === i ? ' won' : ''}">${name(c.sides[i === 1 ? m.a : m.b])}${m.won === i ? '<span class="sr"> won</span>' : ''}</span>`;
+  const list = l => `<ul class="list matches">${l.map(m => `<li>${sideOf(m, 1)}<span class="num${m.score ? '' : ' soft small'}">${m.score ? m.score.join('–') : 'walkover'}</span>${sideOf(m, 2)}${m.lobby ? `<a class="small" href="${m.lobby}">Lobby</a>` : ''}</li>`).join('')}</ul>`;
+  const upper = g.matches.filter(m => !m.lower), lower = g.matches.filter(m => m.lower);
+  const results = lower.length && upper.length ? `<h3>${last ? 'Grand final' : 'Winners bracket'}</h3>${list(upper)}<h3 class="gap">Losers bracket</h3>${list(lower)}` : list(g.matches);
+  return `${g.matches.length ? `<section><h2>Results</h2>${results}</section>` : g.lobbies ? `<section><h2>Lobbies</h2><p class="lobbies">${g.lobbies.map(([x, url], i) => `<a href="${url}">Lobby ${esc(x || i + 1)}</a>`).join(' ')}</p></section>` : ''}
+    <section><h2>Mappool</h2><ul class="list pool">${g.pool.map(m => `<li><b class="slot">${esc(m.slot)}</b>${cover(m)}<div class="map"><a href="${osuMap(m.set, m.map)}">${esc(m.name.replace(' - ', ' – '))}</a><p>${stars(m)} ${esc(m.diff)}, ${clock(m.len)}, by ${esc(m.by)}${m.custom ? ', custom map' : ''}</p></div></li>`).join('')}</ul>
+    <p class="soft small">Star ratings and lengths include the mods of the slot.</p></section>`;
+}
 // Two lines under Right now that load a moment later: the yearly vote on top while it's open, and the ranked maps nobody here has cleared at the end
 const nowLine = ([text, to, label]) => `<span>${text}</span> <a href="#/${to}">${label}</a>`;
 function showLine(id, line) {
@@ -864,6 +875,20 @@ const pages = {
     };
   },
 
+  cup: (q, slug) => {
+    const t = tournamentsPast.find(t => slug && cupSlug(t) === slug), c = data.cups?.[slug];
+    if (!t) return missing('That page doesn’t exist.');
+    if (!c) return loading('cups') ? wait : missing(files.cups === 'failed' ? 'The results didn’t load. Refresh the page to try again.' : 'The mappools and results of this one aren’t here yet.');
+    const last = c.stages.length - 1, at = c.stages[q.get('stage')] ? +q.get('stage') : last;
+    return {
+      title: t.name,
+      html: `${head(esc(t.name), `${t.year}${t.note ? `, ${esc(t.note)}` : ''}. Won by ${(t.top[0].players ?? [t.top[0]]).map(u => called(...u)).join(', ')}.`, 6)}<div class="wrap"><a href="#/events/tournaments">All tournaments</a>
+        <div class="seg" role="group" aria-label="Stage">${c.stages.map((g, i) => `<a class="chip" href="#/cup/${slug}?stage=${i}" aria-current="${i === at ? 'page' : 'false'}">${esc(g.name)}</a>`).join('')}</div>
+        ${cupStage(c, c.stages[at], at === last)}
+        <p class="soft small gap">From the <a href="${t.url}">tournament page on wyBin</a>.</p></div>`,
+    };
+  },
+
   discords: q => {
     const why = LOGIN[q.get('login')];
     const signedIn = !!session.user;
@@ -993,6 +1018,7 @@ const collect = (list, plays, boards) => {
   for (const l of [...plays.values(), ...boards.values()]) l.sort((a, b) => b.pp - a.pp);
 };
 const take = {
+  cups: x => { data.cups = x; },
   players: ({ players }) => {
     const all = players.map(([id, name, country, rank, nordic, pp, acc, plays, has, firsts, inactive]) => ({ id, name, country, rank, nordic, pp, acc, plays, firsts, more: !!has, below: nordic === null, inactive: !!inactive }));
     for (const p of all) byId.set(p.id, p);
@@ -1006,7 +1032,7 @@ const need = name => asks[name] ??= (files[name] = 'loading', json(`data/${name}
 // What this page is still missing. plays.json is only useful together with players.json
 function missingFiles(name, args) {
   const who = id => { const p = byId.get(+id); return !p ? ['players', 'plays'] : p.more ? ['players', 'plays'] : []; };
-  const want = { events: (args[0] || eventTabs()[0]) === 'votes' ? ['players'] : [], leaderboard: ['players', ...new URLSearchParams(location.hash.split('?')[1]).get('by') === 'best' ? ['plays'] : []], feed: ['players', 'firsts', ...feedFilter().pp ? ['plays'] : []], admin: [], feedback: [], map: ['players', 'plays'], player: who(args[0]), compare: args.slice(0, 2).flatMap(who), challenges: ['players', ...myId() ? who(myId()) : []] }[name] ?? (session.user && !byId.has(session.user.id) ? ['players'] : []);
+  const want = { events: (args[0] || eventTabs()[0]) === 'votes' ? ['players'] : [], leaderboard: ['players', ...new URLSearchParams(location.hash.split('?')[1]).get('by') === 'best' ? ['plays'] : []], feed: ['players', 'firsts', ...feedFilter().pp ? ['plays'] : []], admin: [], feedback: [], cup: ['cups', 'players'], map: ['players', 'plays'], player: who(args[0]), compare: args.slice(0, 2).flatMap(who), challenges: ['players', ...myId() ? who(myId()) : []] }[name] ?? (session.user && !byId.has(session.user.id) ? ['players'] : []);
   return [...new Set(want)].filter(loading);
 }
 
@@ -1049,7 +1075,7 @@ function render() {
   closeOptions();
   main.innerHTML = page.html;
   document.title = `${page.title} · Nordic Catch`;
-  const part = { player: 'leaderboard', compare: 'leaderboard' }[name] ?? name; // players belong to the Leaderboard
+  const part = { player: 'leaderboard', compare: 'leaderboard', cup: 'events' }[name] ?? name; // players belong to the Leaderboard, cups to Events
   for (const a of document.querySelectorAll('nav a')) a.getAttribute('href') === `#/${part}` ? a.setAttribute('aria-current', part === name ? 'page' : 'true') : a.removeAttribute('aria-current');
   if (moved && !first) { scrollTo(0, 0); const h = main.querySelector('h1'); h.tabIndex = -1; h.focus({ preventScroll: true }); }
   else if (link) { // the same filter button as before, or the list it sits in

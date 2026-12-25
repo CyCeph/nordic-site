@@ -87,6 +87,9 @@ export const tournamentsPast = [
     top: [[...p.kiwi, 'K i u i'], p.mile, p.cameragod] },
 ];
 
+// A tournament's name on wyBin. Its mappools and results are in site/data/cups.json, saved by tools/cups.mjs
+export const cupSlug = t => t.url.match(/^https:\/\/wybin\.xyz\/([^/]+)/)?.[1];
+
 // The optional extra votes next to the yearly top 10 (api/ballot.js), the same as in the 2023 thread. Don't change a key once people have voted.
 export const specialists = { nm: 'Best NM player', hd: 'Best HD player', hr: 'Best HR player', dt: 'Best DT player', fl: 'Best FL player', tournament: 'Best tournament player', convert: 'Best convert player', spinner: 'Best spinner player', improved: 'Most improved player' };
 

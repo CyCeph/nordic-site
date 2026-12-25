@@ -447,6 +447,19 @@ h4 { margin: 0; font-size: 1rem; font-weight: 700; }
 .rounds details li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding: .4rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 @media (max-width: 760px) { .rounds { grid-template-columns: minmax(0, 1fr); } }
 
+/* a cup's results and mappool */
+.matches > li { display: grid; grid-template-columns: minmax(0, 1fr) 4.5rem minmax(0, 1fr) 3rem; }
+.matches .num { text-align: center; }
+section:has(> .matches) > h2 + h3 { margin-top: .75rem; }
+.foe { overflow-wrap: anywhere; }
+.foe:first-child { text-align: right; }
+.foe.won { font-weight: 700; }
+.foe small { display: block; font-weight: 400; color: var(--soft); }
+.foe a:not(:hover) { text-decoration: none; }
+.slot { width: 2.5rem; flex: none; }
+.lobbies a { margin-right: .75rem; }
+@media (max-width: 760px) { .matches > li { grid-template-columns: minmax(0, 1fr) 4rem minmax(0, 1fr); } .matches li > a { grid-column: 1 / -1; justify-self: center; } .slot { width: 2rem; } }
+
 /* tournament history and top lists */
 .log { list-style: none; padding: 0; margin-top: 1rem; border-top: 1px solid var(--line); }
 .log > li { border-bottom: 1px solid var(--line); }
