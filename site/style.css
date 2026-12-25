@@ -91,6 +91,7 @@ section > h2 + p:not(.empty) { margin-top: .35rem; max-width: 65ch; color: var(-
 .btn:active, .chip:active { transform: translateY(1px); }
 .seg { display: flex; flex-wrap: wrap; gap: .375rem; margin-top: 1.5rem; }
 .tools .seg { margin: 0; }
+#rows > p + table { margin-top: .5rem; }
 .tools #find { margin-left: auto; }
 .tools + .you { margin-top: 0; margin-bottom: 1rem; }
 .ph { display: none; }
@@ -253,6 +254,11 @@ footer .btn[hidden] { display: none; }
   p.ph { display: block; margin: .15rem 0 0; }
   .tools #find { margin-left: 0; }
   .picks .chip { padding-inline: .6rem; gap: .3rem; }
+  /* the two menus fill the row, or a row each, so the right one can open leftwards and stay on screen */
+  .tools .picks { width: 100%; }
+  .tools .pick { flex: 1 1 auto; }
+  .tools .pick summary { width: 100%; }
+  .tools .pick:last-child .menu { left: auto; right: 0; }
   th, td { padding-inline: .625rem; }
   .pos { width: 2.5rem; }
   .lineups li { grid-template-columns: 1fr; }
