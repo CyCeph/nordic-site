@@ -20,7 +20,7 @@ CREATE TABLE participants (
   user_id   INTEGER NOT NULL,                  -- osu! id
   username  TEXT    NOT NULL,
   joined_at TEXT    NOT NULL,
-  removed   INTEGER NOT NULL DEFAULT 0,        -- 1 = an admin took them off the list; they can't join again by themselves
+  removed   INTEGER NOT NULL DEFAULT 0,        -- 1 = taken off the list or not let in; they can't join again by themselves. 2 = asking to join (not Nordic and no earlier round)
   PRIMARY KEY (round, user_id)
 );
 

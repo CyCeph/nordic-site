@@ -38,7 +38,7 @@ const song = (title, url) => ({ do: 'suggest', artist: 'A', title, url });
 test('voting needs a sign-in, JSON, and a Nordic player or an earlier mapper', async () => {
   assert.equal((await post('', song('x'))).status, 401);
   assert.equal((await post(user(1), song('x'), 'text/plain')).status, 415);
-  assert.equal((await post(user(1, 'US'), { do: 'join', on: true })).status, 403);
+  assert.equal((await post(user(1, 'US'), song('x'))).status, 403); // from elsewhere, and not let in
   assert.deepEqual((await get()).songs, []);
   const abroad = past.flatMap(r => r.maps).find(m => m[2] === 'Verti')[1];
   assert.equal((await post(user(abroad, 'PL'), { do: 'vote', song: 99, on: true })).status, 403); // hasn't joined yet
@@ -164,6 +164,38 @@ test('a moderator can take people off the round and let them back, but not run i
   await role(8);
 });
 
+test('people from elsewhere ask to join, and an organizer or moderator decides', async () => {
+  const admin = user(4586304), mod = user(4023183), guest = user(50, 'DE'), join = on => ({ do: 'join', on });
+  const state = ({ taking, asking, off }) => [taking, asking, off], listed = async c => (await get(c)).people.find(p => p.id === 50)?.removed;
+  await settle(admin, { voting: true });
+  assert.equal((await post(guest, join(true))).status, 409); // asking needs open sign-ups too
+  await settle(admin, { signups: true, suggestions: true, voting: true });
+  assert.deepEqual(state(await post(guest, join(true))), [false, true, false]);
+  assert.deepEqual(state(await post(guest, join(true))), [false, true, false]); // asking twice changes nothing
+  assert.deepEqual([await listed(''), await listed(user(1)), await listed(mod)], [undefined, undefined, 2]); // only those who decide see it
+  const { id } = (await post(admin, song('For guests'))).songs.find(s => s.title === 'For guests'), up = { do: 'vote', song: id, on: true };
+  for (const b of [song('Mine'), up, { do: 'let', user: 50, on: true }]) assert.equal((await post(guest, b)).status, 403);
+  assert.deepEqual(state(await post(guest, join(false))), [false, false, false]);
+
+  await post(guest, join(true));
+  assert.equal((await post(user(1), { do: 'let', user: 50, on: true })).status, 403);
+  await post(mod, { do: 'let', user: 50, on: true });
+  assert.deepEqual(state(await get(guest)), [true, false, false]);
+  assert.equal(await listed(''), 0);
+  assert.equal((await post(guest, up)).songs.find(s => s.id === id).votes, 1);
+  assert.equal((await post(guest, song('Mine'))).status, 200);
+  assert.deepEqual(state(await post(guest, join(false))), [false, false, false]);
+  assert.deepEqual(state(await post(guest, join(true))), [false, true, false]); // leaving means asking again
+
+  await post(admin, { do: 'let', user: 50, on: false });
+  await post(guest, join(false));
+  assert.deepEqual(state(await post(guest, join(true))), [false, false, true]); // a no stays a no
+  assert.equal((await post(guest, up)).status, 403);
+  // someone who asked and may join by themselves by now is in at once
+  await post(user(51, 'DE'), join(true));
+  assert.equal((await post(user(51), join(true))).taking, true);
+});
+
 test('suggestions have their own switch, so they can be collected before the vote', async () => {
   const admin = user(4586304), late = song('Collected');
   await settle(admin, { signups: true, suggestions: true });
@@ -204,7 +236,7 @@ test('an organizer finishes a round from its osu! link, and can take it back', a
   assert.deepEqual([done.round, done.now, done.people, done.songs, done.reopen], [no + 1, { date: null, signups: false, voting: false, song: null, suggestions: false, file: null }, [], [], no]);
   assert.deepEqual((await get()).finished, [{ round: no, date: '2027-01-16', artist: 'Ar', title: 'Set 700', set: 700, maps: [[71, 2, 'p2', 'kiwi was here', 3.2], [72, 1, 'p1', 'P1\'s Rain', 6], [73, jonne, 'ES Jonne', 'Leinou\'s Sacrifice of p1', 6.5], [74, 40, 'p40', 'Nobody\'s Hard', 7]] }]);
   assert.equal((await get()).reopen, undefined);
-  assert.equal((await post(user(1, 'US'), { do: 'join', on: false })).status, 200); // mapped in it, so may join from anywhere now
+  assert.equal((await get(user(1, 'US'))).joins, true); // mapped in it, so may join from anywhere now
 
   // a tab left open on the old round can't touch the new one
   assert.equal((await finish({ 71: 2, 72: 1, 73: jonne, 74: 40 })).status, 409);
@@ -216,6 +248,6 @@ test('an organizer finishes a round from its osu! link, and can take it back', a
   const back = await post(boss, { do: 'reopen', round: no + 1 });
   assert.deepEqual([back.round, back.finished, back.reopen, back.now.date, back.people.some(p => p.id === 40)], [no, [], null, '2027-01-16T18:00:00.000Z', true]);
   assert.equal((await post(boss, { do: 'reopen', round: no })).status, 409); // nothing left to take back
-  assert.equal((await post(user(1, 'US'), { do: 'join', on: false })).status, 403);
+  assert.equal((await get(user(1, 'US'))).joins, false);
   await role(8);
 });

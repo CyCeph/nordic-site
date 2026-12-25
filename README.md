@@ -25,7 +25,7 @@ Never put the secret or the invite links in the code.
 ## Changing things
 
 - **Admin page** (`#/admin`, linked in the header for admins): a notice on every page and how the site is doing, roles (admin, event organizer, moderator), swapping a weekly map, the speedmapping round, tournaments coming up, and Discord invites. The owner is `owners` in `site/events.js`; only the owner can add or remove admins. Moderators see the page too, without roles and Discord invites. The server reads roles from nordic-events on every request, so a change counts at once. Invites saved here win over the `INVITES` setting. The data refresh reads `/api/site` so passes on a swapped map count.
-- **Speedmapping:** admins and event organizers run the round under “Manage round” on the Events page. Players join there, and only those who joined can suggest a song and vote. The site shows only the counts, never who voted for what. A new round starts with everything closed. In order:
+- **Speedmapping:** admins and event organizers run the round under “Manage round” on the Events page. Nordic players and people who mapped in an earlier round join there by themselves. Anyone else can ask to join, and organizers and moderators let them in or say no under “Manage round”; that counts for that round only. Only those who take part can suggest a song and vote. The site shows only the counts, never who voted for what. A new round starts with everything closed. In order:
   1. Set the date and open sign-ups and song suggestions. Organizers can add any number of songs, also while suggestions are closed.
   2. Close suggestions and open voting. Both can be open at once too.
   3. Fill in the winning song, which closes both, and paste the link to the starter file when mapping starts.

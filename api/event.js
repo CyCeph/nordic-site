@@ -1,7 +1,8 @@
 // The speedmapping round: who takes part, song suggestions, votes, and finishing it (site/events.js, tables in db/events.sql).
 // Only people who joined the round can suggest and vote; organizers add songs freely, others who joined suggest one each.
-// GET gives the list; POST changes it: { do: 'join', on }, { do: 'suggest', artist, title, url }, { do: 'vote', song, on }, { do: 'remove', song },
-// for moderators and organizers { do: 'let', user, on } (take someone off the list, or let them back), and for organizers, with the round they were looking at:
+// Nordic players and earlier mappers join by themselves; anyone else asks, and an organizer or moderator lets them in for that round.
+// GET gives the list; POST changes it: { do: 'join', on } (join or ask, and leave or stop asking), { do: 'suggest', artist, title, url }, { do: 'vote', song, on }, { do: 'remove', song },
+// for moderators and organizers { do: 'let', user, on } (let someone in or back, or say no and take them off the list), and for organizers, with the round they were looking at:
 //   { do: 'round', round, date, signups, suggestions, voting, song, file }, { do: 'look', round, set: 'link' } (what osu! has, and our guess at who mapped what),
 //   { do: 'finish', round, set: 'link', mappers: { difficulty id: osu! id } }, { do: 'reopen', round } (takes back the last finish)
 // GET also carries the tournaments coming up, which admins set on the Admin page (api/admin.js).
@@ -30,6 +31,7 @@ const keep = (key, value, me, now) => ['INSERT INTO settings (key, value, update
 const forget = (id, round) => ['DELETE FROM votes WHERE user_id = ? AND song_id IN (SELECT id FROM songs WHERE round = ?)', id, round];
 const list = (me, round) => [`SELECT s.id, s.user_id, s.username, s.artist, s.title, s.url, s.by_admin, count(v.user_id) AS votes, coalesce(max(v.user_id = ?), 0) AS voted
   FROM songs s LEFT JOIN votes v ON v.song_id = s.id WHERE s.round = ? GROUP BY s.id ORDER BY votes DESC, s.id`, me, round];
+// removed: 0 = taking part, 1 = taken off or not let in, 2 = asking to join
 const people = round => ['SELECT user_id AS id, username AS name, removed FROM participants WHERE round = ? ORDER BY joined_at, user_id', round];
 
 const coming = ["SELECT name, url, date, note FROM tournaments WHERE date >= date('now') ORDER BY date, id"];
@@ -78,8 +80,8 @@ async function look(v, at, all) {
 async function change(b, me, at) {
   const { round } = at, song = Number.isSafeInteger(b.song) ? b.song : 0, now = new Date().toISOString(), admin = runs(me);
   if (b.do === 'join') return { sql: [b.on
-    ? ['INSERT OR IGNORE INTO participants (round, user_id, username, joined_at) VALUES (?, ?, ?, ?)', round, me.id, me.name, now]
-    : ['DELETE FROM participants WHERE round = ? AND user_id = ? AND removed = 0', round, me.id], forget(me.id, round)] };
+    ? ['INSERT INTO participants (round, user_id, username, joined_at, removed) VALUES (?, ?, ?, ?, ?) ON CONFLICT (round, user_id) DO UPDATE SET removed = excluded.removed WHERE participants.removed = 2', round, me.id, me.name, now, joins(me, at) ? 0 : 2]
+    : ['DELETE FROM participants WHERE round = ? AND user_id = ? AND removed != 1', round, me.id], forget(me.id, round)] };
   if (b.do === 'let') {
     if (!removes(me)) return [403, 'Only organizers and moderators can change who takes part.'];
     const user = Number.isSafeInteger(b.user) ? b.user : 0;
@@ -136,7 +138,6 @@ export default async function handler(req, res) {
       b = await body(req, res);
       if (!b) return;
       if (!me) return json(res, 401, { error: 'Sign in with osu! first.' });
-      if (!joins(me, at)) return json(res, 403, { error: 'The event is for Nordic players and people who have mapped in an earlier round.' });
       const c = await change(b, me, at);
       if (Array.isArray(c)) return json(res, c[0], { error: c[1] });
       ({ sql, found } = c);
@@ -154,7 +155,7 @@ export default async function handler(req, res) {
     const [rows, round, all, songs, tournaments] = (await query([...sql, kept, saved(at.round), people(at.round), list(me?.id ?? 0, at.round), coming])).slice(-5);
     at = { ...read(rows), round: at.round };
     const admin = !!me && runs(me), mine = all.find(p => p.id === me?.id);
-    json(res, 200, { ready: true, round: at.round, joins: !!me && joins(me, at), removes: !!me && removes(me), admin, taking: !!mine && !mine.removed, off: !!mine?.removed, now: current(round, at), people: all.filter(p => me && removes(me) || !p.removed), songs, tournaments,
+    json(res, 200, { ready: true, round: at.round, joins: !!me && joins(me, at), removes: !!me && removes(me), admin, taking: mine?.removed === 0, off: mine?.removed === 1, asking: mine?.removed === 2, now: current(round, at), people: all.filter(p => me && removes(me) || !p.removed), songs, tournaments,
       finished: at.finished, ...admin && { reopen: at.reopen }, ...found && { found } });
   } catch (e) {
     console.error(e);
