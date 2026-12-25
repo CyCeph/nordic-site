@@ -533,6 +533,12 @@ input[type=checkbox]:checked::before { visibility: visible; }
 .choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .choice :checked + .chip { background: var(--action); border-color: var(--action); color: var(--on-action); }
 .choice :focus-visible + .chip { outline: 3px solid #e08a12; outline-offset: 2px; }
+/* on or off, like which tournaments are on the site */
+.switch { display: inline-flex; align-items: center; gap: .6rem; min-height: 2.75rem; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: .9375rem; font-weight: 600; cursor: pointer; }
+.switch::after { content: ""; box-sizing: border-box; width: 2.75rem; height: 1.5rem; border: 2px solid var(--soft); border-radius: 1rem; background: radial-gradient(circle at center, var(--soft) .4rem, transparent .45rem) 0 50% / 1.25rem 1.25rem no-repeat; transition: background-position .15s, background-color .15s; }
+.switch[aria-checked=true]::after { border-color: var(--action); background-color: var(--action); background-image: radial-gradient(circle at center, var(--on-action) .4rem, transparent .45rem); background-position: 100% 50%; }
+.switch:disabled { cursor: default; }
+@media (prefers-reduced-motion: reduce) { .switch::after { transition: none; } }
 .staff .chips { flex: none; min-width: 0; margin: 0 0 0 auto; padding: 0; flex-wrap: wrap; overflow: visible; }
 @media (max-width: 760px) { .staff > li { flex-wrap: wrap; } .staff > li:has(.chips) .who { flex: 1; } .staff > li:has(.chips) .plain { order: 1; } .staff .chips { order: 2; flex: 0 0 100%; margin: 0; } .staff .chip { padding-inline: .6rem; } }
 #options { position: absolute; z-index: 8; margin: 0; padding: .25rem; list-style: none; background: var(--panel); border: 1px solid var(--soft); border-radius: 8px; box-shadow: 0 8px 24px #0003; }
