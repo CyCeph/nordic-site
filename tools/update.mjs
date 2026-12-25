@@ -6,7 +6,7 @@ import { createHmac } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { snapshotRows, writeSnapshot } from './snapshot.mjs';
-import { countries } from '../site/events.js';
+import { byPp, countries } from '../site/events.js';
 import { starKey } from '../site/mods.js';
 import { traitScales } from '../site/traits.js';
 
@@ -124,14 +124,14 @@ export function rankedSets(sets, now) {
   }).filter(s => s.sr.length);
 }
 
-// Puts passes of the weekly maps in the week they were set, the best accuracy per player and map. Late on a Sunday
+// Puts passes of the weekly maps in the week they were set, the one with the most pp per player and map. Late on a Sunday
 // that is the week before the refresh's own, so every week we have can still get them.
 export function addPasses(weeks, recent) {
   for (const s of recent) {
     const week = weeks[isoWeek(new Date(s.ended_at))], id = s.beatmap_id ?? s.beatmap.id;
     if (!week?.maps[id] || s.mods.some(m => m.acronym === 'NF')) continue;
     const r = row(s), i = week.scores.findIndex(o => o[0] === r[0] && o[1] === r[1]);
-    if (i < 0) week.scores.push(r); else if (r[3] > week.scores[i][3]) week.scores[i] = r;
+    if (i < 0) week.scores.push(r); else if (byPp(r, week.scores[i]) < 0) week.scores[i] = r;
   }
 }
 

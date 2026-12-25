@@ -1,6 +1,6 @@
 import { plain, starKey } from './mods.js';
 import { ENOUGH, traitsOf } from './traits.js';
-import { countries as COUNTRY, cupSlug, next, past, remembered, specialists, topLists, tournamentsPast } from './events.js';
+import { byPp, countries as COUNTRY, cupSlug, cupStatus, next, past, remembered, specialists, topLists, tournamentsPast } from './events.js';
 import { cupNames, worldCups } from './world-cups.js';
 const lands = () => Object.keys(COUNTRY).filter(c => data.counts[c]); // the ones with players, for menus and lists
 const inCountry = c => (c === 'FO' ? 'the ' : '') + COUNTRY[c];
@@ -326,12 +326,12 @@ function showNewest() {
   box.innerHTML = list.length ? `<ul class="list">${list.map(s => `<li><img src="https://a.ppy.sh/${+s.uid}" alt="" loading="lazy" width="32" height="32"><div class="map">${userLink(s.uid, s.name)}<p>${esc(s.title)}</p></div><div class="side"><span class="pp">${n(s.pp)} pp</span>${ago(s.date)}</div></li>`).join('')}</ul>` : '<p class="empty">No new top plays this week.</p>';
 }
 // This week's maps with who leads: cards on a computer, pictures with the text on top on a phone (style.css)
-const passesOn = (week, map) => week.scores.map(score).filter(s => s.map === map && byId.has(s.uid)).sort((a, b) => b.acc - a.acc);
+const passesOn = (week, map) => week.scores.filter(s => s[1] === map && byId.has(s[0])).sort(byPp).map(score);
 function weeklyCards() {
   const week = latestWeek();
   return `<section class="weekly"><div class="heading"><h2>This week’s maps</h2><a href="#/challenges">Challenges</a></div><ul>${week.picks.map(({ map }) => {
     const m = week.maps[map], [s] = passesOn(week, map);
-    return `<li><img src="https://assets.ppy.sh/beatmaps/${m.set}/covers/card.jpg" alt=""><div class="map"><a href="#/map/${map}">${esc(m.title)}</a><p>${stars(m)} ${s ? `<img src="https://a.ppy.sh/${s.uid}" alt="" width="20" height="20"><b>${esc(byId.get(s.uid).name)}</b> leads, ${s.acc.toFixed(2)}%` : 'No passes yet, be the first'}</p></div></li>`;
+    return `<li><img src="https://assets.ppy.sh/beatmaps/${m.set}/covers/card.jpg" alt=""><div class="map"><a href="#/map/${map}">${esc(m.title)}</a><p>${stars(m)} ${s ? `<img src="https://a.ppy.sh/${s.uid}" alt="" width="20" height="20"><b>${esc(byId.get(s.uid).name)}</b> leads, ${n(s.pp)} pp` : 'No passes yet, be the first'}</p></div></li>`;
   }).join('')}</ul></section>`;
 }
 
@@ -432,7 +432,7 @@ function speedmapping() {
 const nth = i => i + (['th', 'st', 'nd', 'rd'][i] ?? 'th');
 const called = (id, name) => byId.has(id) ? named(byId.get(id)) : esc(name);
 const openRow = (year, title, won, inside) => `<li><details><summary><span class="yr">${year}</span><b>${title}</b><span class="won">${won}</span></summary><div class="inside">${inside}</div></details></li>`;
-const logRow = (year, name, note, winner, places, foot, extra = '') => openRow(year, esc(name) + (note ? ` <span class="soft">${esc(note)}</span>` : ''), winner,
+const logRow = (year, name, note, winner, places, foot, extra = '') => openRow(year, esc(name) + (note ? ` <span class="soft">${esc(note)}</span>` : ''), `<span class="mark gold">1st</span> ${winner}`,
   `<ol>${places.map(([i, who]) => `<li><span class="nth">${nth(i)}</span><span>${who}</span></li>`).join('')}</ol>${extra}<p class="soft small">${foot.filter(Boolean).join(' ')}</p>`);
 const and = list => list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0];
 const world = () => {
@@ -457,7 +457,7 @@ const elsewhere = () => {
   if (!data.entries) return `<section><h2>Nordics in other tournaments</h2><p class="empty">${NOT_LOADED}</p></section>`;
   const list = data.entries.list.map(t => ({ ...t, nordic: t.nordic.filter(p => !p.signedUpOnly) })).filter(t => t.nordic.length && !t.cancelled), size = view.pages * 10;
   return `<section><h2>Nordics in other tournaments</h2><p>Nordic players have been in ${list.length} other osu!catch tournaments on wyBin. Tap one to see who.</p>
-    <ul class="log">${list.slice(0, size).map(t => openRow(t.start.slice(0, 4), esc(t.name), plural(t.nordic.length, 'Nordic player') + (podiumOf(t).length ? `<br><b>${and(podiumOf(t).map(([i]) => nth(i)))} place</b>` : ''),
+    <ul class="log">${list.slice(0, size).map(t => openRow(t.start.slice(0, 4), esc(t.name), plural(t.nordic.length, 'Nordic player') + (podiumOf(t).length ? `<br><span class="mark${podiumOf(t)[0][0] === 1 ? ' gold' : ''}">${and(podiumOf(t).map(([i]) => nth(i)))} place</span>` : ''),
     `${podiumOf(t).length ? `<ol>${podiumOf(t).map(([i, l]) => `<li><span class="nth">${nth(i)}</span><span>${l.map(p => userLink(p.id, p.name)).join(', ')}${l[0].team ? ` <span class="soft small">team ${esc(l[0].team.replace(/^team /i, ''))}</span>` : ''}</span></li>`).join('')}</ol>` : ''}<ul>${Object.keys(COUNTRY).map(c => [c, t.nordic.filter(p => p.flag === c)]).filter(([, l]) => l.length).map(([c, l]) => `<li><b>${place(c)}</b><p>${l.map(p => userLink(p.id, p.name)).join(', ')}</p></li>`).join('')}</ul>
       <p class="soft small">${t.players} players in total. Started ${shortDay(new Date(t.start))}. <a href="https://wybin.xyz/${encodeURIComponent(t.slug)}/home">Tournament page</a></p>`)).join('')}</ul>${more(list.length, size, 'Show older')}
     <p class="soft small gap">As of ${shortDay(new Date(data.entries.checked))}, by the country on their osu! profile. Podiums are missing where wyBin doesn’t have the final results.</p></section>`;
@@ -573,21 +573,22 @@ const topRows = () => [...(poll?.done ?? []).map(d => ({ name: 'Top 10 Nordic pl
   [t.votes && `Counted by this site from ${plural(t.votes, 'vote')}.`, t.url && `<a href="${t.url}">Forum thread</a>`, t.video && `<a href="${t.video}">Results video</a>`],
   t.best?.length ? `<h4>Specialists</h4><ul class="special">${t.best.map(([k, votes, won]) => `<li><span class="soft">${specialists[k]}</span><span>${won.map(([id, name]) => votedFor(id, name)).join(', ')} <span class="soft small">${plural(votes, 'vote')}${won.length > 1 ? ' each' : ''}</span></span></li>`).join('')}</ul>` : '')).join('');
 
-const cupRow = (t, end = '') => `<li><div class="map">${/^https:\/\//.test(t.url) ? `<a href="${esc(t.url)}" rel="noopener">${esc(t.name)}</a>` : `<b>${esc(t.name)}</b>`}<p>${esc(t.note)}</p></div><div class="side">${date(new Date(t.date), { day: 'numeric', month: 'short', year: 'numeric' })}</div>${end}</li>`;
+const cupRow = (t, end = '', [kind, words] = []) => `<li><div class="map">${/^https:\/\//.test(t.url) ? `<a href="${esc(t.url)}" rel="noopener">${esc(t.name)}</a>` : `<b>${esc(t.name)}</b>`}${kind ? ` <span class="mark ${kind}">${words}</span>` : ''}<p>${esc(t.note)}</p></div><div class="side">${kind ? `${/ongoing|ended/.test(kind) ? 'Started' : 'Starts'} <b>${shortDay(new Date(t.date))}</b>` : shortDay(new Date(t.date))}</div>${end}</li>`;
 // Tournaments on wyBin that Nordic players can join, from data/signups.json (tools/signups.mjs). Admins can show or hide each one
-const signupsNow = () => (data.signups?.list ?? []).filter(s => new Date(s.until) > Date.now());
+const signupsNow = () => (data.signups?.list ?? []).filter(s => cupStatus(s) && (new Date(s.until) > Date.now() || decided(s))); // no use deciding on one that's too late to join
+const joinable = s => ['open', 'soon'].includes(cupStatus(s)?.[0]);
 const isShown = s => site.signups[s.slug] ? site.signups[s.slug] === 'show' : s.nordic;
 const decided = s => site.signups[s.slug] || s.nordic; // by an admin, or by itself when it's for a Nordic country
-const onWybin = s => `https://wybin.xyz/${encodeURIComponent(s.slug)}/${s.signup ? 'register' : 'home'}`;
+const onWybin = s => `https://wybin.xyz/${encodeURIComponent(s.slug)}/${joinable(s) ? 'register' : 'home'}`;
 const signupNote = s => {
   const [lo, hi] = s.rank, [min, max] = s.team ?? [], later = s.open && new Date(s.open) > Date.now();
   return [s.team ? `Teams${max ? ` of ${min && min !== max ? `${min} to ` : ''}${max}` : ''}` : 'Solo', lo && hi ? `rank #${n(lo)} to #${n(hi)}` : lo ? `rank #${n(lo)} and below` : hi ? `rank #${n(hi)} and above` : ''].filter(Boolean).join(', ')
-    + (s.signup ? `. Sign-ups ${later ? `open ${stamp(s.open)}` : `close ${stamp(s.until)}`}.` : '. See wyBin for how to sign up.');
+    + (!s.signup ? '. See wyBin for how to sign up.' : new Date(s.until) <= Date.now() ? '.' : `. Sign-ups ${later ? 'open' : 'close'} ${stamp(later ? s.open : s.until)}.`);
 };
-const signupRow = (s, end) => cupRow({ name: s.name, url: onWybin(s), date: s.start, note: signupNote(s) }, end);
 const comingUp = () => {
   const added = vote?.tournaments ?? [], listed = s => added.some(t => cupSlug(t) === s.slug); // one an admin added by hand is not shown twice
-  const rows = [...added.map(t => [t.date, cupRow(t)]), ...signupsNow().filter(s => isShown(s) && !listed(s)).map(s => [s.start, signupRow(s, `<a class="btn" href="${onWybin(s)}" rel="noopener">${s.signup ? 'Sign up' : 'See'} on wyBin<span class="sr">: ${esc(s.name)}</span></a>`)])];
+  const row = (t, status, end) => [(status[0] === 'ended' ? 1 : 0) + t.date, cupRow(t, end, status)]; // ended ones go last
+  const rows = [...added.map(t => row(t, cupStatus({ start: t.date }) ?? ['ended', 'Ended'])), ...signupsNow().filter(s => isShown(s) && !listed(s)).map(s => row({ name: s.name, url: onWybin(s), date: s.start, note: signupNote(s) }, cupStatus(s), `<a class="btn${joinable(s) ? ' main' : ''}" href="${onWybin(s)}" rel="noopener">${joinable(s) ? 'Sign up' : 'See'} on wyBin<span class="sr">: ${esc(s.name)}</span></a>`))];
   return rows.length ? `<ul class="list coming">${rows.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0).map(r => r[1]).join('')}</ul>` : '<p class="empty">Nothing listed yet. If you know of one, tell an admin.</p>';
 };
 const teamsNow = () => {
@@ -597,7 +598,7 @@ const teamsNow = () => {
 };
 // The tabs of the Events page: address -> its name, what's in it, and what to do once it's drawn
 const EVENTS = {
-  tournaments: ['Tournaments', () => `<section><h2>Tournaments coming up</h2><div id="coming">${comingUp()}</div></section>${cups()}${elsewhere()}`, async () => { await askSongs(); const box = document.getElementById('coming'); if (box) box.innerHTML = comingUp(); }],
+  tournaments: ['Tournaments', () => `<section><h2>Now and coming up</h2><div id="coming">${comingUp()}</div></section>${cups()}${elsewhere()}`, async () => { await askSongs(); const box = document.getElementById('coming'); if (box) box.innerHTML = comingUp(); }],
   worldcup: ['World Cup', () => teamsNow() + world()],
   votes: ['Top players by vote', () => tops(), () => { if (poll) drawPoll(); showPoll(); }],
   speedmapping: ['Speedmapping', () => speedmapping(), () => showSongs()],
@@ -777,7 +778,7 @@ function applySite(s) {
   const box = document.getElementById('notice'), said = s.notice && esc(s.notice.text);
   box.hidden = !said;
   if (redraw) again();
-  box.innerHTML = said ? `<p class="wrap">${/^https:\/\//.test(s.notice.url) ? `<a href="${esc(s.notice.url)}" rel="noopener">${said}</a>` : said}</p>` : '';
+  box.innerHTML = said ? `<p class="wrap">${/^https:\/\//.test(s.notice.url) ? `<a href="${esc(s.notice.url)}" rel="noopener">${said}<span aria-hidden="true">→</span></a>` : said}</p>` : '';
 }
 const roundState = () => vote?.ready ? `${vote.now.date ? `Starts ${new Date(vote.now.date).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })}` : 'No date yet'}. Sign-ups are ${vote.now.signups ? 'open' : 'closed'}, suggestions are ${vote.now.suggestions ? 'open' : 'closed'}, voting is ${vote.now.voting ? 'open' : 'closed'}, ${plural(vote.people.filter(p => !p.removed).length, 'person', 'people')} taking part${askingNow().length ? `, ${askingNow().length} asking to join` : ''}.` : '';
 async function showStaff() {
@@ -803,7 +804,7 @@ const pages = {
     return {
       title: 'Home',
       html: `<div class="band tall">${TALL.replace('"print"', '"print tall-art"')}${PRINT.replace('"print"', '"print wide-art"')}<div class="wrap"><div class="pitch"><h1>Nordic osu!catch</h1>
-        ${session.user && !guest() ? youBar() : `${guest() ? `<p>${welcome()}</p>` : ''}<form id="me-form"><label class="sr" for="me-name">Find a player</label><input id="me-name" data-list="players" placeholder="Find a player" autocomplete="off" required><button class="btn">Find</button></form><p id="me-miss" class="small" role="status"></p>${session.ready && !session.user ? '<p class="sign"><a class="btn main" href="/api/login">Sign in with osu!</a><span class="soft small">to see where you stand.</span></p><p><span class="small">If you’re Nordic, signing in also puts your top plays on your profile.</span></p>' : ''}`}
+        ${session.user && !guest() ? youBar() : `<p${guest() ? `>${welcome()}` : ' class="why">See where you rank in the Nordics, and which maps to play next.'}</p><form id="me-form"><label class="sr" for="me-name">Find a player</label><input id="me-name" data-list="players" placeholder="Find a player" autocomplete="off" required><button class="btn">Find</button></form><p id="me-miss" class="small" role="status"></p>${session.ready && !session.user ? '<p class="sign"><a class="btn main" href="/api/login">Sign in with osu!</a></p><p><span class="small">If you’re Nordic, signing in also puts your top plays on your profile.</span></p>' : ''}`}
         </div></div></div>
         <div class="wrap home"><section><h2>The Nordics on a map</h2><div id="atlas"><p class="soft">Loading the map…</p></div></section>
         <section class="newest"><div class="heading"><h2>Newest top plays</h2><a href="#/feed">Feed</a></div><div id="newest"></div></section>
@@ -834,12 +835,12 @@ const pages = {
     const card = ({ level, map }) => {
       const m = week.maps[map], s = passesOn(week, map);
       return `<article><a href="#/map/${map}" tabindex="-1" aria-hidden="true"><img src="https://assets.ppy.sh/beatmaps/${m.set}/covers/card.jpg" alt=""></a><h3>${LEVEL[level]}</h3>${mapText(map, m, `, ${clock(m.len)}`)}
-        ${s.length ? `<ol>${s.slice(0, 5).map(s => `<li>${who(byId.get(s.uid))}<span>${s.acc.toFixed(2)}%</span></li>`).join('')}</ol>` : '<p class="soft small">No passes yet.</p>'}</article>`;
+        ${s.length ? `<ol>${s.slice(0, 5).map(s => `<li>${who(byId.get(s.uid))}<span class="side"><span class="pp">${n(s.pp)} pp</span>${s.mods ? `+${modLine(s.mods)}, ` : ''}${s.acc.toFixed(2)}%</span></li>`).join('')}</ol>` : '<p class="soft small">No passes yet.</p>'}</article>`;
     };
     return {
       title: 'Challenges',
       html: `${head('Challenges', '', 2)}<div class="wrap">
-        <section><h2>Maps of week ${+key.slice(6)} <span class="soft">· ${weekSpan(key)}</span></h2><p>Pass without NoFail to get on the list. Best accuracy wins. Passes count for the top 25 in each country, and for Nordic players who ${session.ready && !session.user ? '<a href="/api/login">sign in here</a>' : 'sign in here'}. New maps on ${longDay(new Date(+weekMonday(key) + 7 * 864e5))}.</p><div class="week">${week.picks.map(card).join('')}</div></section>
+        <section><h2>Maps of week ${+key.slice(6)} <span class="soft">· ${weekSpan(key)}</span></h2><p>Pass without NoFail to get on the list. Most pp wins, and if it’s a tie, whoever got it first. Passes count for the top 25 in each country, and for Nordic players who ${session.ready && !session.user ? '<a href="/api/login">sign in here</a>' : 'sign in here'}. New maps on ${longDay(new Date(+weekMonday(key) + 7 * 864e5))}.</p><div class="week">${week.picks.map(card).join('')}</div></section>
         <div id="done">${done ? completion() : '<section><h2>Clearing every ranked map</h2><p class="soft">Loading…</p></section>'}</div>
 </div>`,
       after: () => { if (!done || (view.land && !clears) || (view.convYear && !convertMaps[view.convYear])) showCompletion(); jumpToLeft(); },

@@ -63,6 +63,21 @@ export const past = [
   ] },
 ];
 
+// The order on a weekly map, for scores as they are saved ([player, map, pp, accuracy, combo, misses, mods, date, grade]): most pp first, and whoever got it first when that's equal
+export const byPp = (a, b) => b[2] - a[2] || (a[7] < b[7] ? -1 : a[7] > b[7] ? 1 : 0);
+
+// Where a tournament stands: [what it is, in words], or null when it's no longer listed. Dates come from wyBin or the Admin page.
+// last: the day its last stage starts. wyBin doesn't say when it ends, so it counts as over 3 days later, and stays listed for another week.
+export function cupStatus({ start, last, open, until, signup }, now = Date.now()) {
+  const day = 864e5, over = Date.parse(last ?? start) + 3 * day;
+  if (now >= over) return last && now < over + 7 * day ? ['ended', 'Ended'] : null;
+  if (now >= Date.parse(start)) return ['ongoing', 'Ongoing'];
+  if (!signup) return ['later', 'Upcoming'];
+  if (open && now < Date.parse(open)) return ['later', 'Sign-ups not open yet'];
+  const left = Date.parse(until) - now;
+  return left <= 0 ? ['later', 'Sign-ups closed'] : left <= 3 * day ? ['soon', 'Sign-ups close soon'] : ['open', 'Sign-ups open'];
+}
+
 // Finished tournaments, newest first. top: first, second, third; a team is { team, players }, where the team name can be left out. People are [osu! id, name]:
 // the name shown is today's, so old results link to the right profile. A third value is the name they played under, where today's says little. Results are from the forum threads and Challonge brackets.
 const p = { ash: [7297777, 'Ash Ketchum'], benita: [4023183, 'Benita'], cyceph: [4586304, 'CyCeph'], jonne: [7024526, 'ES Jonne'], kaguya: [5351518, '-Kaguya'], kiwi: [1794766, '1794766'], lanki: [2535200, 'Lanki'], mile: [2760954, 'Mile'], cameragod: [4974088, 'Cameragod'], ewong: [16859546, 'e wong'] };

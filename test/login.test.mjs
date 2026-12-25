@@ -7,6 +7,7 @@ import callback from '../api/callback.js';
 import invites from '../api/invites.js';
 import me from '../api/me.js';
 import { seal } from '../api/_session.js';
+import { byPp } from '../site/events.js';
 import { addPasses, goneQuiet, isoWeek, keepLower, keepPlayer, keepScores, idleIn, looksBroken, pickWeekly, yearStarts } from '../tools/update.mjs';
 
 const routes = { login, callback, invites, me };
@@ -132,14 +133,19 @@ test('who has not played in a year is counted from the last update before New Ye
 
 test('a weekly pass counts for the week it was set in, also when the refresh runs after midnight', () => {
   const weeks = { '2026-W52': { maps: { 10: {} }, scores: [] }, '2026-W53': { maps: { 20: {} }, scores: [] } };
-  const pass = (user_id, beatmap_id, accuracy, ended_at, mods = []) => ({ user_id, beatmap_id, accuracy, ended_at, mods: mods.map(acronym => ({ acronym })), pp: 100, max_combo: 50, statistics: {}, rank: 'A' });
+  const pass = (user_id, beatmap_id, pp, ended_at, mods = [], accuracy = .99) => ({ user_id, beatmap_id, accuracy, ended_at, mods: mods.map(acronym => ({ acronym })), pp, max_combo: 50, statistics: {}, rank: 'A' });
   addPasses(weeks, [
-    pass(1, 10, .97, '2026-12-27T23:00:00Z'), pass(1, 10, .99, '2026-12-27T23:30:00Z'), pass(1, 10, .98, '2026-12-27T23:45:00Z'), // the best one stays
-    pass(2, 10, 1, '2026-12-28T00:10:00Z'), // last week's map, too late
-    pass(3, 20, .95, '2026-12-28T00:10:00Z'),
-    pass(4, 20, 1, '2026-12-28T00:20:00Z', ['NF']),
-    pass(5, 10, 1, '2026-12-20T23:00:00Z'), // a week we don't have
+    pass(1, 10, 98, '2026-12-27T23:55:00Z', [], 1), pass(1, 10, 99, '2026-12-27T23:45:00Z', ['HR'], .97), pass(1, 10, 99, '2026-12-27T23:30:00Z', ['HR'], .97), pass(1, 10, null, '2026-12-27T23:00:00Z'), // most pp stays, not the best accuracy, and the first of two that are equal
+    pass(2, 10, 100, '2026-12-28T00:10:00Z'), // last week's map, too late
+    pass(3, 20, 95, '2026-12-28T00:10:00Z'),
+    pass(4, 20, 100, '2026-12-28T00:20:00Z', ['NF']),
+    pass(5, 10, 100, '2026-12-20T23:00:00Z'), // a week we don't have
   ]);
-  assert.deepEqual(weeks['2026-W52'].scores.map(s => [s[0], s[3]]), [[1, 99]]);
-  assert.deepEqual(weeks['2026-W53'].scores.map(s => [s[0], s[3]]), [[3, 95]]);
+  assert.deepEqual(weeks['2026-W52'].scores.map(s => [s[0], s[2], s[7]]), [[1, 99, '2026-12-27T23:30']]);
+  assert.deepEqual(weeks['2026-W53'].scores.map(s => [s[0], s[2]]), [[3, 95]]);
+});
+
+test('weekly maps: most pp first, then whoever got it first, and plays without pp last', () => {
+  const s = (id, pp, date) => [id, 10, pp, 100, 50, 0, '', date, 'S'];
+  assert.deepEqual([s(1, 0, '2026-12-21T01:00'), s(2, 300, '2026-12-23T01:00'), s(3, 300, '2026-12-22T01:00'), s(4, 310.5, '2026-12-24T01:00')].sort(byPp).map(x => x[0]), [4, 3, 2, 1]);
 });
