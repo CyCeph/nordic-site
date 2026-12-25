@@ -28,8 +28,8 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.5 Schib
 ::selection { background: #f2b54d; color: #11291f; }
 :focus-visible { outline: 3px solid #e08a12; outline-offset: 2px; border-radius: 4px; }
 main { flex: 1; padding-bottom: 5rem; }
-main:focus, h1:focus, #help:focus { outline: none; }
-#help { scroll-margin-top: 1rem; }
+main:focus, h1:focus, #help:focus, #conv-left:focus { outline: none; }
+#help, #conv-left { scroll-margin-top: 1rem; }
 .wrap { width: min(1040px, 100% - 2rem); margin-inline: auto; }
 a { color: var(--action); text-underline-offset: .2em; text-decoration-thickness: 1px; }
 a:hover { text-decoration-thickness: 2px; }
@@ -330,9 +330,14 @@ footer .btn[hidden] { display: none; }
 
 /* completion */
 #done h3, #converts h3 { font-size: 1.0625rem; font-weight: 700; margin-top: 2rem; }
+section + #done { margin-top: 3.5rem; }
 #done .done-grid h3, #converts .done-grid h3 { margin-top: 1.75rem; }
 .meter-text { display: flex; justify-content: space-between; gap: 1rem; margin-top: 1rem; font-size: 1.125rem; }
 .meter-text span { font-weight: 750; }
+.whole { position: relative; } /* with a country or year picked, all of it leads back to the whole of the Nordics */
+.whole a { color: inherit; }
+.whole a::after { content: ''; position: absolute; inset: -.5rem; border-radius: 10px; }
+.whole a:hover::after { background: color-mix(in srgb, var(--action) 10%, transparent); }
 .meter, .bar { display: block; background: var(--line); border-radius: 99px; overflow: hidden; }
 .meter { height: 1rem; margin-top: .5rem; }
 .bar { height: .4rem; }
@@ -346,9 +351,14 @@ footer .btn[hidden] { display: none; }
 .rows.years .num { font-variant-numeric: tabular-nums; }
 .rows.years li { grid-template-columns: 3rem minmax(0, 1fr) auto; }
 .rows.years li:not(.full) .num { color: var(--ink); }
+.rows li:has(a) { position: relative; border-radius: 6px; }
+.rows a { color: var(--action); font-weight: 700; }
+.rows a::after { content: ''; position: absolute; inset: 0 -.5rem; border-radius: 6px; } /* the whole row can be clicked */
+.rows li:has(a:hover) { background: var(--hover); box-shadow: 0 0 0 .5rem var(--hover); clip-path: inset(0 -.5rem round 6px); }
+.rows li:has(a[aria-current]) { background: var(--you); box-shadow: 0 0 0 .5rem var(--you); clip-path: inset(0 -.5rem round 6px); }
 .rows + details.rest { margin-top: .25rem; }
 .week article > a { display: block; }
-#left .diff { color: var(--ink); font-weight: 650; }
+#left .diff, #converts-list .diff { color: var(--ink); font-weight: 650; }
 #converts summary { cursor: pointer; font-weight: 600; padding: .6rem 0; margin-top: .75rem; }
 #done .note, #converts .note { margin-top: 1.5rem; max-width: 65ch; }
 @media (max-width: 760px) { .done-grid { grid-template-columns: minmax(0, 1fr); } .rows li { gap: .35rem .5rem; } .rows:not(.years) li { grid-template-columns: minmax(0, 1fr) auto; } .rows:not(.years) .bar { grid-row: 2; grid-column: 1 / -1; } }
