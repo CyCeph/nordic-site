@@ -778,7 +778,7 @@ function applySite(s) {
   const box = document.getElementById('notice'), said = s.notice && esc(s.notice.text);
   box.hidden = !said;
   if (redraw) again();
-  box.innerHTML = said ? `<p class="wrap">${/^https:\/\//.test(s.notice.url) ? `<a href="${esc(s.notice.url)}" rel="noopener">${said}<span aria-hidden="true">→</span></a>` : said}</p>` : '';
+  box.innerHTML = said ? `<p class="wrap">${/^https:\/\//.test(s.notice.url) ? `<a href="${esc(s.notice.url)}" rel="noopener">${said}<svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><circle cx="14" cy="14" r="14"/><path d="M8 14h12M15 9l5 5-5 5"/></svg></a>` : said}</p>` : '';
 }
 const roundState = () => vote?.ready ? `${vote.now.date ? `Starts ${new Date(vote.now.date).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })}` : 'No date yet'}. Sign-ups are ${vote.now.signups ? 'open' : 'closed'}, suggestions are ${vote.now.suggestions ? 'open' : 'closed'}, voting is ${vote.now.voting ? 'open' : 'closed'}, ${plural(vote.people.filter(p => !p.removed).length, 'person', 'people')} taking part${askingNow().length ? `, ${askingNow().length} asking to join` : ''}.` : '';
 async function showStaff() {

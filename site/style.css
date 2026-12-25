@@ -558,7 +558,8 @@ section:has(> .matches) > h2 + h3 { margin-top: .75rem; }
 #notice a { display: flex; align-items: center; gap: .75rem; padding-block: .7rem; color: inherit; text-decoration: none; }
 #notice a:hover { text-decoration: underline; }
 #notice a:focus-visible { outline-color: #11291f; outline-offset: -4px; }
-#notice a span { flex: none; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 50%; background: #11291f; color: #f2b54d; }
+#notice svg { flex: none; width: 1.75rem; height: 1.75rem; fill: #11291f; }
+#notice path { fill: none; stroke: #f2b54d; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 @media (max-width: 560px) { .fields { grid-template-columns: minmax(0, 1fr); } .fields .btn { justify-self: stretch; } }
 
 /* our own form parts, so they look the same in every browser */
