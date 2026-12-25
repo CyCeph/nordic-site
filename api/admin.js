@@ -1,7 +1,7 @@
 // The Admin page: roles, tournaments coming up, the notice on top of the site, Discord invites and swapped weekly maps (tables in db/events.sql).
 // GET tells anyone signed in their own role, and gives moderators and up the lists they can change.
 // Moderators can't see or change roles, Discord invites and who is blocked from Feedback.
-// POST: { do: 'role', who: 'osu! name or profile link', role }, { do: 'unrole', user }, { do: 'tournament', name, url, date, note }, { do: 'untournament', id },
+// POST: { do: 'role', who: 'osu! name or profile link', role }, { do: 'unrole', user }, { do: 'tournament', name, url, date, note }, { do: 'untournament', id }, { do: 'signup', slug, show: true or false } (a tournament from site/data/signups.json),
 //   { do: 'feed', off: ['converts', …] }, { do: 'notice', text, url }, { do: 'server', place, url }, { do: 'block', who }, { do: 'unblock', user }, { do: 'map', week, level, map: 'link, or empty for the automatic pick' }
 // Only the owner (site/events.js) can make, change or remove admins, and the owner's own role can't be changed here.
 import { askOsu, cookie, json, open } from './_session.js';
@@ -63,6 +63,10 @@ async function change(b, me, role) {
     const voting = toVote(url) && (await query([["SELECT 1 AS yes FROM settings WHERE key LIKE 'topvote:%' AND value > ?", now]]))[0].length;
     return set('notice', say && JSON.stringify({ text: say, url }), say ? `The notice is on every page now.${voting ? ' It goes away when the vote closes.' : ''}` : 'The notice is gone.');
   }
+  if (b.do === 'signup') {
+    if (typeof b.slug !== 'string' || !/^[\w-]{1,100}$/.test(b.slug) || typeof b.show !== 'boolean') return [400, 'Something is missing. Reload the page and try again.'];
+    return set(`signup:${b.slug}`, b.show ? 'show' : 'hide', b.show ? 'It’s on the Tournaments page now.' : 'It’s hidden.');
+  }
   if (b.do === 'feed') {
     if (!Array.isArray(b.off) || b.off.some(x => !FEED.includes(x))) return [400, 'Something is missing. Reload the page and try again.'];
     return set('feed', JSON.stringify(FEED.filter(x => b.off.includes(x))), 'Saved. Everyone sees it within a minute.');
@@ -110,7 +114,7 @@ export default async function handler(req, res) {
       if (!looksAfter(role)) return json(res, 403, { error: 'Only admins and moderators can do that.' });
       const b = await body(req, res);
       if (!b) return;
-      if (!manages(role) && !['notice', 'map', 'tournament', 'untournament'].includes(b.do)) return json(res, 403, { error: 'Only admins can do that.' });
+      if (!manages(role) && !['notice', 'map', 'tournament', 'untournament', 'signup'].includes(b.do)) return json(res, 403, { error: 'Only admins can do that.' });
       const c = await change(b, me, role);
       if (Array.isArray(c)) return json(res, c[0], { error: c[1] });
       sql = [c.sql]; did = c.did;

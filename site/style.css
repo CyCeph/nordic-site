@@ -447,6 +447,9 @@ h4 { margin: 0; font-size: 1rem; font-weight: 700; }
 .rounds details li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding: .4rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 @media (max-width: 760px) { .rounds { grid-template-columns: minmax(0, 1fr); } }
 
+/* tournaments coming up, with their sign-up button */
+@media (max-width: 760px) { .coming > li { flex-wrap: wrap; } .coming > li > .btn { flex: 1 0 100%; } }
+
 /* a cup's results and mappool */
 .matches > li { display: grid; grid-template-columns: minmax(0, 1fr) 4.5rem minmax(0, 1fr) 3rem; }
 .matches .num { text-align: center; }

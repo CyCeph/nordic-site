@@ -55,7 +55,7 @@ export function cup(stages) {
   return { sides, stages: out.filter(g => g.pool.length || g.matches.length) };
 }
 
-async function ask(path) {
+export async function ask(path) {
   const res = await fetch(API + path, { signal: AbortSignal.timeout(30000) });
   if (!res.ok) throw new Error(`wyBin ${path}: ${res.status}`);
   return res.json();

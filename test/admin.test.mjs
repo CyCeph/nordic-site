@@ -36,7 +36,7 @@ test('moderators look after the site, admins also change roles and invites, and 
   assert.equal((await post(0, give('Eleven', 'admin'))).status, 401);
   assert.equal((await post(owner, give('Eleven', 'admin'), 'text/plain')).status, 415);
   await post(owner, give('Eleven', 'moderator')); await post(owner, give('Twelve', 'organizer'));
-  const upkeep = [cup, { do: 'untournament', id: 1 }, { do: 'notice', text: 'hi' }, { do: 'notice', text: '' }, { do: 'map', week: '2026-W01', level: 'easy', map: '' }];
+  const upkeep = [cup, { do: 'untournament', id: 1 }, { do: 'signup', slug: 'some-cup', show: false }, { do: 'notice', text: 'hi' }, { do: 'notice', text: '' }, { do: 'map', week: '2026-W01', level: 'easy', map: '' }];
   const power = [...['admin', 'organizer', 'moderator'].map(r => give('Eleven', r)), { do: 'unrole', user: 12 }, { do: 'server', place: 'NO', url: '' }, { do: 'block', who: 'Twelve' }, { do: 'unblock', user: 12 }, { do: 'nonsense' }, {}];
   for (const id of [12, 99]) for (const b of [...upkeep, ...power]) assert.equal((await post(id, b)).status, 403);
   for (const b of upkeep) assert.equal((await post(11, b)).status, 200, b.do);
@@ -97,6 +97,13 @@ test('tournaments reach the Tournaments page until their day has passed', async 
   assert.deepEqual((await get(0, '/event')).tournaments, []);
 });
 
+test('a tournament from wyBin can be shown or hidden, and everyone sees which', async () => {
+  for (const bad of [{ slug: '' }, { slug: 'a:b' }, { slug: 5 }, { show: 'yes' }, { show: undefined }]) assert.equal((await post(owner, { do: 'signup', slug: 'some-cup', show: true, ...bad })).status, 400);
+  assert.deepEqual((await post(owner, { do: 'signup', slug: 'some-cup', show: true })).site.signups, { 'some-cup': 'show' });
+  assert.deepEqual((await get(0, '/site')).signups, { 'some-cup': 'show' });
+  await post(owner, { do: 'signup', slug: 'some-cup', show: false });
+});
+
 test('the notice, Discord invites and weekly maps can be changed, and everyone but signed-in visitors gets no invites', async () => {
   for (const b of [{ do: 'notice', text: 'x'.repeat(201) }, { do: 'notice', text: 'hi', url: 'javascript:alert(1)' }, { do: 'server', place: 'US', url: '' }, { do: 'server', place: 'NO', url: 'https://evil.com/discord.gg/x' }]) assert.equal((await post(owner, b)).status, 400);
   assert.deepEqual((await post(owner, { do: 'notice', text: 'Round 5 soon', url: 'https://ctbnordic.com/' })).site.notice, { text: 'Round 5 soon', url: 'https://ctbnordic.com/' });
@@ -111,7 +118,7 @@ test('the notice, Discord invites and weekly maps can be changed, and everyone b
   const open = JSON.stringify(await get(0, '/site'));
   assert.ok(open.includes('Round 5 soon') && open.includes('"map":50') && !open.includes('discord.gg'));
   await swap(''); await post(owner, { do: 'notice', text: '' });
-  assert.deepEqual(await get(0, '/site'), { notice: null, weeks: {}, feedOff: [] });
+  assert.deepEqual(await get(0, '/site'), { notice: null, weeks: {}, feedOff: [], signups: { 'some-cup': 'hide' } });
   assert.equal((await post(99, { do: 'notice', text: 'hacked' })).status, 403);
 });
 

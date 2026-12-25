@@ -42,7 +42,7 @@ export async function body(req, res) {
 }
 
 export const FEED = ['global', 'converts', 'nordic', 'milestones', 'ranked']; // the parts of the Feed admins can turn off
-// What admins set for the whole site: key 'notice', 'feed', 'server:NO', 'block:123' or 'week:2026-W52:easy'. An empty value takes it away.
+// What admins set for the whole site: key 'notice', 'feed', 'server:NO', 'block:123', 'week:2026-W52:easy' or 'signup:' and a tournament's name on wyBin ('show' or 'hide'). An empty value takes it away.
 // api/event.js keeps 'round:5' and 'finished:5' in the same table, and api/ballot.js 'topvote:2026'.
 export const settings = ['SELECT key, value, updated_at FROM settings'];
 export const NORDIC = Object.keys(countries);
@@ -63,5 +63,6 @@ const over = (rows, now) => {
 export function site(rows, now = new Date().toISOString()) {
   const at = Object.fromEntries(rows.filter(r => r.value).map(r => [r.key, r.value])), weeks = {};
   for (const key of Object.keys(at)) if (key.startsWith('week:')) { const [, week, level] = key.split(':'); (weeks[week] ??= {})[level] = JSON.parse(at[key]); }
-  return { notice: at.notice && !over(rows, now) ? JSON.parse(at.notice) : null, weeks, feedOff: at.feed ? JSON.parse(at.feed) : [] };
+  const signups = Object.fromEntries(Object.entries(at).filter(([k]) => k.startsWith('signup:')).map(([k, v]) => [k.slice(7), v]));
+  return { notice: at.notice && !over(rows, now) ? JSON.parse(at.notice) : null, weeks, feedOff: at.feed ? JSON.parse(at.feed) : [], signups };
 }

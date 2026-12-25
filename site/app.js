@@ -527,7 +527,21 @@ const topRows = () => [...(poll?.done ?? []).map(d => ({ name: 'Top 10 Nordic pl
   t.best?.length ? `<h4>Specialists</h4><ul class="special">${t.best.map(([k, votes, won]) => `<li><span class="soft">${specialists[k]}</span><span>${won.map(([id, name]) => votedFor(id, name)).join(', ')} <span class="soft small">${plural(votes, 'vote')}${won.length > 1 ? ' each' : ''}</span></span></li>`).join('')}</ul>` : '')).join('');
 
 const cupRow = (t, end = '') => `<li><div class="map">${/^https:\/\//.test(t.url) ? `<a href="${esc(t.url)}" rel="noopener">${esc(t.name)}</a>` : `<b>${esc(t.name)}</b>`}<p>${esc(t.note)}</p></div><div class="side">${date(new Date(t.date), { day: 'numeric', month: 'short', year: 'numeric' })}</div>${end}</li>`;
-const comingUp = () => vote?.tournaments?.length ? `<ul class="list">${vote.tournaments.map(t => cupRow(t)).join('')}</ul>` : '<p class="empty">Nothing listed yet. If you know of one, tell an admin.</p>';
+// Tournaments on wyBin that Nordic players can join, from data/signups.json (tools/signups.mjs). Admins can show or hide each one
+const signupsNow = () => (data.signups?.list ?? []).filter(s => new Date(s.until) > Date.now());
+const isShown = s => site.signups[s.slug] ? site.signups[s.slug] === 'show' : s.nordic;
+const onWybin = s => `https://wybin.xyz/${encodeURIComponent(s.slug)}/${s.signup ? 'register' : 'home'}`;
+const signupNote = s => {
+  const [lo, hi] = s.rank, [min, max] = s.team ?? [], later = s.open && new Date(s.open) > Date.now();
+  return [s.team ? `Teams${max ? ` of ${min && min !== max ? `${min} to ` : ''}${max}` : ''}` : 'Solo', lo && hi ? `rank #${n(lo)} to #${n(hi)}` : lo ? `rank #${n(lo)} and below` : hi ? `rank #${n(hi)} and above` : ''].filter(Boolean).join(', ')
+    + (s.signup ? `. Sign-ups ${later ? `open ${stamp(s.open)}` : `close ${stamp(s.until)}`}.` : '. See wyBin for how to sign up.');
+};
+const signupRow = (s, end) => cupRow({ name: s.name, url: onWybin(s), date: s.start, note: signupNote(s) }, end);
+const comingUp = () => {
+  const added = vote?.tournaments ?? [], listed = s => added.some(t => cupSlug(t) === s.slug); // one an admin added by hand is not shown twice
+  const rows = [...added.map(t => [t.date, cupRow(t)]), ...signupsNow().filter(s => isShown(s) && !listed(s)).map(s => [s.start, signupRow(s, `<a class="btn" href="${onWybin(s)}" rel="noopener">${s.signup ? 'Sign up' : 'See'} on wyBin<span class="sr">: ${esc(s.name)}</span></a>`)])];
+  return rows.length ? `<ul class="list coming">${rows.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0).map(r => r[1]).join('')}</ul>` : '<p class="empty">Nothing listed yet. If you know of one, tell an admin.</p>';
+};
 const teamsNow = () => {
   const teams = teamsToday(), most = teams[0].avg;
   return `<section><h2>If teams were picked today</h2><p>Each country’s six highest-ranked players and their average pp. Greenland and Åland don’t have six yet.</p>
@@ -681,7 +695,10 @@ function drawStaff(where = '', error = '') {
     <section><h2>Tournaments coming up</h2>
       ${staff.tournaments.length ? `<ul class="list">${staff.tournaments.map(t => cupRow(t.date < today ? { ...t, note: `${t.note ? `${t.note} · ` : ''}Over, no longer shown` } : t, `<button class="plain" data-uncup="${t.id}" data-name="${esc(t.name)}">Remove<span class="sr"> ${esc(t.name)}</span></button>`)).join('')}</ul>` : '<p class="empty">None added yet.</p>'}
       ${said('tournament')}
-      <form id="cup-form" class="fields"><h3>Add a tournament</h3>${field('Name', 'name="name" required maxlength="100"')}${field('First day', 'name="date" type="date" required')}${field('Link (optional)', 'name="url" type="url" maxlength="300"')}${field('Note (optional)', 'name="note" maxlength="200" placeholder="2v2, sign-ups close 10 January"')}<button class="btn main">Add tournament</button></form></section>`,
+      <form id="cup-form" class="fields"><h3>Add a tournament</h3>${field('Name', 'name="name" required maxlength="100"')}${field('First day', 'name="date" type="date" required')}${field('Link (optional)', 'name="url" type="url" maxlength="300"')}${field('Note (optional)', 'name="note" maxlength="200" placeholder="2v2, sign-ups close 10 January"')}<button class="btn main">Add tournament</button></form></section>
+    <section><h2>From wyBin</h2><p>osu!catch tournaments with sign-ups, checked on the 1st and 15th${data.signups?.checked ? `, last on ${stamp(data.signups.checked)}` : ''}. The ones for Nordic countries are shown by themselves. For the rest wyBin doesn’t say who can join, so look first, then pick Show or Hide.</p>
+      ${loading('signups') ? '<p class="empty">Loading…</p>' : files.signups === 'failed' ? `<p class="empty">${NOT_LOADED}</p>` : signupsNow().length ? `<ul class="list staff">${signupsNow().map(s => `<li><div class="map"><a href="${onWybin(s)}" rel="noopener">${esc(s.name)}</a><p>${site.signups[s.slug] || s.nordic ? '' : '<b>Waiting for you.</b> '}Starts ${shortDay(new Date(s.start))}. ${signupNote(s)}</p>${s.about ? `<p>${esc(s.about)}</p>` : ''}</div><span class="chips" role="group" aria-label="${esc(s.name)}">${[['Show', true], ['Hide', false]].map(([label, on]) => `<button class="chip" data-signup="${esc(s.slug)}" data-show="${on}" aria-pressed="${on ? isShown(s) : site.signups[s.slug] === 'hide'}">${label}</button>`).join('')}</span></li>`).join('')}</ul>` : '<p class="empty">Nothing to join right now.</p>'}
+      ${said('signup')}</section>`,
     discords: () => `<section><h2>Discord invites</h2><p>Only signed-in visitors see these. Use invites that never expire.</p>${said('server')}
       <ul class="list invites">${servers().map(([c, name]) => `<li>${serverIcon(c)}<form data-server="${c}"><label><b>${name}</b><input name="url" type="url" maxlength="100" value="${esc(staff.servers[c] ?? '')}" placeholder="No server listed" autocomplete="off"></label><button class="btn">Save<span class="sr"> ${name}</span></button></form></li>`).join('')}</ul></section>`,
   }[tab]();
@@ -697,10 +714,12 @@ const weekSpan = key => {
 };
 const latestWeek = () => { const key = Object.keys(weekly.weeks).sort().pop(); return { key, ...weekly.weeks[key] }; };
 // the notice and swapped weekly maps, from /api/site
-let site = { notice: null, weeks: {}, feedOff: [] };
+let site = { notice: null, weeks: {}, feedOff: [], signups: {} };
 function applySite(s) {
   const redraw = onFeed() && String(site.feedOff) !== String(s.feedOff ?? []);
-  site = { feedOff: [], ...s };
+  site = { feedOff: [], signups: {}, ...s };
+  const coming = document.getElementById('coming');
+  if (coming) coming.innerHTML = comingUp();
   for (const [key, w] of Object.entries(weekly.weeks)) for (const p of w.picks) {
     const swap = s.weeks[key]?.[p.level];
     p.auto ??= p.map;
@@ -1019,6 +1038,7 @@ const collect = (list, plays, boards) => {
 };
 const take = {
   cups: x => { data.cups = x; },
+  signups: x => { data.signups = x; },
   players: ({ players }) => {
     const all = players.map(([id, name, country, rank, nordic, pp, acc, plays, has, firsts, inactive]) => ({ id, name, country, rank, nordic, pp, acc, plays, firsts, more: !!has, below: nordic === null, inactive: !!inactive }));
     for (const p of all) byId.set(p.id, p);
@@ -1032,7 +1052,7 @@ const need = name => asks[name] ??= (files[name] = 'loading', json(`data/${name}
 // What this page is still missing. plays.json is only useful together with players.json
 function missingFiles(name, args) {
   const who = id => { const p = byId.get(+id); return !p ? ['players', 'plays'] : p.more ? ['players', 'plays'] : []; };
-  const want = { events: (args[0] || eventTabs()[0]) === 'votes' ? ['players'] : [], leaderboard: ['players', ...new URLSearchParams(location.hash.split('?')[1]).get('by') === 'best' ? ['plays'] : []], feed: ['players', 'firsts', ...feedFilter().pp ? ['plays'] : []], admin: [], feedback: [], cup: ['cups', 'players'], map: ['players', 'plays'], player: who(args[0]), compare: args.slice(0, 2).flatMap(who), challenges: ['players', ...myId() ? who(myId()) : []] }[name] ?? (session.user && !byId.has(session.user.id) ? ['players'] : []);
+  const want = { events: { votes: ['players'], tournaments: ['signups'] }[args[0] || eventTabs()[0]] ?? [], leaderboard: ['players', ...new URLSearchParams(location.hash.split('?')[1]).get('by') === 'best' ? ['plays'] : []], feed: ['players', 'firsts', ...feedFilter().pp ? ['plays'] : []], admin: args[0] === 'events' ? ['signups'] : [], feedback: [], cup: ['cups', 'players'], map: ['players', 'plays'], player: who(args[0]), compare: args.slice(0, 2).flatMap(who), challenges: ['players', ...myId() ? who(myId()) : []] }[name] ?? (session.user && !byId.has(session.user.id) ? ['players'] : []);
   return [...new Set(want)].filter(loading);
 }
 
@@ -1215,6 +1235,7 @@ main.addEventListener('click', e => {
   else if (b.dataset.move) { const i = +b.dataset.move, to = i + +b.dataset.by, list = [...picks]; [list[i], list[to]] = [list[to], list[i]]; picks = list; const at = by => `[data-move="${to}"][data-by="${by}"]:not(:disabled)`; drawPoll('', '', at(b.dataset.by)); if (document.activeElement === document.body) main.querySelector(at(-b.dataset.by))?.focus({ preventScroll: true }); }
   else if (b.dataset.close) { if (confirm(`Close the vote for ${b.dataset.close} and show the results to everyone?`)) changePoll({ do: 'close', year: +b.dataset.close }, `The vote for ${b.dataset.close} is closed. The results are in the list below.`, '#manage summary'); }
   else if (b.dataset.unmap) changeStaff({ do: 'map', week: latestWeek().key, level: b.dataset.unmap, map: '' }, '#map-form input');
+  else if (b.dataset.signup) changeStaff({ do: 'signup', slug: b.dataset.signup, show: b.dataset.show === 'true' }, `[data-signup="${CSS.escape(b.dataset.signup)}"][data-show="${b.dataset.show}"]`);
   else if (b.dataset.uncup) { if (confirm(`Remove ${b.dataset.name}?`)) changeStaff({ do: 'untournament', id: +b.dataset.uncup }, '#cup-form input'); }
   else if (b.dataset.place) { view.place = b.dataset.place; showAtlas(); main.querySelector(`button[data-place="${view.place}"]`)?.focus(); }
   else if ('left' in b.dataset) { const shown = main.querySelectorAll('#left li').length; view.left++; showCompletion(); main.querySelector(`#left li:nth-child(${shown + 1}) a`)?.focus({ preventScroll: true }); }

@@ -1,0 +1,19 @@
+name: Check wyBin for sign-ups
+on:
+  schedule: [{ cron: '23 6 1,15 * *' }] # twice a month and no more, to go easy on wyBin
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: refresh
+jobs:
+  signups:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - run: node tools/signups.mjs
+      - run: |
+          git config user.name "data refresh"
+          git config user.email "actions@users.noreply.github.com"
+          git add site/data/signups.json
+          git diff --cached --quiet || (git commit -m "Check wyBin for sign-ups" && git pull --rebase && git push)
