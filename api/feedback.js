@@ -5,7 +5,7 @@
 import { backTo, cookie, json, open, origin } from './_session.js';
 import { body, on, query } from './_events.js';
 
-export const LIMIT = 3, LIMIT_ALL = 10; // messages in 24 hours: per person, and from everyone together, so many accounts don't help
+export const LIMIT = 3, LIMIT_ALL = 50; // messages in 24 hours: per person, and from everyone together, so many accounts don't help
 const MAX = 1000; // characters
 const KINDS = { bug: ['Bug', 0xd9434f], idea: ['Idea', 0x2f7a4f], help: ['Help', 0x3f63c9] };
 

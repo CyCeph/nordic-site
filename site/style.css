@@ -75,8 +75,6 @@ nav { display: flex; gap: .25rem; }
 .pitch .you { margin: 0; color: var(--ink); }
 #me-form { display: flex; gap: .5rem; }
 #me-form input { flex: 1; min-width: 0; }
-.now > li { justify-content: space-between; min-height: 3.75rem; }
-.now span { min-width: 0; overflow-wrap: anywhere; }
 /* the banner behind a page's title */
 .band.slim .wrap { min-height: 7.5rem; }
 .slim .print { width: 27.5rem; height: 7.5rem; right: max(1rem, 50vw - 520px); }
@@ -118,7 +116,6 @@ input, select, textarea { border-color: var(--soft); width: 14rem; }
 textarea { display: block; min-height: 10rem; resize: vertical; }
 input::placeholder { color: var(--soft); opacity: 1; }
 .more { margin: 1rem auto 0; display: flex; }
-.list li[hidden] { display: none !important; } /* also where the home page sets its own display */
 
 .you { background: var(--you); border: 1px solid var(--you-line); border-radius: 10px; padding: .875rem 1.125rem; display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; align-items: center; justify-content: space-between; margin: 1.5rem 0; }
 
@@ -558,42 +555,75 @@ input[type=checkbox]:checked::before { visibility: visible; }
 .mbody > section:first-child { margin-top: .5rem; }
 .mbody h2 { font-size: 1.1rem; }
 
-/* The home page on a computer: map, country and "Right now" side by side, so it fits a 16:9 screen without scrolling */
+/* The home page: the newest top plays, and this week's maps as cards */
+.heading { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.heading a { font-size: .875rem; padding-block: .3rem; margin-block: -.3rem; }
+.newest li > img { width: 2rem; height: 2rem; border-radius: 50%; object-fit: cover; background: var(--line); flex: none; }
+.newest .map a { line-height: 1.6; }
+.newest .map > *, .weekly .map > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.weekly ul { list-style: none; padding: 0; margin-top: 1rem; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.weekly li { position: relative; background: var(--panel); border-radius: 10px; overflow: hidden; }
+.weekly li > img { display: block; width: 100%; height: 6.5rem; object-fit: cover; background: var(--line); }
+.weekly .map { padding: .7rem .9rem .8rem; }
+.weekly .map a::after { content: ""; position: absolute; inset: 0; } /* the whole card is the link */
+.weekly .map a:focus-visible { outline: none; }
+.weekly li:has(a:focus-visible) { outline: 3px solid #e08a12; outline-offset: 2px; }
+.weekly p img { width: 1.25rem; height: 1.25rem; border-radius: 50%; object-fit: cover; vertical-align: -.3rem; margin-right: .3rem; }
+.weekly .stars { margin-right: .35rem; }
+.weekly b { color: var(--ink); font-weight: 650; }
+@media (min-width: 761px) { .phone { display: none; } .weekly .map > * { white-space: normal; overflow-wrap: anywhere; } }
+/* phones: the text on top of the picture, always light on dark, and the newest top play as a line under All Nordics */
+@media (max-width: 760px) {
+  .newest { display: none; }
+  .weekly ul { grid-template-columns: minmax(0, 1fr); gap: .6rem; }
+  .weekly li { height: 6.5rem; background: #10201c; }
+  .weekly .map { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; background: linear-gradient(0deg, #0b1714f2 30%, #0b1714a6 65%, #0b171433); }
+  .weekly .map :is(a, p, b, .stars) { color: #fff; }
+}
+
+/* On a computer: map, country and newest top plays side by side, with the maps below */
 @media (min-width: 1000px) {
   main:has(.home) { padding-bottom: 1.5rem; }
   main:has(.home) + footer { padding: .4rem 0; }
   main:has(.home) + footer .wrap { min-height: 2.125rem; }
   main:has(.home) + footer .btn { min-height: 2.125rem; padding-block: .2rem; }
-  .home { display: grid; grid-template-columns: minmax(0, 2.6fr) minmax(0, 1fr); gap: 1.5rem; }
+  /* three equal columns, as wide as the map cards below, that start and end on the same lines */
+  .home { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+  .home > section:first-child { grid-column: span 2; }
+  .home > section:not(.weekly), .home .atlas > * { display: flex; flex-direction: column; }
+  .home #atlas, .home .newest > div:last-child, .home .newest .list { flex: 1; display: flex; flex-direction: column; }
+  .home .newest .list > li { flex: 1; max-height: 5.5rem; }
+  .home .podium { flex: 1; align-content: space-evenly; }
+  .home .card .links { margin-top: auto; }
   .band + .home > section:nth-child(n) { margin-top: 1.25rem; }
-  .home .atlas { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); margin: .75rem 0 0; }
+  .home .atlas { flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: stretch; margin: .75rem 0 0; }
   .home .atlas .hit:not(rect) { stroke-width: 66; } /* the map is smaller here, so the same room around it to click */
   .home .atlas text { font-size: 24px; }
-  .home .atlas .chips { flex-wrap: wrap; gap: .35rem; margin: .5rem 0; }
-  .home .atlas .chip { min-height: 2.25rem; padding: .2rem .6rem; font-size: .875rem; }
+  .home .atlas .chips { display: grid; grid-template-columns: repeat(3, auto); gap: .35rem; margin: auto 0 0; padding-top: .5rem; }
+  .home .atlas .chip { min-height: 2.25rem; padding: .2rem .1rem; gap: .25rem; font-size: clamp(.8125rem, .4rem + .6vw, .875rem); white-space: nowrap; }
   .home .card { padding: 1rem; }
   .home .card h4 { margin-top: .75rem; font-size: .9375rem; }
   .home .podium { margin-bottom: .75rem; }
   .home .podium img { width: 1.75rem; height: 1.75rem; }
-  .home .card .links { margin-top: .75rem; }
   .home .card .btn { padding-inline: .7rem; font-size: .9375rem; }
-  .home .now { margin-top: .75rem; }
-  .home .now > li { display: block; min-height: 0; padding-block: .6rem; font-size: .9375rem; line-height: 1.4; }
-  .home .now a { display: block; width: fit-content; }
+  .home .newest .list, .home .weekly ul { margin-top: .75rem; }
+  .newest .list > li { gap: .65rem; padding: .45rem .7rem; font-size: .9375rem; }
+  .newest .map p, .newest .side { font-size: .8125rem; }
+  .newest .side .pp { font-size: .9375rem; }
+  .weekly { grid-column: 1 / -1; }
 }
-/* large monitors: a big map, with the country and "Right now" stacked beside it */
+/* large monitors: a big map, with the country and newest top plays stacked beside it */
 @media (min-width: 1000px) and (min-height: 1290px) {
-  .home { grid-template-columns: minmax(0, 1fr) 21rem; grid-template-rows: auto auto 1fr; gap: 0 2rem; }
-  .home > section:first-child, .home #atlas, .home .atlas { display: contents; }
-  .home > section:first-child > h2 { grid-area: 1 / 1; margin-top: 1.5rem; }
+  .home { grid-template-rows: auto auto 1fr; gap: 0 1rem; }
+  .home > section:first-child:not(.weekly), .home #atlas, .home .atlas { display: contents; }
+  .home > section:first-child > h2 { grid-area: 1 / 1 / 2 / 3; margin-top: 1.5rem; }
   .home #atlas > p { grid-area: 2 / 1; }
-  .home .atlas > :first-child { grid-area: 2 / 1 / 4 / 2; margin-top: 1rem; }
-  .home .atlas > .card { grid-area: 1 / 2 / 3 / 3; margin-top: 1.5rem; align-self: start; }
-  .home > section:last-child { grid-area: 3 / 2; }
+  .home .atlas > :first-child { grid-area: 2 / 1 / 4 / 3; margin-top: 1rem; }
+  .home .atlas > .card { grid-area: 1 / 3 / 3 / 4; margin-top: 1.5rem; }
+  .home > .newest { grid-area: 3 / 3; }
   .home .atlas .hit:not(rect) { stroke-width: 44; }
   .home .atlas text { font-size: 18px; }
-  .home .atlas .chips { gap: .5rem; margin: 1rem 0 .75rem; }
-  .home .now a { display: inline; }
+  .home .atlas .chips { gap: .5rem; padding-top: 1rem; }
 }
 @media (min-width: 1000px) {
   .tall .wrap { min-height: 14.5rem; }
@@ -606,7 +636,7 @@ input[type=checkbox]:checked::before { visibility: visible; }
 }
 /* signed out: a short form, kept clear of the fruit */
 @media (min-width: 1000px) and (min-height: 841px) {
-  .tall .wrap:has(.sign) { min-height: 12rem; }
+  .tall .wrap:has(.sign) { min-height: 13.5rem; }
   .pitch:has(.sign) { max-width: 27rem; }
 }
 /* small windows: the form ends where the fruit begins */
@@ -626,16 +656,14 @@ input[type=checkbox]:checked::before { visibility: visible; }
   .band + .home > section:nth-child(n) { margin-top: .875rem; }
   main:has(.home) { padding-bottom: .75rem; }
   .home h2 { font-size: 1.2rem; }
-  .home .atlas, .home .now { margin-top: .5rem; }
+  .home .atlas, .home .newest .list, .home .weekly ul { margin-top: .5rem; }
   .home .atlas svg { width: auto; max-width: 100%; height: 14.5rem; }
   .home .atlas text { font-size: 28px; }
   .home .atlas .chip { min-height: 2rem; padding-block: .1rem; }
   .home .podium { gap: .3rem; margin-block: .35rem .5rem; }
   .home .card { padding-block: .75rem; }
-  .home .card h4, .home .card .links { margin-top: .5rem; }
+  .home .card h4 { margin-top: .5rem; }
   .home .card .small { margin-block: .35rem; }
-  .home .now > li { padding-block: .5rem; font-size: .875rem; }
-  .home .now a { display: inline; }
 }
 /* the banner on smaller screens: fewer plants, so they stay clear of the title */
 @media (max-width: 999px) {
@@ -652,4 +680,6 @@ input[type=checkbox]:checked::before { visibility: visible; }
   .slim .ident { gap: .75rem; }
   .slim .ident h1 { font-size: 1.5rem; }
 }
+/* narrow phones: one plant for every title, so a long word like "leaderboard" fits on its line */
+@media (max-width: 430px) { .slim .mid { display: none; } .slim .title { max-width: calc(100% - 3.5rem); } }
 @media (max-width: 350px) { .slim .ident h1 { font-size: 1.25rem; } .slim .ident > img { width: 3.75rem; height: 3.75rem; } }

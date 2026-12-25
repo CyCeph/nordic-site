@@ -24,6 +24,7 @@ const view = { country: 'all', find: '', pages: 1, by: 'pp', place: null, left: 
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const n = x => Math.round(x).toLocaleString('en-GB').replaceAll(',', '\u2060\u2009\u2060'); // a thin space, with word joiners so a number never breaks over two lines
 const short = x => x >= 1e9 ? `${x < 1e10 ? (x / 1e9).toFixed(1) : n(x / 1e9)} bn` : x >= 1e6 ? `${n(x / 1e6)} m` : n(x); // ranked score on a phone
+const groupBy = (list, by) => { const m = new Map(); for (const x of list) { const k = by(x); m.has(k) ? m.get(k).push(x) : m.set(k, [x]); } return m; }; // Map.groupBy is missing on iPhones before iOS 17.4
 const plural = (k, one, many = one + 's') => `${n(k)} ${k === 1 ? one : many}`;
 const flag = c => `<img class="flag" src="flags/${c}.svg" alt="">`;
 const place = c => `${flag(c)} ${COUNTRY[c]}`;
@@ -97,6 +98,9 @@ const more = (total, size, label) => total > size ? `<button class="btn more" da
 const missing = text => ({ title: 'Not found', html: `${head('Nothing here', text)}<div class="wrap"><a href="#/leaderboard">Back to the leaderboard</a></div>` });
 // You are your osu! account once signed in; before that, nobody
 const myId = () => session.user?.id ?? null;
+
+// Under the sign-in buttons: what we see, and what signing in puts on the site (api/members.js)
+const signNote = (first = '') => `<p class="soft small" style="margin-top:.6rem">${first}We only see your osu! name, id and country. If you’re Nordic, signing in also puts your top plays on your profile here. Outside your country’s top 100 you can take them off again.</p>`;
 
 // ---------- leaderboard
 const PRINT = `<svg class="print" viewBox="0 0 540 192" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
@@ -289,7 +293,7 @@ function placeCard(c, recent) {
     <p class="soft small">${plural(c ? data.counts[c] : Object.values(data.counts).reduce((a, x) => a + x, 0), 'player')} on the site · ${plural(mine.length, 'top play')} this week</p>
     ${top.length || since ? `<h4>${since ? `<a href="#/leaderboard?by=gains${c ? `&country=${c}` : ''}">Most pp gained ${gainSpan(since)}</a>` : 'Highest pp'}</h4>` : ''}
     ${top.length ? `<ol class="podium">${top.map((p, i) => `<li><span class="pos">${i + 1}</span>${who(p, c ? undefined : `${flag(p.country)} ${named(p)}`)}<span class="pp">${since ? '+' : ''}${n(p.pp)} pp${p.from > since ? `<small>since ${dayMonth(p.from, 'short')}</small>` : ''}</span></li>`).join('')}</ol>` : since ? '<p class="soft small">Nobody here has gained a whole pp yet.</p>' : ''}
-    ${!c ? '' : `<p class="small">${newest ? `Newest top play: ${player(newest.uid, newest.name)} got <b>${n(newest.pp)} pp</b> on ${map(newest)}, ${localDay(newest.date)}.` : 'No new top plays this week.'}</p>`}
+    <p class="small${c ? '' : ' phone'}">${newest ? `Newest top play: ${player(newest.uid, newest.name)} got <b>${n(newest.pp)} pp</b> on ${map(newest)}, ${localDay(newest.date)}.` : 'No new top plays this week.'}</p>
     <p class="links"><a class="btn" href="#/leaderboard${c ? `?country=${c}` : ''}">Full leaderboard</a><a class="btn" href="#/discords">Discords</a></p></article>`;
 }
 
@@ -308,9 +312,27 @@ function showAtlas() {
       ${Object.entries(atlas.spots).map(([, [x, y]]) => `<circle class="spot" cx="${x}" cy="${y}" r="4"/>`).join('')}
       ${Object.entries(atlas.insets).map(([c, { box: [x, y, w, h], d }]) => `<rect class="inset${c === pick ? ' on' : ''}" x="${x}" y="${y}" width="${w}" height="${h}" rx="8"/>${hit(c, `rect x="${x}" y="${y}" width="${w}" height="${h}"`)}${land(c, d)}<text x="${x + w + 10}" y="${c === 'GL' ? y + 26 : y + h - 8}">${COUNTRY[c]}</text>`).join('')}
     </svg>
-    <div class="chips" role="group" aria-label="Pick a country"><button class="chip" data-place="all" aria-pressed="${!pick}">All</button>${lands().map(c => `<button class="chip" data-place="${c}" aria-pressed="${c === pick}">${place(c)}</button>`).join('')}</div>
-    <p class="soft small">Stronger colour means more top plays this week.</p></div>
+    <p class="soft small">Stronger colour means more top plays this week.</p>
+    <div class="chips" role="group" aria-label="Pick a country"><button class="chip" data-place="all" aria-pressed="${!pick}">All</button>${lands().map(c => `<button class="chip" data-place="${c}" aria-pressed="${c === pick}">${place(c)}</button>`).join('')}</div></div>
     ${placeCard(pick, recent)}</div>`;
+}
+
+// Beside the map on a computer: the newest top play of each of the last five players to set one. Phones get one line under All Nordics instead
+const ago = d => { const h = Math.floor((Date.now() - d) / 36e5); return h < 1 ? 'just now' : h < 24 ? `${h} h ago` : `${plural(Math.floor(h / 24), 'day')} ago`; };
+function showNewest() {
+  const box = document.getElementById('newest'), seen = new Set();
+  if (!box) return;
+  const list = recentPlays().sort((a, b) => b.date - a.date).filter(s => !seen.has(s.uid) && seen.add(s.uid)).slice(0, 5);
+  box.innerHTML = list.length ? `<ul class="list">${list.map(s => `<li><img src="https://a.ppy.sh/${+s.uid}" alt="" loading="lazy" width="32" height="32"><div class="map">${userLink(s.uid, s.name)}<p>${esc(s.title)}</p></div><div class="side"><span class="pp">${n(s.pp)} pp</span>${ago(s.date)}</div></li>`).join('')}</ul>` : '<p class="empty">No new top plays this week.</p>';
+}
+// This week's maps with who leads: cards on a computer, pictures with the text on top on a phone (style.css)
+const passesOn = (week, map) => week.scores.map(score).filter(s => s.map === map && byId.has(s.uid)).sort((a, b) => b.acc - a.acc);
+function weeklyCards() {
+  const week = latestWeek();
+  return `<section class="weekly"><div class="heading"><h2>This week’s maps</h2><a href="#/challenges">Challenges</a></div><ul>${week.picks.map(({ map }) => {
+    const m = week.maps[map], [s] = passesOn(week, map);
+    return `<li><img src="https://assets.ppy.sh/beatmaps/${m.set}/covers/card.jpg" alt=""><div class="map"><a href="#/map/${map}">${esc(m.title)}</a><p>${stars(m)} ${s ? `<img src="https://a.ppy.sh/${s.uid}" alt="" width="20" height="20"><b>${esc(byId.get(s.uid).name)}</b> leads, ${s.acc.toFixed(2)}%` : 'No passes yet, be the first'}</p></div></li>`;
+  }).join('')}</ul></section>`;
 }
 
 // ---------- every ranked map, together (data/completion.json: tools/completion.mjs)
@@ -350,7 +372,7 @@ function completion() {
   for (const m of fresh) for (const c of clearedBy(m)) countries[c] = (countries[c] ?? 0) + 1;
   // With a country picked, the years and the list are about what that country has left
   const land = view.land, waiting = land && !clears, left = !land ? nordicLeft : waiting ? [] : clears.filter(m => !m.by.includes(land) && !fresh.some(f => f.map === m.map && clearedBy(f).has(land)));
-  const perYear = Map.groupBy(left, m => m.year);
+  const perYear = groupBy(left, m => m.year);
   const years = Object.entries(done.years).map(([y, [, t]]) => [y, [t - (perYear.get(y)?.length ?? 0), t]]).sort(([a], [b]) => a - b), open = years.find(([, [c, t]]) => c < t)?.[0];
   const upTo = years.filter(([y]) => !open || y < open).at(-1)?.[0], year = Object.hasOwn(done.years, view.year) ? view.year : '';
   const meter = (what, x, of, back) => { const text = `${n(x)} of ${n(of)} ${what} cleared`; return `<div class="meter-text"><b>${back ? `<a href="${back}" title="Show all Nordics">${text}</a>` : text}</b><span>${pct(x, of)}</span></div>
@@ -451,25 +473,6 @@ function cupStage(c, g, last) {
     <section><h2>Mappool</h2><ul class="list pool">${g.pool.map(m => `<li><b class="slot">${esc(m.slot)}</b>${cover(m)}<div class="map"><a href="${osuMap(m.set, m.map)}">${esc(m.name.replace(' - ', ' – '))}</a><p>${stars(m)} ${esc(m.diff)}, ${clock(m.len)}, by ${esc(m.by)}${m.custom ? ', custom map' : ''}</p></div></li>`).join('')}</ul>
     <p class="soft small">Star ratings and lengths include the mods of the slot.</p></section>`;
 }
-// Two lines under Right now that load a moment later: the yearly vote on top while it's open, and the ranked maps nobody here has cleared at the end
-const nowLine = ([text, to, label]) => `<span>${text}</span> <a href="#/${to}">${label}</a>`;
-function showLine(id, line) {
-  const li = document.getElementById(id);
-  if (li) { li.innerHTML = nowLine(line); li.hidden = false; }
-}
-async function showVoteLine() {
-  if (!poll) await firstPoll();
-  const open = poll?.now;
-  if (!open || new Date(open.closes) <= new Date()) return;
-  const what = `<b>top 10 Nordic players of ${open.year}</b>`, until = longDay(new Date(open.closes));
-  showLine('vote-line', open.mine.length ? [`You’ve voted for the ${what}.`, 'events/votes', 'Your vote'] : [`Vote for the ${what} by ${until}.`, 'events/votes', 'Vote here']);
-}
-async function showLeftLine() {
-  try { done ??= await json('data/completion.json'); } catch { return; }
-  const left = done.left.filter(m => !clearedBy(m).size).length;
-  if (left) showLine('left-line', [`<b>${plural(left, 'ranked map')}</b> left that nobody in the Nordics has cleared.`, 'challenges?left', 'Maps left']);
-}
-
 // ---------- the yearly vote (api/ballot.js)
 let idle; // data/idle.json: who hasn't played osu!catch in a year, since 2027
 let poll, picks, best; // its last answer, the list being made: [[osu! id, name], …], best first, and what's typed for each specialty: { hr: 'name' }
@@ -488,7 +491,7 @@ const pickRow = ([id, name], i) => `<li><span class="nth">${nth(i + 1)}</span>${
 // How many specialists have a name so far
 const filled = () => { const some = Object.values(best).filter(x => x.trim()).length; return some ? `${some} of ${Object.keys(specialists).length} filled in` : ''; };
 function pollForm(now) {
-  if (!session.user) return session.ready ? '<a class="btn main" href="/api/login">Sign in with osu! to vote</a>' : '';
+  if (!session.user) return session.ready ? '<a class="btn main" href="/api/login">Sign in with osu! to vote</a>' + signNote() : '';
   const left = PICKS - picks.length;
   return `<p class="soft small">Pick up to ${PICKS} players, best first. 1st place gives ${PICKS} points, 2nd gives ${PICKS - 1}, and so on. Think of how they played in ${now.year}. ${idle?.[now.year] ? 'Anyone who hasn’t played osu!catch that year can’t be picked. ' : ''}You can’t vote for yourself. Your picks are secret.</p>
     ${picks.length ? `<ol class="ballot">${picks.map(pickRow).join('')}</ol>` : ''}
@@ -531,7 +534,7 @@ function drawPoll(error = '', said = '', focus) {
   closeOptions(); // they belong to a text box that is about to be replaced
   const typed = document.getElementById('pick')?.value ?? '', managing = document.getElementById('manage')?.open, special = document.getElementById('specialists')?.open, { now, admin } = poll ?? {};
   box.innerHTML = `${now ? `<section><h2>Top 10 Nordic players of ${now.year}</h2><p>Voting is open until ${untilWhen(now.closes)}. ${now.votes ? `${plural(now.votes, 'person has', 'people have')} voted.` : 'Nobody has voted yet.'} The results show here when it closes.</p><div class="next">${pollForm(now)}<p class="${error ? 'miss' : 'soft small'}" role="status">${said.html ?? esc(error || said)}</p>${admin ? pollAdmin(now) : ''}</div></section>`
-    : admin ? `<section><h2>The yearly vote</h2><div class="next"><p>No vote is open right now.</p><p class="${error ? 'miss' : 'soft small'}" role="status">${esc(error || said)}</p>${pollAdmin()}</div></section>` : ''}`;
+    : admin ? `<section><h2>The yearly vote</h2><div class="next"><p>No vote is open right now.</p><p class="${error ? 'miss' : 'soft small'}" role="status">${esc(error || said)}</p>${pollAdmin()}</div></section>` : error ? '<section><h2>The yearly vote</h2><p class="empty" role="alert">The vote didn’t load. Refresh the page to try again.</p></section>' : ''}`;
   if (managing && document.getElementById('manage')) document.getElementById('manage').open = true;
   if (special && document.getElementById('specialists')) document.getElementById('specialists').open = true;
   if (document.getElementById('pick')) document.getElementById('pick').value = focus === '#pick' ? '' : typed;
@@ -653,7 +656,7 @@ function drawSongs(error = '', said = '') {
   const { songs, joins, removes, admin, taking, off, asking, people } = vote, me = session.user, can = now.voting && taking, listed = now.voting || now.suggestions, counts = now.voting || now.song || songs.some(s => s.votes), top = Math.max(1, ...songs.map(s => s.votes));
   const mine = songs.some(s => s.user_id === me?.id && !s.by_admin), here = people.filter(p => !p.removed);
   const round = quiet ? '' : `${now.file ? `<p class="starter"><a class="btn main" href="${esc(now.file)}" rel="noopener">Get the starter file</a></p>` : ''}<h4>Taking part${here.length ? ` (${here.length})` : ''}</h4><p>${here.length ? here.map(p => userLink(p.id, p.name)).join(', ') : `<span class="soft">Nobody yet.${now.signups ? ' Be the first!' : ''}</span>`}</p>
-    ${!now.signups && !taking && !off && !asking ? '<p class="soft small">Sign-ups aren’t open right now.</p>' : !me ? '<a class="btn main" href="/api/login?to=events/speedmapping">Sign in with osu! to join</a>' : off ? `<p class="soft small">${joins ? 'An admin has taken you off the list for this round.' : 'You can’t take part in this round.'}</p>` : asking ? '<p class="soft small">You’ve asked to join. You’re in once an organizer says yes. <button class="plain" data-join="" data-asking>Stop asking</button></p>' : taking ? '<p class="soft small">You’re in. <button class="plain" data-join="">Leave the round</button></p>' : joins ? `<button class="btn main" data-join="1">Join round ${roundNo()}</button>` : `<p class="soft small">Nordic players and people who mapped in an earlier round can join right away. Everyone else is welcome to ask, and an organizer decides.</p><button class="btn main" data-join="1">Ask to join round ${roundNo()}</button>`}
+    ${!now.signups && !taking && !off && !asking ? '<p class="soft small">Sign-ups aren’t open right now.</p>' : !me ? '<a class="btn main" href="/api/login?to=events/speedmapping">Sign in with osu! to join</a>' + signNote() : off ? `<p class="soft small">${joins ? 'An admin has taken you off the list for this round.' : 'You can’t take part in this round.'}</p>` : asking ? '<p class="soft small">You’ve asked to join. You’re in once an organizer says yes. <button class="plain" data-join="" data-asking>Stop asking</button></p>' : taking ? '<p class="soft small">You’re in. <button class="plain" data-join="">Leave the round</button></p>' : joins ? `<button class="btn main" data-join="1">Join round ${roundNo()}</button>` : `<p class="soft small">Nordic players and people who mapped in an earlier round can join right away. Everyone else is welcome to ask, and an organizer decides.</p><button class="btn main" data-join="1">Ask to join round ${roundNo()}</button>`}
     <h4 class="gap">${now.voting ? 'Vote for the song' : now.song ? 'How the vote ended' : 'Songs'}</h4><p class="soft small">${now.voting ? `Only people taking part can vote, and votes are anonymous. Vote for as many as you like${now.suggestions ? ', and suggest one of your own' : ''}.` : now.suggestions ? 'Everyone taking part can suggest one song. Voting opens afterwards.' : now.song ? '' : 'Voting is closed.'}</p>
     ${songs.length ? `<ul class="songs">${songs.map(s => `<li><div class="map"><b>${esc(s.artist)} – ${esc(s.title)}</b><p>${s.by_admin ? 'Added' : 'Suggested'} by ${userLink(s.user_id, s.username)}${s.url ? `. <a href="${esc(s.url)}" rel="nofollow noopener">Listen</a>` : ''}${me && (removes || listed && s.user_id === me.id) ? ` <button class="plain" data-drop="${s.id}">Remove<span class="sr"> ${esc(s.title)}</span></button>` : ''}</p>${counts ? `<span class="bar" aria-hidden="true"><i style="width:${s.votes / top * 100}%"></i></span>` : ''}</div>
       ${can ? `<button class="chip" data-vote="${s.id}" aria-pressed="${!!s.voted}" aria-label="${s.voted ? 'Take back your vote for' : 'Vote for'} ${esc(s.title)}, ${plural(s.votes, 'vote')}">${s.voted ? '✓ ' : ''}${plural(s.votes, 'vote')}</button>` : counts ? `<span class="num">${plural(s.votes, 'vote')}</span>` : ''}</li>`).join('')}</ul>` : '<p class="soft">No songs yet.</p>'}`;
@@ -797,22 +800,15 @@ async function changeStaff(body, focus) {
 const pages = {
   admin: (q, tab = '') => !Object.hasOwn(STAFF, tab) ? missing('That page doesn’t exist.') : (view.staff = tab, { title: 'Admin', html: `${head('Admin')}<div class="wrap"><div class="seg" role="group" aria-label="Show" id="staff-tabs"></div><div id="staff"><p class="empty">Loading…</p></div></div>`, after: showStaff }),
   '': () => {
-    const first = data.players[0], team = teamsToday()[0], week = weekly.weeks[Object.keys(weekly.weeks).sort().pop()];
-    const latest = [...plays.values()].flat().reduce((a, s) => s.date > a.date ? s : a);
-    const now = [
-      [`<b>${named(first)}</b> leads the Nordics with ${n(first.pp)} pp.`, 'leaderboard', 'Leaderboard'],
-      [`This week’s maps are ${week.picks.map(p => `<b>${esc(week.maps[p.map].title)}</b>`).join(', ').replace(/, (?!.*, )/, ' and ')}.`, 'challenges', 'Challenges'],
-      [`Newest top play: <b>${named(byId.get(latest.uid))}</b> got ${n(latest.pp)} pp on ${esc(data.maps[latest.map].title)}.`, 'feed', 'Feed'],
-      [`<b>${COUNTRY[team.c]}</b> has the strongest six players right now.`, 'events/worldcup', 'World Cup'],
-    ];
     return {
       title: 'Home',
       html: `<div class="band tall">${TALL.replace('"print"', '"print tall-art"')}${PRINT.replace('"print"', '"print wide-art"')}<div class="wrap"><div class="pitch"><h1>Nordic osu!catch</h1>
-        ${session.user && !guest() ? youBar() : `${guest() ? `<p>${welcome()}</p>` : ''}<form id="me-form"><label class="sr" for="me-name">Find a player</label><input id="me-name" data-list="players" placeholder="Find a player" autocomplete="off" required><button class="btn">Find</button></form><p id="me-miss" class="small" role="status"></p>${session.ready && !session.user ? '<p class="sign"><a class="btn main" href="/api/login">Sign in with osu!</a><span class="soft small">to see where you stand.</span></p>' : ''}`}
+        ${session.user && !guest() ? youBar() : `${guest() ? `<p>${welcome()}</p>` : ''}<form id="me-form"><label class="sr" for="me-name">Find a player</label><input id="me-name" data-list="players" placeholder="Find a player" autocomplete="off" required><button class="btn">Find</button></form><p id="me-miss" class="small" role="status"></p>${session.ready && !session.user ? '<p class="sign"><a class="btn main" href="/api/login">Sign in with osu!</a><span class="soft small">to see where you stand.</span></p><p><span class="small">If you’re Nordic, signing in also puts your top plays on your profile.</span></p>' : ''}`}
         </div></div></div>
         <div class="wrap home"><section><h2>The Nordics on a map</h2><div id="atlas"><p class="soft">Loading the map…</p></div></section>
-        <section><h2>Right now</h2><ul class="list now"><li id="vote-line" hidden></li>${now.map(x => `<li>${nowLine(x)}</li>`).join('')}<li id="left-line" hidden></li></ul></section></div>`,
-      after: () => { showAtlas(); showVoteLine(); showLeftLine(); },
+        <section class="newest"><div class="heading"><h2>Newest top plays</h2><a href="#/feed">Feed</a></div><div id="newest"></div></section>
+        ${weeklyCards()}</div>`,
+      after: () => { showAtlas(); showNewest(); },
     };
   },
 
@@ -836,7 +832,7 @@ const pages = {
     view.sort = Object.hasOwn(LEFT_SORTS, q.get('sort') ?? '') ? q.get('sort') : 'easy';
     const key = Object.keys(weekly.weeks).sort().pop(), week = weekly.weeks[key];
     const card = ({ level, map }) => {
-      const m = week.maps[map], s = week.scores.map(score).filter(s => s.map === map && byId.has(s.uid)).sort((a, b) => b.acc - a.acc);
+      const m = week.maps[map], s = passesOn(week, map);
       return `<article><a href="#/map/${map}" tabindex="-1" aria-hidden="true"><img src="https://assets.ppy.sh/beatmaps/${m.set}/covers/card.jpg" alt=""></a><h3>${LEVEL[level]}</h3>${mapText(map, m, `, ${clock(m.len)}`)}
         ${s.length ? `<ol>${s.slice(0, 5).map(s => `<li>${who(byId.get(s.uid))}<span>${s.acc.toFixed(2)}%</span></li>`).join('')}</ol>` : '<p class="soft small">No passes yet.</p>'}</article>`;
     };
@@ -869,7 +865,7 @@ const pages = {
       list = [...feed, ...ours].filter(fits).map(s => ({ ...s, first: same(at.get(key(s)), s), passed: same(took.get(key(s)), s) && took.get(key(s)).from }));
       if (all) {
         // Someone with several #1s on one day gets one row for them
-        const here = new Set(list.filter(s => s.first).map(key)), byDay = Map.groupBy(global.filter(s => !here.has(key(s))), s => `${s.uid}:${s.date.toISOString().slice(0, 10)}`);
+        const here = new Set(list.filter(s => s.first).map(key)), byDay = groupBy(global.filter(s => !here.has(key(s))), s => `${s.uid}:${s.date.toISOString().slice(0, 10)}`);
         for (const g of byDay.values()) list.push(...g.length > 2 ? [{ ...g[0], many: g }] : g.map(s => ({ ...s, first: true })));
       }
     }
@@ -963,7 +959,7 @@ const pages = {
       title: 'Discords',
       html: `${head('Discords', signedIn ? '' : session.ready ? 'Sign in to see the invites.' : 'Invites show here once sign-in opens.', 1)}<div class="wrap">
         ${why && !signedIn ? `<p class="you" role="alert">${why}</p>` : ''}
-        ${signedIn ? '' : session.ready ? '<a class="btn main" href="/api/login">Sign in with osu!</a><p class="soft small" style="margin-top:.6rem">We only see your osu! name, id and country.</p>' : ''}
+        ${signedIn ? '' : session.ready ? '<a class="btn main" href="/api/login">Sign in with osu!</a>' + signNote() : ''}
         <ul class="list" style="margin-top:1.5rem">${servers().map(([c, name]) => `<li class="server">${serverIcon(c)}<b>${c === 'NORDIC' ? `${name} <span class="soft small">all countries</span>` : name}</b>${signedIn ? `<span data-invite="${c}" class="soft">Loading…</span>` : ''}</li>`).join('')}</ul></div>`,
       after: signedIn && showInvites,
     };
@@ -1024,7 +1020,7 @@ const pages = {
     return {
       title: 'Feedback',
       html: `${head('Feedback and support', session.feedback ? 'Your message goes straight to CyCeph, who runs this site.' : 'Messages aren’t switched on right now.', 3)}<div class="wrap">
-        ${!session.feedback ? '' : !session.user ? '<a class="btn main" href="/api/login">Sign in with osu!</a><p class="soft small" style="margin-top:.6rem">So we know who to answer. We only see your osu! name, id and country.</p>'
+        ${!session.feedback ? '' : !session.user ? '<a class="btn main" href="/api/login">Sign in with osu!</a>' + signNote('So we know who to answer. ')
           : `<form id="feedback-form" class="fields wide"><fieldset class="choice"><legend>What is it about?</legend>${kinds.map(([v, label], i) => `<label><input type="radio" name="kind" value="${v}" ${i ? '' : 'checked'}><span class="chip">${label}</span></label>`).join('')}</fieldset>
           <label>Your message<textarea name="text" required maxlength="1000"></textarea></label>
           <p class="soft small">We send your osu! name${from ? ' and the page you came from' : ''} along. Answers come as a message on osu!.</p>
@@ -1230,7 +1226,7 @@ async function getLive() {
   if (l.ready && !l.plays) return;
   const first = !live.plays;
   live = l;
-  if (!onFeed()) { if (first) showAtlas(); } else if (first) render(); else slideIn();
+  if (!onFeed()) { if (first) { showAtlas(); showNewest(); } } else if (first) render(); else slideIn();
 }
 const checkLive = () => { if (onFeed() && !document.hidden && Date.now() - asked >= EVERY - 1e3) getLive().catch(() => {}); };
 
@@ -1282,7 +1278,7 @@ main.addEventListener('click', e => {
   else if (b.dataset.unblock) changeStaff({ do: 'unblock', user: +b.dataset.unblock }, '#block-form input');
   else if ('unnotice' in b.dataset) changeStaff({ do: 'notice', text: '', url: '' }, '#notice-form input');
   else if ('cast' in b.dataset) castVote();
-  else if (b.dataset.unpick) { picks = picks.toSpliced(+b.dataset.unpick, 1); drawPoll('', '', '#pick'); }
+  else if (b.dataset.unpick) { picks = picks.filter((_, i) => i !== +b.dataset.unpick); drawPoll('', '', '#pick'); }
   else if (b.dataset.move) { const i = +b.dataset.move, to = i + +b.dataset.by, list = [...picks]; [list[i], list[to]] = [list[to], list[i]]; picks = list; const at = by => `[data-move="${to}"][data-by="${by}"]:not(:disabled)`; drawPoll('', '', at(b.dataset.by)); if (document.activeElement === document.body) main.querySelector(at(-b.dataset.by))?.focus({ preventScroll: true }); }
   else if (b.dataset.close) { if (confirm(`Close the vote for ${b.dataset.close} and show the results to everyone?`)) changePoll({ do: 'close', year: +b.dataset.close }, `The vote for ${b.dataset.close} is closed. The results are in the list below.`, '#manage summary'); }
   else if (b.dataset.unmap) changeStaff({ do: 'map', week: latestWeek().key, level: b.dataset.unmap, map: '' }, '#map-form input');

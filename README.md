@@ -67,4 +67,4 @@ Never put the secret or the invite links in the code.
   4. In Discord's settings, turn on Developer Mode, right-click your own name and pick Copy User ID.
   5. On the host, set `DISCORD_BOT_TOKEN` to the token and `FEEDBACK_TO` to the id, then redeploy.
 
-  Each person can send 3 messages in 24 hours, and everyone together 10 (`LIMIT` and `LIMIT_ALL`), so nobody can flood your DMs. Admins can block someone on the Admin page. The messages themselves are not saved. If one doesn't arrive, the host's log has Discord's error code; 50007 means your privacy settings block the bot.
+  Each person can send 3 messages in 24 hours, and everyone together 50 (`LIMIT` and `LIMIT_ALL`), so nobody can flood your DMs. Admins can block someone on the Admin page. The messages themselves are not saved. If one doesn't arrive, the host's log has Discord's error code; 50007 means your privacy settings block the bot.
