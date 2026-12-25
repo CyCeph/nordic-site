@@ -481,7 +481,7 @@ section:has(> .matches) > h2 + h3 { margin-top: .75rem; }
 .nth { color: var(--soft); }
 .cwc summary b { display: flex; flex-wrap: wrap; gap: .15rem .9rem; }
 .cwc summary b span { white-space: nowrap; }
-.cwc p a { margin-right: 0; }
+.cwc p a, .inside ul p a { margin-right: 0; }
 .cwc + p { margin-top: .75rem; }
 .inside ul { list-style: none; padding: 0; margin: 0; }
 .inside ul li { padding: 0 0 .75rem; }

@@ -396,6 +396,19 @@ const cups = () => `<section><h2>Tournament history</h2><ul class="log">${tourna
     t.top.map((x, i) => [i + 1, list(x, userLink) + (x.team || x[2] ? ` <span class="soft small">${x.team ? `as ${esc(x.team)}` : `then ${esc(x[2])}`}</span>` : '')]),
     [t.hosts.length && `Hosted by ${t.hosts.map(u => esc(u[1])).join(', ')}.`, cupSlug(t) && `<a href="#/cup/${cupSlug(t)}">Mappools and results</a>`, `<a href="${t.url}">Tournament page</a>`, t.bracket && `<a href="${t.bracket}">Bracket</a>`]);
 }).join('')}</ul></section>`;
+// Other osu!catch tournaments on wyBin that Nordic players were in, newest first. From data/entries.json, looked up once on 25 December 2026.
+// place: 1 to 3, from the podium or the last matches on wyBin, only where that was certain. signedUpOnly: on the player list of a team tournament, but never on a team, so left out here
+const podiumOf = t => [1, 2, 3].map(i => [i, t.nordic.filter(p => p.place === i)]).filter(([, l]) => l.length);
+const elsewhere = () => {
+  if (loading('entries')) return '<section><h2>Nordics in other tournaments</h2><p class="empty">Loading…</p></section>';
+  if (!data.entries) return `<section><h2>Nordics in other tournaments</h2><p class="empty">${NOT_LOADED}</p></section>`;
+  const list = data.entries.list.map(t => ({ ...t, nordic: t.nordic.filter(p => !p.signedUpOnly) })).filter(t => t.nordic.length && !t.cancelled), size = view.pages * 10;
+  return `<section><h2>Nordics in other tournaments</h2><p>Nordic players have been in ${list.length} other osu!catch tournaments on wyBin. Tap one to see who.</p>
+    <ul class="log">${list.slice(0, size).map(t => openRow(t.start.slice(0, 4), esc(t.name), plural(t.nordic.length, 'Nordic player') + (podiumOf(t).length ? `<br><b>${and(podiumOf(t).map(([i]) => nth(i)))} place</b>` : ''),
+    `${podiumOf(t).length ? `<ol>${podiumOf(t).map(([i, l]) => `<li><span class="nth">${nth(i)}</span><span>${l.map(p => userLink(p.id, p.name)).join(', ')}${l[0].team ? ` <span class="soft small">team ${esc(l[0].team.replace(/^team /i, ''))}</span>` : ''}</span></li>`).join('')}</ol>` : ''}<ul>${Object.keys(COUNTRY).map(c => [c, t.nordic.filter(p => p.flag === c)]).filter(([, l]) => l.length).map(([c, l]) => `<li><b>${place(c)}</b><p>${l.map(p => userLink(p.id, p.name)).join(', ')}</p></li>`).join('')}</ul>
+      <p class="soft small">${t.players} players in total. Started ${shortDay(new Date(t.start))}. <a href="https://wybin.xyz/${encodeURIComponent(t.slug)}/home">Tournament page</a></p>`)).join('')}</ul>${more(list.length, size, 'Show older')}
+    <p class="soft small gap">As of ${shortDay(new Date(data.entries.checked))}, by the country on their osu! profile. Podiums are missing where wyBin doesn’t have the final results.</p></section>`;
+};
 // One of our cups on wyBin, a stage at a time: who won each match, and the maps. From data/cups.json, saved by tools/cups.mjs
 function cupStage(c, g, last) {
   const name = s => s.team ? `${esc(s.team)}<small>${s.players.map(p => userLink(...p)).join(', ')}</small>` : userLink(...s.players[0]);
@@ -549,7 +562,7 @@ const teamsNow = () => {
 };
 // The tabs of the Events page: address -> its name, what's in it, and what to do once it's drawn
 const EVENTS = {
-  tournaments: ['Tournaments', () => `<section><h2>Tournaments coming up</h2><div id="coming">${comingUp()}</div></section>${cups()}`, async () => { await askSongs(); const box = document.getElementById('coming'); if (box) box.innerHTML = comingUp(); }],
+  tournaments: ['Tournaments', () => `<section><h2>Tournaments coming up</h2><div id="coming">${comingUp()}</div></section>${cups()}${elsewhere()}`, async () => { await askSongs(); const box = document.getElementById('coming'); if (box) box.innerHTML = comingUp(); }],
   worldcup: ['World Cup', () => teamsNow() + world()],
   votes: ['Top players by vote', () => tops(), () => { if (poll) drawPoll(); showPoll(); }],
   speedmapping: ['Speedmapping', () => speedmapping(), () => showSongs()],
@@ -1039,6 +1052,7 @@ const collect = (list, plays, boards) => {
 const take = {
   cups: x => { data.cups = x; },
   signups: x => { data.signups = x; },
+  entries: x => { data.entries = x; },
   players: ({ players }) => {
     const all = players.map(([id, name, country, rank, nordic, pp, acc, plays, has, firsts, inactive]) => ({ id, name, country, rank, nordic, pp, acc, plays, firsts, more: !!has, below: nordic === null, inactive: !!inactive }));
     for (const p of all) byId.set(p.id, p);
@@ -1052,7 +1066,7 @@ const need = name => asks[name] ??= (files[name] = 'loading', json(`data/${name}
 // What this page is still missing. plays.json is only useful together with players.json
 function missingFiles(name, args) {
   const who = id => { const p = byId.get(+id); return !p ? ['players', 'plays'] : p.more ? ['players', 'plays'] : []; };
-  const want = { events: { votes: ['players'], tournaments: ['signups'] }[args[0] || eventTabs()[0]] ?? [], leaderboard: ['players', ...new URLSearchParams(location.hash.split('?')[1]).get('by') === 'best' ? ['plays'] : []], feed: ['players', 'firsts', ...feedFilter().pp ? ['plays'] : []], admin: args[0] === 'events' ? ['signups'] : [], feedback: [], cup: ['cups', 'players'], map: ['players', 'plays'], player: who(args[0]), compare: args.slice(0, 2).flatMap(who), challenges: ['players', ...myId() ? who(myId()) : []] }[name] ?? (session.user && !byId.has(session.user.id) ? ['players'] : []);
+  const want = { events: { votes: ['players'], tournaments: ['signups', 'entries'] }[args[0] || eventTabs()[0]] ?? [], leaderboard: ['players', ...new URLSearchParams(location.hash.split('?')[1]).get('by') === 'best' ? ['plays'] : []], feed: ['players', 'firsts', ...feedFilter().pp ? ['plays'] : []], admin: args[0] === 'events' ? ['signups'] : [], feedback: [], cup: ['cups', 'players'], map: ['players', 'plays'], player: who(args[0]), compare: args.slice(0, 2).flatMap(who), challenges: ['players', ...myId() ? who(myId()) : []] }[name] ?? (session.user && !byId.has(session.user.id) ? ['players'] : []);
   return [...new Set(want)].filter(loading);
 }
 
