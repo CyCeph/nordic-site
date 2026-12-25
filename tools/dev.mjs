@@ -1,4 +1,4 @@
-// Local preview: node tools/dev.mjs  →  http://localhost:4173
+// Local preview: npm run dev (reads .env)  →  http://localhost:4173
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';

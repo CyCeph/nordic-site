@@ -345,7 +345,7 @@ function showCompletion() {
 `;
   const note = document.getElementById('done-note');
   note.hidden = false;
-  note.textContent = `Counts come from osu!’s monthly data dump of ${shortDay(new Date(done.day))}, plus Nordic top plays on this site and the osu! leaderboards of the maps still left, checked four times a day. Passes with NoFail don’t count. The dump covers the top ${n(10000)} players and not scores set in lazer, so the real number may be higher.`;
+  note.textContent = `Counts come from osu!’s monthly data dump of ${shortDay(new Date(done.day))}, plus Nordic top plays on this site and the osu! leaderboards of the maps still left, checked a few times a day. Passes with NoFail don’t count. The dump covers the top ${n(10000)} players and not scores set in lazer, so the real number may be higher.`;
   const c = done.converts, more = document.getElementById('converts');
   if (!c) return;
   more.hidden = false;
@@ -731,7 +731,7 @@ const pages = {
     return {
       title: 'Challenges',
       html: `${head('Challenges', '', 2)}<div class="wrap">
-        <section><h2>Maps of week ${+key.slice(6)} <span class="soft">· ${weekSpan(key)}</span></h2><p>Pass without NoFail to get on the list. Best accuracy wins. New maps on ${longDay(new Date(+weekMonday(key) + 7 * 864e5))}.</p><div class="week">${week.picks.map(card).join('')}</div></section>
+        <section><h2>Maps of week ${+key.slice(6)} <span class="soft">· ${weekSpan(key)}</span></h2><p>Pass without NoFail to get on the list. Best accuracy wins. Passes count for the top 25 in each country, and for Nordic players who ${session.ready && !session.user ? '<a href="/api/login">sign in here</a>' : 'sign in here'}. New maps on ${longDay(new Date(+weekMonday(key) + 7 * 864e5))}.</p><div class="week">${week.picks.map(card).join('')}</div></section>
         <section><h2>Clearing every ranked map</h2><div id="done"><p class="soft">Loading…</p></div></section>
         <section id="converts" hidden></section>
         <p class="soft small note" id="done-note" hidden></p>
@@ -925,7 +925,7 @@ const json = async (url, how) => { const r = await fetch(url, how); if (!r.ok) t
 // ---------- top plays for people who signed in (api/members.js)
 const noPlays = p => {
   if (p.more) return `<p class="empty">${loading('plays') ? 'Loading…' : 'The top plays didn’t load. Refresh the page to try again.'}</p>`;
-  if (p.id === session.user?.id && session.user.listed) return '<p class="empty">Your top plays show up here after the next update, within about 8 hours.</p>';
+  if (p.id === session.user?.id && session.user.listed) return '<p class="empty">Your top plays show up here after the next update, within about 12 hours.</p>';
   return `<p class="empty">Top plays are shown for the top 100 in each country, and for Nordic players who sign in here.${p.id === session.user?.id ? '' : ` ${esc(p.name)} can sign in to add theirs.`}</p>`;
 };
 // Below the top 100 it's your own choice

@@ -124,6 +124,17 @@ export function rankedSets(sets, now) {
   }).filter(s => s.sr.length);
 }
 
+// Puts passes of the weekly maps in the week they were set, the best accuracy per player and map. Late on a Sunday
+// that is the week before the refresh's own, so every week we have can still get them.
+export function addPasses(weeks, recent) {
+  for (const s of recent) {
+    const week = weeks[isoWeek(new Date(s.ended_at))], id = s.beatmap_id ?? s.beatmap.id;
+    if (!week?.maps[id] || s.mods.some(m => m.acronym === 'NF')) continue;
+    const r = row(s), i = week.scores.findIndex(o => o[0] === r[0] && o[1] === r[1]);
+    if (i < 0) week.scores.push(r); else if (r[3] > week.scores[i][3]) week.scores[i] = r;
+  }
+}
+
 export function isoWeek(d) {
   const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
   t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
@@ -367,16 +378,13 @@ async function main() {
     const picks = pickWeekly(all, key, used, played);
     weekly.weeks[key] = { picks, maps: Object.fromEntries(picks.map(p => [p.map, all[p.map]])), scores: [] };
   }
-  const week = weekly.weeks[key];
   // Maps an admin swapped in on the website count too. The page itself shows them instead of the pick
-  try { for (const x of Object.values((await (await fetch('https://ctbnordic.com/api/site', { signal: AbortSignal.timeout(10e3) })).json()).weeks?.[key] ?? {})) week.maps[x.map] = x.info; }
-  catch (e) { console.error('No swapped weekly maps this time:', e.message); }
-  for (const s of recent) {
-    const id = s.beatmap_id ?? s.beatmap.id;
-    if (!week.maps[id] || isoWeek(new Date(s.ended_at)) !== key || s.mods.some(m => m.acronym === 'NF')) continue;
-    const r = row(s), i = week.scores.findIndex(o => o[0] === r[0] && o[1] === r[1]);
-    if (i < 0) week.scores.push(r); else if (r[3] > week.scores[i][3]) week.scores[i] = r;
+  try {
+    const swaps = (await (await fetch('https://ctbnordic.com/api/site', { signal: AbortSignal.timeout(10e3) })).json()).weeks ?? {};
+    for (const [k, w] of Object.entries(weekly.weeks)) for (const x of Object.values(swaps[k] ?? {})) w.maps[x.map] = x.info;
   }
+  catch (e) { console.error('No swapped weekly maps this time:', e.message); }
+  addPasses(weekly.weeks, recent);
   for (const k of Object.keys(weekly.weeks).sort().slice(0, -52)) delete weekly.weeks[k];
 
   byScore = keepScores(byScore, old.byScore ?? [], [...players, ...rest]).sort((a, b) => b.score - a.score);

@@ -2,7 +2,7 @@
 
 The osu!catch leaderboard for Norway, Sweden, Finland, Denmark, Iceland, the Faroe Islands, Greenland and Åland, and for Svalbard and Bouvet Island once someone there plays osu!catch.
 
-Run it locally with `node tools/dev.mjs` (Node 22, nothing to install), then open http://localhost:4173.
+Run it locally with `npm run dev` (Node 22, nothing to install), then open http://localhost:4173. It reads your settings from `.env`; copy `.env.example` to start one.
 
 ## Going live
 
@@ -18,7 +18,7 @@ Run it locally with `node tools/dev.mjs` (Node 22, nothing to install), then ope
    | `INVITES` | `{"NO":"https://discord.gg/…","SE":"https://discord.gg/…"}` (leave out countries without a server; `"NORDIC"` is the osu!catch nordic server, shown first) |
 
 3. **Fresh data.** Add `OSU_CLIENT_ID` and `OSU_CLIENT_SECRET` as repository secrets on GitHub too.
-   The "Refresh osu! data" action then updates the leaderboard four times a day, and Vercel publishes it.
+   The "Refresh osu! data" action then updates the leaderboard, and Vercel publishes it. It is set to run four times a day, but GitHub often starts it hours late and skips one, so count on about three.
 
 Never put the secret or the invite links in the code.
 
@@ -53,9 +53,9 @@ Never put the secret or the invite links in the code.
 - Signing in saves a Nordic player's osu! id and country in the `members` table of nordic-events (`api/members.js`). They can take their plays off again on their profile. The refresh asks the site for that list, signed with `OSU_CLIENT_SECRET`, so GitHub and Vercel need the same osu! key.
 - `STARS_PER_RUN` limits how many star ratings with mods a refresh looks up for `plays.json` (400 by default); the rest follows in later runs.
 - Players osu! stops ranking for inactivity stay on our list with their last pp, marked "inactive", as long as that pp is enough for the top 1,000 of their country. The same goes for the ranked score list and its top 50. Ash Ketchum (`ALWAYS` in `tools/update.mjs`, `APART` in `site/app.js`) always stays, with his heart, also if the account is ever removed, and keeps his global #1s as they were on 23 December 2026. Accounts that are removed, or move out of the Nordics, are dropped.
-- Weekly passes are read from osu!'s recent plays, which only go back 24 hours, so the refresh has to keep running.
+- Weekly passes are read from osu!'s recent plays, which only go back 24 hours, so the refresh has to keep running. They count for the top 25 in each country and for Nordic players who signed in and haven't taken their plays off.
 - Any osu! account can sign in and see the invites, not only Nordic ones.
-- `node --test` checks the sign-in and the weekly map picker.
+- `npm test` runs the tests in `test/`: signing in, the Admin page, speedmapping rounds, the yearly vote, feedback, and the data refresh. They need no keys and never touch the real databases.
 - Star ratings next to a play include its mods (DT, HR, EZ, HT). The refresh asks osu! for each map and mod combination once and keeps the answer in `nordic.json` under `stars`; `site/mods.js` names the combinations. The feed's newly ranked maps come from the same refresh (`ranked`).
 - Song voting (`api/event.js`) keeps suggestions and votes in its own Turso database, nordic-events (tables in `db/events.sql`). The host needs `EVENTS_URL` and `EVENTS_TOKEN`, a token that can write to that database only. Without them the page says sign-ups open soon. To try it locally: `node test/turso.mjs 4180`, then start the site with `EVENTS_URL=http://127.0.0.1:4180` and any `EVENTS_TOKEN`.
 - The Feedback page (`api/feedback.js`) sends messages to the owner as a Discord DM. It shows up once the host has all four of `EVENTS_URL`, `EVENTS_TOKEN`, `DISCORD_BOT_TOKEN` and `FEEDBACK_TO`:
