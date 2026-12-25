@@ -11,7 +11,7 @@ const listen = s => new Promise(r => s.listen(0, '127.0.0.1', () => r(`http://12
 const osu = createServer((req, res) => {
   if (req.url === '/oauth/token') return res.end('{"access_token":"t"}');
   const ids = new URL(req.url, 'http://x').searchParams.getAll('ids[]').map(Number);
-  res.end(JSON.stringify({ users: ids.filter(id => id < 200).map(id => ({ id, username: `p${id}`, country_code: id < 100 ? 'NO' : 'DE' })) }));
+  res.end(JSON.stringify({ users: ids.filter(id => id < 200).map(id => ({ id, username: `p${id}`, country_code: id === 50 ? 'SJ' : id === 51 ? 'BV' : id < 100 ? 'NO' : 'DE' })) }));
 });
 process.env.SESSION_SECRET = 'x'.repeat(32); // user() below signs with it
 const db = turso(), site = createServer(ballot), year = new Date().getUTCFullYear();
@@ -46,6 +46,11 @@ test('a vote is up to 10 different Nordic players, and never yourself', async ()
   const r = await vote(1, [3, 2]);
   assert.deepEqual([r.now.votes, r.now.mine], [1, [[3, 'p3'], [2, 'p2']]]);
   assert.deepEqual((await vote(150, [2, 7297777], 'DE')).now.mine, [[2, 'p2'], [7297777, 'Ash Ketchum']]); // from anywhere, and for someone osu! no longer shows
+});
+
+test('players from Svalbard and Bouvet Island count as Nordic', async () => {
+  assert.deepEqual((await vote(1, [50, 51])).now.mine, [[50, 'p50'], [51, 'p51']]);
+  await vote(1, [3, 2]);
 });
 
 test('until it closes nobody sees more than the number of votes and their own', async () => {

@@ -5,7 +5,7 @@
 // GET gives the open vote with your own list, and the results of closed ones. POST: { do: 'vote', year, picks: [osu! ids, best first], best: { hr: osu! id, … } } (nothing in either takes your vote back),
 // and for admins { do: 'open', year, closes } (also to move the closing time, or to open a closed one again) and { do: 'close', year }
 import { askOsu, cookie, json, open } from './_session.js';
-import { PLACES, body, manages, on, query, roleOf } from './_events.js';
+import { NORDIC, body, manages, on, query, roleOf } from './_events.js';
 import { specialists, topLists } from '../site/events.js';
 
 export const SIZE = 10;
@@ -45,7 +45,7 @@ async function change(b, me, at, now) {
     if (!ids.length) return [['DELETE FROM ballots WHERE year = ? AND user_id = ?', b.year, me.id]];
     // osu! says who they are, so nobody can slip in a made-up name or a player from elsewhere
     const found = new Map((await askOsu(`users?${all.map(id => `ids[]=${id}`).join('&')}`))?.users.map(u => [u.id, u]));
-    if (all.some(id => found.has(id) ? !PLACES.includes(found.get(id).country_code) : !known.has(id))) return [400, 'You can only vote for Nordic players.'];
+    if (all.some(id => found.has(id) ? !NORDIC.includes(found.get(id).country_code) : !known.has(id))) return [400, 'You can only vote for Nordic players.'];
     const named = id => [id, found.get(id)?.username ?? known.get(id)];
     return [['INSERT INTO ballots (year, user_id, picks, best, voted_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (year, user_id) DO UPDATE SET picks = excluded.picks, best = excluded.best, voted_at = excluded.voted_at', b.year, me.id, JSON.stringify(ids.map(named)), JSON.stringify(Object.fromEntries(Object.entries(best).map(([k, id]) => [k, named(id)]))), now]];
   }

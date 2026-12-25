@@ -6,10 +6,11 @@ import { createHmac } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { snapshotRows, writeSnapshot } from './snapshot.mjs';
+import { countries } from '../site/events.js';
 import { starKey } from '../site/mods.js';
 import { traitScales } from '../site/traits.js';
 
-const COUNTRIES = ['NO', 'SE', 'FI', 'DK', 'IS', 'FO', 'GL', 'AX'];
+const COUNTRIES = Object.keys(countries);
 const DATA = new URL('../site/data/', import.meta.url);
 // Per country. nordic.json is loaded on every visit, so it holds the first two; the rest is in players.json and plays.json
 const CORE = 50; // players
@@ -54,11 +55,11 @@ export function parseRankingPage(html, country) {
 }
 
 async function ranking(country) {
-  if (!token) return parseRankingPage(await get(`https://osu.ppy.sh/rankings/fruits/global/performance?country=${country}`), country);
+  if (!token) return parseRankingPage(await get(`https://osu.ppy.sh/rankings/fruits/global/performance?country=${country}`) ?? '', country);
   const ranking = [];
   for (let page = 1, total = 1; ranking.length < Math.min(total, LISTED); page++) {
-    const r = JSON.parse(await get(`https://osu.ppy.sh/api/v2/rankings/fruits/performance?country=${country}&page=${page}`));
-    if (!r.ranking.length) break;
+    const r = JSON.parse(await get(`https://osu.ppy.sh/api/v2/rankings/fruits/performance?country=${country}&page=${page}`)); // null: nobody there plays osu!catch
+    if (!r?.ranking.length) break;
     ranking.push(...r.ranking); total = r.total;
   }
   ranking.forEach((s, i) => extra.set(s.user.id, { pp: s.pp, globalRank: s.global_rank ?? null, countryRank: s.country_rank ?? i + 1, acc: s.hit_accuracy,
@@ -233,6 +234,9 @@ export async function signIn() {
   token = (await res.json()).access_token;
 }
 
+// Small places like Svalbard can really have nobody; a bigger one coming back empty means osu! has a problem
+export const looksBroken = (list, had) => !list.length && had > 10;
+
 async function main() {
   if (cid && secret) await signIn();
   const now = new Date();
@@ -245,7 +249,7 @@ async function main() {
   const best = old.scores.filter(s => kept.has(s[0])), maps = {}, recent = [], quiet = [], quietLower = [], lower = oldList.players.map(unpack).filter(p => !p.below);
   for (const c of refresh) {
     const list = await ranking(c);
-    if (!list.length) throw new Error(`No players found for ${c}; keeping the old data.`);
+    if (looksBroken(list, [...old.players, ...lower].filter(p => p.country === c).length)) throw new Error(`No players found for ${c}; keeping the old data.`);
     players.push(...list.slice(0, CORE)); rest.push(...list.slice(CORE));
     toFetch.push(...list.slice(WITH_SCORES, WITH_PLAYS));
     for (const p of list.slice(0, WITH_SCORES)) {
@@ -253,7 +257,7 @@ async function main() {
       for (const s of await scores(p.id, 'best') ?? []) { best.push(row(s)); maps[s.beatmap.id] = mapOf(s); }
       recent.push(...(await scores(p.id, 'recent') ?? []).filter(s => s.passed !== false));
     }
-    if (token) byScore.push(...await scoreRanking(c));
+    if (token && list.length) byScore.push(...await scoreRanking(c));
     quiet.push(...goneQuiet(old.players, list, c, token ? LISTED : CORE));
     if (token) quietLower.push(...goneQuiet(lower, list, c));
     console.log(c, list.length, 'players');

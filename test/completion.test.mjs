@@ -36,6 +36,6 @@ test('converts: ALL gives the total, so a map cleared in two countries counts on
 
 test('a map leaderboard counts Nordic passes without NoFail, once per country', () => {
   const s = (country, mods = [], passed = true) => ({ user: { country_code: country }, mods: mods.map(acronym => ({ acronym })), passed });
-  assert.deepEqual(boardClears([s('US'), s('NO', ['DT', 'HR']), s('NO'), s('AX'), s('SE', ['NF']), s('FI', [], false)]), ['AX', 'NO']);
+  assert.deepEqual(boardClears([s('US'), s('NO', ['DT', 'HR']), s('NO'), s('AX'), s('SJ'), s('SE', ['NF']), s('FI', [], false)]), ['AX', 'NO', 'SJ']);
   assert.deepEqual(boardClears([]), []);
 });

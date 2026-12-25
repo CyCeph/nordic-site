@@ -2,9 +2,8 @@
 // GET, signed with the osu! secret: the osu! ids, for tools/update.mjs. POST { on: true|false }: join or leave, for yourself.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { cookie, json, open, seal, setCookie } from './_session.js';
-import { body, on, query } from './_events.js';
+import { NORDIC, body, on, query } from './_events.js';
 
-const NORDIC = ['NO', 'SE', 'FI', 'DK', 'IS', 'FO', 'GL', 'AX'];
 const SAVE = 'INSERT INTO members (user_id, country, listed, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id) DO';
 
 // Adds someone the first time they sign in, and never changes what they chose later. True or false: are they in? null: not Nordic, or no answer

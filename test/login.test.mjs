@@ -7,7 +7,7 @@ import callback from '../api/callback.js';
 import invites from '../api/invites.js';
 import me from '../api/me.js';
 import { seal } from '../api/_session.js';
-import { goneQuiet, isoWeek, keepLower, keepPlayer, keepScores, pickWeekly } from '../tools/update.mjs';
+import { goneQuiet, isoWeek, keepLower, keepPlayer, keepScores, looksBroken, pickWeekly } from '../tools/update.mjs';
 
 const routes = { login, callback, invites, me };
 const listen = s => new Promise(r => s.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${s.address().port}`)));
@@ -112,4 +112,8 @@ test('sign-in returns to the page it started from, and only to a page of the sit
     const start = await go(`/api/login?to=${encodeURIComponent(to)}`), state = new URL(start.headers.get('location')).searchParams.get('state');
     assert.equal((await go(`/api/callback?code=abc&state=${state}`, start.headers.getSetCookie()[0].split(';')[0])).headers.get('location'), back);
   }
+});
+
+test('a small region without players does not stop the data update, but an empty big country does', () => {
+  assert.deepEqual([looksBroken([], 0), looksBroken([], 4), looksBroken([{}], 900), looksBroken([], 900)], [false, false, false, true]);
 });

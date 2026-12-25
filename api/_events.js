@@ -1,7 +1,7 @@
 // The nordic-events database (db/events.sql) and who may do what.
 // EVENTS_URL=libsql://nordic-events-....turso.io   EVENTS_TOKEN=... (may write, only to that database)
 import { json, ready } from './_session.js';
-import { owners } from '../site/events.js';
+import { countries, owners } from '../site/events.js';
 
 export const on = () => !!(ready() && process.env.EVENTS_URL && process.env.EVENTS_TOKEN);
 
@@ -45,7 +45,8 @@ export const FEED = ['global', 'converts', 'nordic', 'milestones', 'ranked']; //
 // What admins set for the whole site: key 'notice', 'feed', 'server:NO', 'block:123' or 'week:2026-W52:easy'. An empty value takes it away.
 // api/event.js keeps 'round:5' and 'finished:5' in the same table, and api/ballot.js 'topvote:2026'.
 export const settings = ['SELECT key, value FROM settings'];
-export const PLACES = ['NORDIC', 'NO', 'SE', 'FI', 'DK', 'IS', 'FO', 'GL', 'AX'];
+export const NORDIC = Object.keys(countries);
+export const PLACES = ['NORDIC', ...NORDIC]; // the Discord servers
 // The INVITES setting on the host, with what admins saved on top. Only ever sent to signed-in visitors.
 export function invites(rows) {
   const links = JSON.parse(process.env.INVITES || '{}');

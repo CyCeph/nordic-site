@@ -12,6 +12,10 @@ export const next = {
   song: null,     // the winner, once picked: 'Artist - Title'
 };
 
+// Every Nordic country and region osu! has, by its code there. The whole site, the voting and the data update use this list.
+// One without osu!catch players, like Svalbard and Bouvet Island in December 2026, shows up by itself once it gets one.
+export const countries = { NO: 'Norway', SE: 'Sweden', FI: 'Finland', DK: 'Denmark', IS: 'Iceland', FO: 'Faroe Islands', GL: 'Greenland', AX: 'Åland', SJ: 'Svalbard', BV: 'Bouvet Island' };
+
 // osu! ids. The owner can do everything, and gives admins, organizers and moderators their roles on the Admin page. CyCeph
 export const owners = [4586304];
 

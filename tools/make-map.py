@@ -1,13 +1,15 @@
 # Builds site/data/nordic-map.json, the outlines for the home page map, from Natural Earth's
-# public-domain ne_50m_admin_0_countries.geojson (https://www.naturalearthdata.com/).
-#   python -I tools/make-map.py path/to/ne_50m_admin_0_countries.geojson
+# public-domain ne_50m_admin_0_countries.geojson (https://www.naturalearthdata.com/), and Svalbard and Bouvet Island
+# from the ne_10m one, which is detailed enough to have Bouvet Island.
+#   python -I tools/make-map.py path/to/ne_50m_admin_0_countries.geojson path/to/ne_10m_admin_0_countries.geojson
 # Main map: Lambert azimuthal equal-area around 10°E 63°N, without Svalbard and Jan Mayen.
-# Greenland, the Faroe Islands and Åland get their own boxes, at their own scale.
+# Greenland, the Faroe Islands, Åland, Svalbard and Bouvet Island (in the South Atlantic) get their own boxes, at their own scale.
+# The files count the last two as parts of Norway; osu! has them apart.
 import json, math, sys
 from pathlib import Path
 
 CODES = {'NOR': 'NO', 'SWE': 'SE', 'FIN': 'FI', 'DNK': 'DK', 'ISL': 'IS', 'FRO': 'FO', 'GRL': 'GL', 'ALD': 'AX'}
-INSETS = {'GL': (14, 14, 150, 150), 'FO': (14, 174, 150, 84), 'AX': (14, 268, 150, 84)}  # x, y, w, h
+INSETS = {'GL': (14, 14, 150, 150), 'FO': (14, 174, 150, 84), 'AX': (14, 268, 150, 84), 'SJ': (14, 362, 150, 110), 'BV': (14, 482, 150, 84)}  # x, y, w, h
 MAIN = (180, 10, 600, 560)
 OUT = Path(__file__).resolve().parent.parent / 'site' / 'data' / 'nordic-map.json'
 
@@ -48,13 +50,13 @@ def outer_rings(geom):
     polys = geom['coordinates'] if geom['type'] == 'MultiPolygon' else [geom['coordinates']]
     return [p[0] for p in polys]
 
-src = json.load(open(sys.argv[1], encoding='utf8'))
-rings = {}
-for f in src['features']:
-    code = CODES.get(f['properties']['ADM0_A3'])
-    if code: rings[code] = outer_rings(f['geometry'])
-# Svalbard and Jan Mayen sit far off the mainland and would shrink everything else
-rings['NO'] = [r for r in rings['NO'] if max(lat for _, lat in r) < 71.5 and min(lon for lon, _ in r) > -5]
+def load(file):
+    return {CODES[c]: outer_rings(f['geometry']) for f in json.load(open(file, encoding='utf8'))['features'] if (c := f['properties']['ADM0_A3']) in CODES}
+
+rings, fine = load(sys.argv[1]), load(sys.argv[2])
+rings['SJ'] = [r for r in fine['NO'] if min(lat for _, lat in r) > 76]  # without Bear Island and Jan Mayen, which would shrink the rest
+rings['BV'] = [r for r in fine['NO'] if max(lat for _, lat in r) < 0]
+rings['NO'] = [r for r in rings['NO'] if 50 < max(lat for _, lat in r) < 71.5 and min(lon for lon, _ in r) > -5]
 
 main = ['NO', 'SE', 'FI', 'DK', 'IS', 'AX', 'FO']
 fitted, (s, ox, oy) = fit([r for c in main for r in rings[c]], MAIN, (10, 63), 0)
@@ -71,7 +73,7 @@ for c, box in INSETS.items():
     lon = sum(lon for r in rings[c] for lon, _ in r) / sum(len(r) for r in rings[c])
     lat = sum(lat for r in rings[c] for _, lat in r) / sum(len(r) for r in rings[c])
     inset, _ = fit(rings[c], (box[0] + 8, box[1] + 8, box[2] - 16, box[3] - 22), (lon, lat), 0)
-    insets[c] = {'box': box, 'd': path(inset, 0.3, 0.6)}
+    insets[c] = {'box': box, 'd': path(inset, 0.6 if c == 'SJ' else 0.3, 0.6)}
 OUT.write_text(json.dumps({'viewBox': '0 0 790 580', 'shapes': shapes, 'spots': spots, 'insets': insets,
                            'credit': 'Outlines: Natural Earth (public domain)'}, separators=(',', ':')), encoding='utf8')
 print(OUT, OUT.stat().st_size, 'bytes')

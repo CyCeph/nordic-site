@@ -5,7 +5,7 @@ CREATE TABLE top_plays (
   score_id      INTEGER PRIMARY KEY,           -- osu! score id, so a re-post never duplicates
   user_id       INTEGER NOT NULL,
   username      TEXT    NOT NULL,
-  country       TEXT    NOT NULL,              -- NO, SE, FI, DK, IS, FO, GL, AX
+  country       TEXT    NOT NULL,              -- NO, SE, FI, DK, IS, FO, GL, AX, SJ, BV
   beatmap_id    INTEGER NOT NULL,
   beatmapset_id INTEGER NOT NULL,
   artist        TEXT    NOT NULL,

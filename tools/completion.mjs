@@ -7,6 +7,7 @@
 // left: a Nordic pass there without NoFail counts as a clear at once, lazer scores included. Saved as `board`: { map id: [countries] }.
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
+import { countries as nordic } from '../site/events.js';
 
 const FILE = new URL('../site/data/completion.json', import.meta.url);
 
@@ -48,7 +49,7 @@ export function converts(rows, day) {
   return out;
 }
 
-const NORDIC = new Set(['NO', 'SE', 'FI', 'DK', 'IS', 'FO', 'GL', 'AX']);
+const NORDIC = new Set(Object.keys(nordic));
 // scores: a map's osu! leaderboard -> the Nordic countries with a pass on it that didn't use NoFail
 export const boardClears = scores => [...new Set(scores.filter(s => NORDIC.has(s.user?.country_code) && s.passed !== false && !s.mods?.some(m => (m.acronym ?? m) === 'NF')).map(s => s.user.country_code))].sort();
 

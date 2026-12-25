@@ -7,10 +7,9 @@
 //   { do: 'finish', round, set: 'link', mappers: { difficulty id: osu! id } }, { do: 'reopen', round } (takes back the last finish)
 // GET also carries the tournaments coming up, which admins set on the Admin page (api/admin.js).
 import { askOsu, cookie, json, open } from './_session.js';
-import { body, manages, on, query, roleOf, text } from './_events.js';
+import { NORDIC, body, manages, on, query, roleOf, text } from './_events.js';
 import { next, past } from '../site/events.js';
 
-const NORDIC = ['NO', 'SE', 'FI', 'DK', 'IS', 'FO', 'GL', 'AX'];
 const LISTEN = ['youtube.com', 'youtu.be', 'soundcloud.com', 'spotify.com', 'bandcamp.com', 'osu.ppy.sh', 'nicovideo.jp'];
 const runs = s => manages(s.role) || s.role === 'organizer';
 const removes = s => runs(s) || s.role === 'moderator';

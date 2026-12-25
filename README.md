@@ -1,6 +1,6 @@
 # Nordic Catch
 
-The osu!catch leaderboard for Norway, Sweden, Finland, Denmark, Iceland, the Faroe Islands, Greenland and Åland.
+The osu!catch leaderboard for Norway, Sweden, Finland, Denmark, Iceland, the Faroe Islands, Greenland and Åland, and for Svalbard and Bouvet Island once someone there plays osu!catch.
 
 Run it locally with `node tools/dev.mjs` (Node 22, nothing to install), then open http://localhost:4173.
 

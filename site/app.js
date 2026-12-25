@@ -1,8 +1,8 @@
 import { plain, starKey } from './mods.js';
 import { ENOUGH, traitsOf } from './traits.js';
-import { next, past, specialists, topLists, tournamentsPast } from './events.js';
+import { countries as COUNTRY, next, past, specialists, topLists, tournamentsPast } from './events.js';
 import { cupNames, worldCups } from './world-cups.js';
-const COUNTRY = { NO: 'Norway', SE: 'Sweden', FI: 'Finland', DK: 'Denmark', IS: 'Iceland', FO: 'Faroe Islands', GL: 'Greenland', AX: 'Åland' };
+const lands = () => Object.keys(COUNTRY).filter(c => data.counts[c]); // the ones with players, for menus and lists
 const inCountry = c => (c === 'FO' ? 'the ' : '') + COUNTRY[c];
 const LEVEL = { easy: 'Under 4.5 stars', medium: '4.5 to 6.2 stars', hard: '6.2 stars and up' };
 // Stays on the leaderboard with profile and scores, but left out of line-ups, "pp to pass" and suggestions
@@ -241,7 +241,7 @@ async function showModStats(id) {
 }
 
 // The whole-Nordic server first (INVITES key "NORDIC"), then one per country
-const SERVERS = [['NORDIC', 'osu!catch nordic'], ...Object.entries(COUNTRY)];
+const servers = () => [['NORDIC', 'osu!catch nordic'], ...lands().map(c => [c, COUNTRY[c]])];
 const serverIcon = c => c === 'NORDIC' ? '<img class="flag" src="img/nordic-server.webp" alt="" width="40" height="40">' : flag(c);
 
 async function showInvites() {
@@ -250,11 +250,11 @@ async function showInvites() {
     const res = await fetch('/api/invites');
     if (!res.ok) throw new Error(res.status);
     const links = await res.json();
-    for (const [c, name] of SERVERS) set(c, /^https:\/\/discord\.(gg|com)\//.test(links[c] ?? '') ? `<a class="btn main" href="${esc(links[c])}" rel="noreferrer">Join<span class="sr"> the ${name} server</span></a>` : 'No server listed yet');
-  } catch { for (const [c] of SERVERS) set(c, 'Couldn’t load. Refresh the page to try again.'); }
+    for (const [c, name] of servers()) set(c, /^https:\/\/discord\.(gg|com)\//.test(links[c] ?? '') ? `<a class="btn main" href="${esc(links[c])}" rel="noreferrer">Join<span class="sr"> the ${name} server</span></a>` : 'No server listed yet');
+  } catch { for (const [c] of servers()) set(c, 'Couldn’t load. Refresh the page to try again.'); }
 }
 
-const teamsToday = () => Object.keys(COUNTRY).map(c => {
+const teamsToday = () => lands().map(c => {
   const six = data.players.filter(p => p.country === c && !p.inactive && !APART.has(p.id)).slice(0, 6);
   return { c, six, avg: six.reduce((a, p) => a + p.pp, 0) / six.length };
 }).filter(t => t.six.length === 6).sort((a, b) => b.avg - a.avg);
@@ -271,6 +271,7 @@ function recentPlays() {
 
 // One country, or all of them when c is null
 function placeCard(c, recent) {
+  if (c && !data.counts[c]) return `<article class="card" aria-live="polite"><h3>${place(c)}</h3><p>Nobody from ${COUNTRY[c]} plays osu!catch yet. The first one who does shows up here.</p></article>`;
   const here = x => !c || x.country === c, people = data.players.filter(here), fair = p => !APART.has(p.id);
   // Who gained most pp lately; without the live feed, the highest total instead
   const since = gainsSince();
@@ -291,7 +292,7 @@ function showAtlas() {
   if (!box) return;
   if (!atlas) { json('data/nordic-map.json').then(m => { atlas = m; showAtlas(); }, () => { box.innerHTML = '<p class="empty">The map didn’t load. Refresh the page to try again.</p>'; }); return; }
   const recent = recentPlays(), count = c => recent.filter(s => s.c === c).length;
-  const pick = COUNTRY[view.place] ? view.place : null, top = Math.max(...Object.keys(COUNTRY).map(count), 1);
+  const pick = COUNTRY[view.place] ? view.place : null, top = Math.max(...lands().map(count), 1);
   // Unseen and wider than the land, for clicks that just miss. They lie under every country, so land always wins; the small ones come last
   const hit = (c, shape) => `<${shape} class="hit" data-place="${c}"/>`;
   const land = (c, d) => `<a href="#/" data-place="${c}" aria-label="${COUNTRY[c]}"${c === pick ? ' aria-current="true"' : ''}><path d="${d}" style="fill-opacity:${(0.18 + 0.82 * count(c) / top).toFixed(2)}"><title>${COUNTRY[c]}: ${plural(count(c), 'top play')} this week</title></path></a>`;
@@ -301,7 +302,7 @@ function showAtlas() {
       ${Object.entries(atlas.spots).map(([, [x, y]]) => `<circle class="spot" cx="${x}" cy="${y}" r="4"/>`).join('')}
       ${Object.entries(atlas.insets).map(([c, { box: [x, y, w, h], d }]) => `<rect class="inset${c === pick ? ' on' : ''}" x="${x}" y="${y}" width="${w}" height="${h}" rx="8"/>${hit(c, `rect x="${x}" y="${y}" width="${w}" height="${h}"`)}${land(c, d)}<text x="${x + w + 10}" y="${c === 'GL' ? y + 26 : y + h - 8}">${COUNTRY[c]}</text>`).join('')}
     </svg>
-    <div class="chips" role="group" aria-label="Pick a country"><button class="chip" data-place="all" aria-pressed="${!pick}">All</button>${Object.keys(COUNTRY).map(c => `<button class="chip" data-place="${c}" aria-pressed="${c === pick}">${place(c)}</button>`).join('')}</div>
+    <div class="chips" role="group" aria-label="Pick a country"><button class="chip" data-place="all" aria-pressed="${!pick}">All</button>${lands().map(c => `<button class="chip" data-place="${c}" aria-pressed="${c === pick}">${place(c)}</button>`).join('')}</div>
     <p class="soft small">Stronger colour means more top plays this week.</p></div>
     ${placeCard(pick, recent)}</div>`;
 }
@@ -599,7 +600,7 @@ function drawStaff(where = '', error = '') {
       ${said('tournament')}
       <form id="cup-form" class="fields"><h3>Add a tournament</h3>${field('Name', 'name="name" required maxlength="100"')}${field('First day', 'name="date" type="date" required')}${field('Link (optional)', 'name="url" type="url" maxlength="300"')}${field('Note (optional)', 'name="note" maxlength="200" placeholder="2v2, sign-ups close 10 January"')}<button class="btn main">Add tournament</button></form></section>`,
     discords: () => `<section><h2>Discord invites</h2><p>Only signed-in visitors see these. Use invites that never expire.</p>${said('server')}
-      <ul class="list invites">${SERVERS.map(([c, name]) => `<li>${serverIcon(c)}<form data-server="${c}"><label><b>${name}</b><input name="url" type="url" maxlength="100" value="${esc(staff.servers[c] ?? '')}" placeholder="No server listed" autocomplete="off"></label><button class="btn">Save<span class="sr"> ${name}</span></button></form></li>`).join('')}</ul></section>`,
+      <ul class="list invites">${servers().map(([c, name]) => `<li>${serverIcon(c)}<form data-server="${c}"><label><b>${name}</b><input name="url" type="url" maxlength="100" value="${esc(staff.servers[c] ?? '')}" placeholder="No server listed" autocomplete="off"></label><button class="btn">Save<span class="sr"> ${name}</span></button></form></li>`).join('')}</ul></section>`,
   }[tab]();
 }
 const STAFF = { '': 'Site', roles: 'Roles', challenges: 'Challenges', events: 'Events', discords: 'Discords' };
@@ -675,7 +676,7 @@ const pages = {
     const land = (c, label) => `<a class="chip" href="${to({ country: c })}" aria-current="${view.country === c ? 'page' : 'false'}">${label}</a>`;
     return {
     title: view.by === 'pp' ? 'Leaderboard' : SORTS[view.by],
-    html: `<div class="wrap">${head('Nordic leaderboard')}<div class="tools"><div class="picks">${pick('Sort by', `Sort by: ${SORTS[view.by]}`, Object.entries(SORTS).filter(([by]) => by !== 'firsts' || !site.feedOff.includes('global')).map(([by, label]) => tab(by, label)), view.by !== 'pp')}${pick('Country', view.country === 'all' ? 'All countries' : place(view.country), [land('all', 'All countries'), ...Object.keys(COUNTRY).map(c => land(c, place(c)))], view.country !== 'all')}</div><label class="sr" for="find">Find a player</label><input id="find" type="search" placeholder="Find a player" value="${esc(view.find)}"></div>${view.by === 'pp' ? youBar() : ''}<div id="rows">${board()}</div></div>`,
+    html: `<div class="wrap">${head('Nordic leaderboard')}<div class="tools"><div class="picks">${pick('Sort by', `Sort by: ${SORTS[view.by]}`, Object.entries(SORTS).filter(([by]) => by !== 'firsts' || !site.feedOff.includes('global')).map(([by, label]) => tab(by, label)), view.by !== 'pp')}${pick('Country', view.country === 'all' ? 'All countries' : place(view.country), [land('all', 'All countries'), ...lands().map(c => land(c, place(c)))], view.country !== 'all')}</div><label class="sr" for="find">Find a player</label><input id="find" type="search" placeholder="Find a player" value="${esc(view.find)}"></div>${view.by === 'pp' ? youBar() : ''}<div id="rows">${board()}</div></div>`,
     };
   },
 
@@ -768,7 +769,7 @@ const pages = {
         ${line('Show', feedKinds().map(([k, label]) => link(label, { show: k, ...['milestones', 'ranked'].includes(k) && { pp: 0 }, ...k === 'ranked' && { country: 'all' } }, k === show)))}
         <div class="picks">${['milestones', 'ranked'].includes(show) ? '' : pick('pp', pp ? `${n(pp)}+ pp` : 'Any pp', PPS.map(x => link(x ? `${n(x)}+ pp` : 'Any pp', { pp: x }, x === pp)), pp > 0)}
         ${pick('Time', SPANS[span][0], Object.entries(SPANS).map(([k, [label]]) => link(label, { span: k }, k === span)), span !== 'month')}
-        ${show === 'ranked' ? '' : pick('Country', country === 'all' ? 'All countries' : place(country), [link('All countries', { country: 'all' }, country === 'all'), ...Object.keys(COUNTRY).map(c => link(place(c), { country: c }, country === c))], country !== 'all')}</div></div>
+        ${show === 'ranked' ? '' : pick('Country', country === 'all' ? 'All countries' : place(country), [link('All countries', { country: 'all' }, country === 'all'), ...lands().map(c => link(place(c), { country: c }, country === c))], country !== 'all')}</div></div>
         ${months.length ? `<div role="group" aria-label="Months"><ul class="mlist">${months.map(k => monthRow(k, k === month ? body() : "")).join('')}</ul></div>` : body()}</div>`,
     };
     function body() { return `${marks.length ? `<section><h2>Milestones</h2><ul class="list">${marks.map(mark).join('')}</ul></section>` : ''}
@@ -796,7 +797,7 @@ const pages = {
       html: `<div class="wrap">${head('Discords', signedIn ? '' : session.ready ? 'Invites show once you sign in with osu!' : 'Invites show here once sign-in opens.')}
         ${why && !signedIn ? `<p class="you" role="alert">${why}</p>` : ''}
         ${signedIn ? '' : session.ready ? '<a class="btn main" href="/api/login">Sign in with osu!</a><p class="soft small" style="margin-top:.6rem">We only see your osu! name, id and country.</p>' : ''}
-        <ul class="list" style="margin-top:1.5rem">${SERVERS.map(([c, name]) => `<li class="server">${serverIcon(c)}<b>${c === 'NORDIC' ? `${name} <span class="soft small">all countries</span>` : name}</b>${signedIn ? `<span data-invite="${c}" class="soft">Loading…</span>` : ''}</li>`).join('')}</ul></div>`,
+        <ul class="list" style="margin-top:1.5rem">${servers().map(([c, name]) => `<li class="server">${serverIcon(c)}<b>${c === 'NORDIC' ? `${name} <span class="soft small">all countries</span>` : name}</b>${signedIn ? `<span data-invite="${c}" class="soft">Loading…</span>` : ''}</li>`).join('')}</ul></div>`,
       after: signedIn && showInvites,
     };
   },
@@ -1112,7 +1113,7 @@ main.addEventListener('click', e => {
   else if (b.dataset.close) { if (confirm(`Close the vote for ${b.dataset.close} and show the results to everyone?`)) changePoll({ do: 'close', year: +b.dataset.close }, `The vote for ${b.dataset.close} is closed. The results are in the list below.`, '#manage summary'); }
   else if (b.dataset.unmap) changeStaff({ do: 'map', week: latestWeek().key, level: b.dataset.unmap, map: '' }, '#map-form input');
   else if (b.dataset.uncup) { if (confirm(`Remove ${b.dataset.name}?`)) changeStaff({ do: 'untournament', id: +b.dataset.uncup }, '#cup-form input'); }
-  else if (b.dataset.place) { view.place = b.dataset.place; showAtlas(); main.querySelector(`button[data-place="${view.place}"]`).focus(); }
+  else if (b.dataset.place) { view.place = b.dataset.place; showAtlas(); main.querySelector(`button[data-place="${view.place}"]`)?.focus(); }
   else if ('left' in b.dataset) { const shown = main.querySelectorAll('#left li').length; view.left++; showCompletion(); main.querySelector(`#left li:nth-child(${shown + 1}) a`)?.focus({ preventScroll: true }); }
   else if (b.dataset.diffs) { const key = `set:${b.dataset.diffs}`, open = !view.opened.delete(key); if (open) view.opened.add(key); b.setAttribute('aria-expanded', open); b.nextElementSibling.hidden = !open; }
   else if ('listed' in b.dataset) setListed(b);
