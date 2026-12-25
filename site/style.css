@@ -256,8 +256,8 @@ footer .btn[hidden] { display: none; }
 @media (max-width: 860px) {
   .top .wrap { flex-wrap: wrap; gap: 0 1rem; padding-top: .5rem; }
   nav { order: 3; width: calc(100% + 1rem); padding-bottom: .5rem; margin-inline: -.5rem; }
-  .tall .wrap { justify-content: start; padding: 2.25rem 0 max(12rem, 35.6vw + 1.5rem); } /* the art's own height, so fruit never lands on the form */
-  .tall .print { right: 0; top: auto; bottom: 0; width: 100%; height: max(10.5rem, 35.6vw); }
+  .tall .wrap { justify-content: start; padding: 2.25rem 0 calc(35.6vw + 1.5rem); } /* the art's own height, so fruit never lands on the form */
+  .tall .print { right: 0; top: auto; bottom: 0; width: 100%; height: 35.6vw; }
   .tall .pitch p, .tall .pitch h1 { max-width: none; }
   .tall .tall-art { display: none; }
   .tall .wide-art { display: block; }

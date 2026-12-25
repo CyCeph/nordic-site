@@ -100,12 +100,12 @@ const myId = () => session.user?.id ?? null;
 
 // ---------- leaderboard
 const PRINT = `<svg class="print" viewBox="0 0 540 192" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
-  <g class="l"><use href="#leaf" x="120" y="10" width="110" height="53" transform="rotate(-28 175 36)"/><use href="#leaf" x="395" y="6" width="130" height="62" transform="rotate(24 460 37)"/><use href="#leaf" x="205" y="128" width="130" height="62" transform="rotate(18 270 159)"/><use href="#leaf" x="430" y="130" width="120" height="58" transform="rotate(-24 490 159)"/></g>
-  <use href="#AX" x="-2" y="18" width="64" height="64"/><use href="#FI" x="62" y="92" width="76" height="76"/><use href="#NO" x="196" y="22" width="104" height="104"/><use href="#SE" x="318" y="-8" width="72" height="72"/><use href="#DK" x="332" y="84" width="100" height="100"/><use href="#IS" x="440" y="56" width="84" height="84"/></svg>`;
+  <g class="l"><use href="#leaf" x="98" y="62" width="78" height="37" transform="rotate(-24 137 80.5)"/><use href="#leaf" x="326" y="62" width="82" height="39" transform="rotate(24 367 81.5)"/><use href="#leaf" x="444" y="70" width="92" height="44" transform="rotate(-20 490 92)"/><use href="#leaf" x="452" y="142" width="100" height="48" transform="rotate(-24 502 166)"/></g>
+  <use href="#AX" x="0" y="14" width="60" height="60"/><use href="#SJ" x="88" y="-4" width="60" height="60"/><use href="#NO" x="172" y="8" width="88" height="88"/><use href="#GL" x="284" y="-8" width="68" height="68"/><use href="#SE" x="384" y="8" width="62" height="62"/><use href="#BV" x="470" y="2" width="54" height="54"/><use href="#FI" x="48" y="98" width="76" height="76"/><use href="#FO" x="148" y="110" width="76" height="76"/><use href="#DK" x="254" y="92" width="88" height="88"/><use href="#IS" x="368" y="98" width="82" height="82"/></svg>`;
 
 const TALL = `<svg class="print" viewBox="0 0 420 384" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-  <g class="l"><use href="#leaf" x="196" y="4" width="110" height="53" transform="rotate(24 251 30.4)"/><use href="#leaf" x="250" y="112" width="140" height="67" transform="rotate(-22 320 145.6)"/><use href="#leaf" x="40" y="318" width="150" height="72" transform="rotate(14 115 354)"/><use href="#leaf" x="286" y="300" width="125" height="60" transform="rotate(-26 348.5 330)"/><use href="#leaf" x="0" y="150" width="100" height="48" transform="rotate(-30 50 174)"/></g>
-  <use href="#AX" x="24" y="44" width="88" height="88"/><use href="#NO" x="112" y="26" width="140" height="140"/><use href="#SE" x="300" y="16" width="90" height="90"/><use href="#FI" x="28" y="196" width="110" height="110"/><use href="#DK" x="166" y="196" width="140" height="140"/><use href="#IS" x="318" y="166" width="100" height="100"/></svg>`;
+  <g class="l"><use href="#leaf" x="196" y="118" width="110" height="53" transform="rotate(24 251 144.5)"/><use href="#leaf" x="0" y="118" width="92" height="44" transform="rotate(-30 46 140)"/><use href="#leaf" x="84" y="318" width="130" height="62" transform="rotate(14 149 349)"/><use href="#leaf" x="296" y="306" width="124" height="60" transform="rotate(-26 358 336)"/><use href="#leaf" x="300" y="116" width="104" height="50" transform="rotate(-22 352 141)"/></g>
+  <use href="#AX" x="18" y="26" width="78" height="78"/><use href="#NO" x="108" y="12" width="116" height="116"/><use href="#GL" x="236" y="14" width="84" height="84"/><use href="#SE" x="332" y="22" width="78" height="78"/><use href="#SJ" x="22" y="172" width="78" height="78"/><use href="#FI" x="116" y="144" width="90" height="90"/><use href="#IS" x="220" y="182" width="82" height="82"/><use href="#FO" x="320" y="176" width="92" height="92"/><use href="#BV" x="24" y="282" width="68" height="68"/><use href="#DK" x="200" y="272" width="106" height="106"/></svg>`;
 
 // Nobody found: say so, and where they are if it's only the chosen country that hides them
 function nobody(all, why) {
@@ -316,16 +316,16 @@ function showAtlas() {
 // ---------- every ranked map, together (data/completion.json: tools/completion.mjs)
 let done; // loaded the first time Challenges opens
 const pct = (x, of) => x && x * 1000 < of ? 'under 0.1%' : `${(Math.floor(x * 1000 / of) / 10).toFixed(1)}%`; // rounded down, so it never says 100% early
+// A map counts as cleared before the next dump if the site has a Nordic top play on it without NoFail,
+// or the update found a Nordic pass on its osu! leaderboard
+const clearedBy = m => new Set([...(boards.get(m.map) ?? []).filter(s => !s.mods.includes('NF')).map(s => byId.get(s.uid)?.country).filter(Boolean), ...done.board?.[m.map] ?? []]);
 function showCompletion() {
   const box = document.getElementById('done');
   if (!box) return;
   if (!done) { json('data/completion.json').then(d => { done = d; showCompletion(); }, () => { box.innerHTML = '<p class="empty">The numbers didn’t load. Refresh the page to try again.</p>'; }); return; }
-  // A map counts as cleared before the next dump if the site has a Nordic top play on it without NoFail,
-  // or the update found a Nordic pass on its osu! leaderboard
-  const by = m => new Set([...(boards.get(m.map) ?? []).filter(s => !s.mods.includes('NF')).map(s => byId.get(s.uid)?.country).filter(Boolean), ...done.board?.[m.map] ?? []]);
-  const fresh = done.left.filter(m => by(m).size);
+  const fresh = done.left.filter(m => clearedBy(m).size);
   const left = done.left.filter(m => !fresh.includes(m)), { total } = done, cleared = done.cleared + fresh.length, countries = { ...done.countries };
-  for (const m of fresh) for (const c of by(m)) countries[c] = (countries[c] ?? 0) + 1;
+  for (const m of fresh) for (const c of clearedBy(m)) countries[c] = (countries[c] ?? 0) + 1;
   const years = Object.entries(done.years).map(([y, [c, t]]) => [y, [c + fresh.filter(m => m.year === y).length, t]]).sort(([a], [b]) => a - b), open = years.find(([, [c, t]]) => c < t)?.[0];
   const upTo = years.filter(([y]) => !open || y < open).at(-1)?.[0];
   const meter = (what, x, of) => { const text = `${n(x)} of ${n(of)} ${what} cleared`; return `<div class="meter-text"><b>${text}</b><span>${pct(x, of)}</span></div>
@@ -390,6 +390,19 @@ const cups = () => `<section><h2>Tournament history</h2><ul class="log">${tourna
     t.top.map((x, i) => [i + 1, list(x, userLink) + (x.team || x[2] ? ` <span class="soft small">${x.team ? `as ${esc(x.team)}` : `then ${esc(x[2])}`}</span>` : '')]),
     [t.hosts.length && `Hosted by ${t.hosts.map(u => esc(u[1])).join(', ')}.`, `<a href="${t.url}">Tournament page</a>`, t.bracket && `<a href="${t.bracket}">Bracket</a>`]);
 }).join('')}</ul></section>`;
+// The last line under Right now: the yearly vote while it's open and you haven't voted, otherwise the ranked maps nobody here has cleared
+const nowLine = ([text, to, label]) => `<span>${text}</span> <a href="#/${to}">${label}</a>`;
+async function showLastLine() {
+  if (!poll) await askPoll();
+  const open = poll?.now, voting = open && new Date(open.closes) > new Date() && !open.mine.length;
+  if (!voting) try { done ??= await json('data/completion.json'); } catch { return; }
+  const left = voting ? 0 : done.left.filter(m => !clearedBy(m).size).length, line = document.getElementById('last-line');
+  if (!line || !voting && !left) return;
+  line.innerHTML = nowLine(voting ? [`Voting for the <b>top 10 Nordic players of ${open.year}</b> is open until ${longDay(new Date(open.closes))}.`, 'events/votes', 'Vote']
+    : [`<b>${plural(left, 'ranked map')}</b> left that nobody in the Nordics has cleared.`, 'challenges', 'Maps left']);
+  line.hidden = false;
+}
+
 // ---------- the yearly vote (api/ballot.js)
 let idle; // data/idle.json: who hasn't played osu!catch in a year, since 2027
 let poll, picks, best; // its last answer, the list being made: [[osu! id, name], …], best first, and what's typed for each specialty: { hr: 'name' }
@@ -704,8 +717,8 @@ const pages = {
         ${session.user && !guest() ? youBar() : `${guest() ? `<p>${welcome()}</p>` : ''}<form id="me-form"><label class="sr" for="me-name">Find a player</label><input id="me-name" data-list="players" placeholder="Find a player" autocomplete="off" required><button class="btn">Find</button></form><p id="me-miss" class="small" role="status"></p>${session.ready && !session.user ? '<p class="sign"><a class="btn main" href="/api/login">Sign in with osu!</a><span class="soft small">to see where you stand.</span></p>' : ''}`}
         </div></div></div>
         <div class="wrap home"><section><h2>The Nordics on a map</h2><div id="atlas"><p class="soft">Loading the map…</p></div></section>
-        <section><h2>Right now</h2><ul class="list now">${now.map(([text, to, label]) => `<li><span>${text}</span> <a href="#/${to}">${label}</a></li>`).join('')}</ul></section></div>`,
-      after: showAtlas,
+        <section><h2>Right now</h2><ul class="list now">${now.map(x => `<li>${nowLine(x)}</li>`).join('')}<li id="last-line" hidden></li></ul></section></div>`,
+      after: () => { showAtlas(); showLastLine(); },
     };
   },
 
