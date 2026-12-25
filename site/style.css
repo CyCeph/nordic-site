@@ -98,7 +98,7 @@ section > h2 + p:not(.empty) { margin-top: .35rem; max-width: 65ch; color: var(-
 .ph { display: none; }
 .head + .tools, .head + .seg { margin-top: 0; }
 .seg + .tools, .seg + .you { margin-top: 1rem; }
-.seg + section, .filters + section, .btn + section, .band + .wrap > section:first-child { margin-top: 2.25rem; }
+.seg + section, #poll > section, #poll:empty + section, .filters + section, .btn + section, .band + .wrap > section:first-child { margin-top: 2.25rem; }
 .chip[aria-pressed=true], .chip[aria-current=page], .btn.main { background: var(--action); border-color: var(--action); color: var(--on-action); }
 .btn.main:hover { filter: brightness(1.1); }
 input, select, textarea { border-color: var(--soft); width: 14rem; }
