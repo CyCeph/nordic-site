@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain, starKey } from '../site/mods.js';
 import { traitsOf } from '../site/traits.js';
-import { modStars, nordicFirsts, rankedSets } from '../tools/update.mjs';
+import { modStars, nordicFirsts, perfectPp, rankedSets } from '../tools/update.mjs';
 
 test('mods are named the same whatever their order, and mods that keep the rating are left out', () => {
   assert.deepEqual(['DTEZ', 'EZDT', 'NCEZFL', 'HDHR', 'DC', 'HDFL', '', undefined].map(starKey), ['EZDT', 'EZDT', 'EZDT', 'HR', 'HT', '', '', '']);
@@ -35,9 +35,15 @@ test('keeps old ratings and gives up early when osu! is down', async () => {
 
 test('newly ranked sets: last 30 days, only osu!catch difficulties, easiest first', () => {
   const set = (id, date, beatmaps) => ({ id, title: 't', artist: 'a', creator: 'm', ranked_date: date, beatmaps });
-  const sets = [set(1, '2026-12-20T00:00:00Z', [{ mode: 'fruits', difficulty_rating: 5.129 }, { mode: 'osu', difficulty_rating: 1 }, { mode: 'fruits', difficulty_rating: 1.9 }]),
+  const sets = [set(1, '2026-12-20T00:00:00Z', [{ id: 12, version: 'Rain', mode: 'fruits', difficulty_rating: 5.129, max_combo: 1000, ar: 9 }, { mode: 'osu', difficulty_rating: 1 }, { id: 11, version: 'Cup', mode: 'fruits', difficulty_rating: 1.9 }]),
     set(2, '2026-12-19T00:00:00Z', [{ mode: 'osu', difficulty_rating: 1 }]), set(3, '2026-10-01T00:00:00Z', [{ mode: 'fruits', difficulty_rating: 2 }])];
-  assert.deepEqual(rankedSets(sets, new Date('2026-12-21T00:00:00Z')), [{ set: 1, title: 't', artist: 'a', mapper: 'm', date: '2026-12-20T00:00:00Z', sr: [1.9, 5.13] }]);
+  assert.deepEqual(rankedSets(sets, new Date('2026-12-21T00:00:00Z')), [{ set: 1, title: 't', artist: 'a', mapper: 'm', date: '2026-12-20T00:00:00Z', sr: [1.9, 5.13], maps: [[11, 'Cup', 1.9, null], [12, 'Rain', 5.13, 293]] }]);
+});
+
+test('pp of a perfect play without mods, against plays osu! has', () => {
+  const REAL = [[1.92231, 215, 5.5, 39.7], [3.8763, 565, 9, 158.9], [8.55915, 1094, 10, 906.4], [10.086, 3769, 10, 1553.9]]; // stars, full combo, AR, osu!'s pp
+  for (const [sr, combo, ar, pp] of REAL) assert.ok(Math.abs(perfectPp({ difficulty_rating: sr, max_combo: combo, ar }) - pp) < 0.06, `${sr} AR${ar}`);
+  assert.equal(perfectPp({ difficulty_rating: 3, ar: 9 }), null);
 });
 
 test('a Nordic #1 is news when it was taken from another player', () => {

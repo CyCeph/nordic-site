@@ -1,0 +1,88 @@
+// The yearly vote for the top Nordic players (Events, Top players by vote). Table ballots in db/events.sql.
+// Anyone signed in can vote: up to 10 players from the Nordics in order, never themselves. 1st gives 10 points, 10th gives 1; equal points share a place.
+// Next to that they can name one player for each specialty (specialists in site/events.js), or skip it. There the most votes win.
+// Until a vote closes, everyone (admins too) only gets how many have voted. Who voted for whom is never sent to anyone else.
+// GET gives the open vote with your own list, and the results of closed ones. POST: { do: 'vote', year, picks: [osu! ids, best first], best: { hr: osu! id, … } } (nothing in either takes your vote back),
+// and for admins { do: 'open', year, closes } (also to move the closing time, or to open a closed one again) and { do: 'close', year }
+import { askOsu, cookie, json, open } from './_session.js';
+import { PLACES, body, manages, on, query, roleOf } from './_events.js';
+import { specialists, topLists } from '../site/events.js';
+
+export const SIZE = 10;
+// Players from the earlier lists count even when osu! doesn't show their profile any more
+const known = new Map(topLists.flatMap(t => t.top).filter(x => x[1]).map(([, id, name]) => [id, name]).reverse());
+
+// settings: 'topvote:2026' = when it closes
+const kept = ["SELECT key, value FROM settings WHERE key LIKE 'topvote:%'"];
+const save = (year, closes, me, now) => ['INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at', `topvote:${year}`, closes, me.id, now];
+const make = ['CREATE TABLE IF NOT EXISTS ballots (year INTEGER NOT NULL, user_id INTEGER NOT NULL, picks TEXT NOT NULL, best TEXT NOT NULL DEFAULT \'{}\', voted_at TEXT NOT NULL, PRIMARY KEY (year, user_id))']; // when a vote opens, so there is nothing to set up by hand
+const count = year => ['SELECT count(*) AS n FROM ballots WHERE year = ?', year];
+const mine = (year, id) => ['SELECT picks, best FROM ballots WHERE year = ? AND user_id = ?', year, id];
+// picks is [[osu! id, name], …], best first, so j.key is 0 for first place
+const points = year => [`SELECT json_extract(j.value, '$[0]') AS player, max(json_extract(j.value, '$[1]')) AS name, sum(${SIZE} - j.key) AS points
+  FROM ballots b, json_each(b.picks) j WHERE b.year = ? GROUP BY player ORDER BY points DESC, player`, year];
+// The winners of each specialty: [key, votes, [[osu! id, name], …]], more than one player when they're level
+const firsts = year => [`SELECT j.key AS kind, json_extract(j.value, '$[0]') AS player, max(json_extract(j.value, '$[1]')) AS name, count(*) AS votes
+  FROM ballots b, json_each(b.best) j WHERE b.year = ? GROUP BY kind, player ORDER BY votes DESC, player`, year];
+const winners = rows => Object.keys(specialists).flatMap(k => { const of = rows.filter(r => r.kind === k); return of.length ? [[k, of[0].votes, of.filter(r => r.votes === of[0].votes).map(r => [r.player, r.name])]] : []; });
+const ranked = rows => rows.map(r => [rows.findIndex(x => x.points === r.points) + 1, r.player, r.name, r.points]).filter(r => r[0] <= SIZE);
+
+const read = (rows, now) => {
+  const all = rows.map(r => ({ year: +r.key.slice(8), closes: r.value })).sort((a, b) => b.year - a.year);
+  return { now: all.find(v => v.closes > now), done: all.filter(v => v.closes <= now) };
+};
+
+// The statements for one change, or the reason it can't be done: [status, text]
+async function change(b, me, at, now) {
+  if (b.do === 'vote') {
+    if (!at.now || b.year !== at.now.year) return [409, 'Voting has closed.'];
+    const ids = b.picks, best = b.best ?? {};
+    if (!Array.isArray(ids) || ids.length > SIZE || ids.some(x => !Number.isSafeInteger(x) || x < 1) || new Set(ids).size !== ids.length) return [400, `Pick up to ${SIZE} different players.`];
+    if (typeof best !== 'object' || Array.isArray(best) || Object.entries(best).some(([k, x]) => !Object.hasOwn(specialists, k) || !Number.isSafeInteger(x) || x < 1)) return [400, 'Something is missing. Reload the page and try again.'];
+    const all = [...new Set([...ids, ...Object.values(best)])];
+    if (all.includes(me.id)) return [400, 'You can’t vote for yourself.'];
+    if (!ids.length && all.length) return [400, 'Pick at least one player for the top 10 too.'];
+    if (!ids.length) return [['DELETE FROM ballots WHERE year = ? AND user_id = ?', b.year, me.id]];
+    // osu! says who they are, so nobody can slip in a made-up name or a player from elsewhere
+    const found = new Map((await askOsu(`users?${all.map(id => `ids[]=${id}`).join('&')}`))?.users.map(u => [u.id, u]));
+    if (all.some(id => found.has(id) ? !PLACES.includes(found.get(id).country_code) : !known.has(id))) return [400, 'You can only vote for Nordic players.'];
+    const named = id => [id, found.get(id)?.username ?? known.get(id)];
+    return [['INSERT INTO ballots (year, user_id, picks, best, voted_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (year, user_id) DO UPDATE SET picks = excluded.picks, best = excluded.best, voted_at = excluded.voted_at', b.year, me.id, JSON.stringify(ids.map(named)), JSON.stringify(Object.fromEntries(Object.entries(best).map(([k, id]) => [k, named(id)]))), now]];
+  }
+  if (!['open', 'close'].includes(b.do)) return [400, 'Unknown action'];
+  if (!manages(me.role)) return [403, 'Only admins can open and close the vote.'];
+  if (b.do === 'close') return at.now && b.year === at.now.year ? [save(b.year, now, me, now)] : [409, 'That vote is closed already.'];
+  if (!years(now).includes(b.year)) return [400, 'Pick this year or last year.'];
+  if (at.now && at.now.year !== b.year) return [409, `Close the vote for ${at.now.year} first.`];
+  if (typeof b.closes !== 'string' || !/^20\d\d-\d\d-\d\dT\d\d:\d\d:00\.000Z$/.test(b.closes) || Number.isNaN(Date.parse(b.closes)) || new Date(b.closes).toISOString() !== b.closes) return [400, 'Pick when the vote closes.'];
+  if (b.closes <= now) return [400, 'Pick a closing time that hasn’t passed.'];
+  return [make, save(b.year, b.closes, me, now)];
+}
+const years = now => [+now.slice(0, 4), now.slice(0, 4) - 1];
+
+export default async function handler(req, res) {
+  if (!on()) return json(res, 200, { ready: false });
+  if (!['GET', 'POST'].includes(req.method)) return json(res, 405, { error: 'Use GET or POST' });
+  const me = open(cookie(req, 'session')), now = new Date().toISOString();
+  try {
+    let [at, role] = await Promise.all([query([kept]).then(([rows]) => read(rows, now)), me && roleOf(me.id)]);
+    if (req.method === 'POST') {
+      const b = await body(req, res);
+      if (!b) return;
+      if (!me) return json(res, 401, { error: 'Sign in with osu! first.' });
+      me.role = role;
+      const sql = await change(b, me, at, now);
+      if (!Array.isArray(sql[0])) return json(res, sql[0], { error: sql[1] });
+      at = read((await query([...sql, kept])).at(-1), now);
+    }
+    const asks = [...at.now ? [count(at.now.year), mine(at.now.year, me?.id ?? 0)] : [], ...at.done.flatMap(v => [count(v.year), points(v.year), firsts(v.year)])];
+    const got = asks.length ? await query(asks) : [], own = at.now && got.splice(0, 2);
+    const admin = !!me && manages(role);
+    json(res, 200, { ready: true, admin, ...admin && { years: years(now) },
+      now: at.now ? { ...at.now, votes: own[0][0].n, mine: own[1][0] ? JSON.parse(own[1][0].picks) : [], best: own[1][0] ? JSON.parse(own[1][0].best) : {} } : null,
+      done: at.done.map((v, i) => ({ year: v.year, votes: got[i * 3][0].n, top: ranked(got[i * 3 + 1]), best: winners(got[i * 3 + 2]) })).filter(v => v.votes) });
+  } catch (e) {
+    console.error(e);
+    json(res, 502, { ready: true, error: 'That didn’t go through. Try again in a minute.' });
+  }
+}

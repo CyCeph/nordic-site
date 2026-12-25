@@ -34,7 +34,7 @@ Never put the secret or the invite links in the code.
   Rounds 1 to 4 are in `site/events.js`. Later ones are in the `settings` table of nordic-events, under `finished:5` and so on, so there is nothing to edit or deploy.
 - **World Cup results:** add each new osu!catch World Cup to `worldCups` in `site/world-cups.js`, and any new names to `cupNames`.
 - **Tournament history:** add finished tournaments to `tournamentsPast` in `site/events.js`.
-- **Top players by vote:** edit `topLists` in `site/events.js`; the comment there says how the votes were counted.
+- **Top players by vote:** admins open and close the yearly vote under “Manage the vote” on that tab (`api/ballot.js`). Anyone signed in ranks up to 10 Nordic players: 1st gives 10 points, 10th gives 1. They can also name a player for each specialty (`specialists` in `site/events.js`), where the most votes win. Results stay hidden, also from admins, until it closes, and then join the list by themselves. Nobody can see on the website who voted for whom. The votes from the osu! forums are in `topLists` in `site/events.js`; the comment there says how they were counted.
 - **Colours:** the variables at the top of `site/style.css`.
 - **Pages and text:** `site/app.js`, one entry per page under `pages`.
 

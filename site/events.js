@@ -83,6 +83,9 @@ export const tournamentsPast = [
     top: [[...p.kiwi, 'K i u i'], p.mile, p.cameragod] },
 ];
 
+// The optional extra votes next to the yearly top 10 (api/ballot.js), the same as in the 2023 thread. Don't change a key once people have voted.
+export const specialists = { nm: 'Best NM player', hd: 'Best HD player', hr: 'Best HR player', dt: 'Best DT player', fl: 'Best FL player', tournament: 'Best tournament player', convert: 'Best convert player', spinner: 'Best spinner player', improved: 'Most improved player' };
+
 // Top players as voted by the community on the osu! forums, newest first. top: [place, osu! id, name]; 0 when there is no profile to link.
 // Only 2022 has published results (the video). The rest are counted from the votes in the thread with its own points: no votes for yourself,
 // no joke lists, nothing after the deadline, equal points share a place. The 2016 Swedish thread set no points, so first place got 5 and fifth got 1.

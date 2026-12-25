@@ -7,7 +7,7 @@ export default async function handler(req, res) {
   const clear = setCookie(req, 'login_state', '', 0);
   const state = cookie(req, 'login_state'), to = backTo(state?.split('.')[1]), back = `/#/${to === 'home' ? '' : to ?? 'discords'}`;
   // Only Events and Discords say why a sign-in failed
-  const fail = why => redirect(res, `/#/${to === 'events' ? 'events' : 'discords'}?login=${why}`, [clear]);
+  const fail = why => redirect(res, `/#/${/^events\b/.test(to ?? '') ? to : 'discords'}?login=${why}`, [clear]);
   if (!ready()) return fail('off');
   const q = new URL(req.url, 'http://x').searchParams;
   if (q.get('error')) return fail('cancelled');

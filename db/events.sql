@@ -79,6 +79,17 @@ CREATE TABLE members (
   updated_at  TEXT    NOT NULL                 -- ISO 8601 UTC
 );
 
+-- The yearly vote for the top Nordic players: one list each per year (api/ballot.js, which also makes this table). The website never shows who voted for whom.
+-- When a vote closes is in settings: 'topvote:2026'
+CREATE TABLE IF NOT EXISTS ballots (
+  year        INTEGER NOT NULL,
+  user_id     INTEGER NOT NULL,                -- osu! id
+  picks       TEXT    NOT NULL,                -- [[osu! id, name], …], best first, up to 10
+  best        TEXT    NOT NULL DEFAULT '{}',   -- the optional specialists: { hr: [osu! id, name], … }, keys in site/events.js
+  voted_at    TEXT    NOT NULL,                -- ISO 8601 UTC
+  PRIMARY KEY (year, user_id)
+);
+
 -- Who sent feedback in the last 24 hours, for the limit (api/feedback.js, which also makes this table). The messages go to Discord and are not kept
 CREATE TABLE IF NOT EXISTS feedback (
   user_id     INTEGER NOT NULL,                -- osu! id

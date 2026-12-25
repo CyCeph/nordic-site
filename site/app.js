@@ -1,6 +1,6 @@
 import { plain, starKey } from './mods.js';
 import { ENOUGH, traitsOf } from './traits.js';
-import { next, past, topLists, tournamentsPast } from './events.js';
+import { next, past, specialists, topLists, tournamentsPast } from './events.js';
 import { cupNames, worldCups } from './world-cups.js';
 const COUNTRY = { NO: 'Norway', SE: 'Sweden', FI: 'Finland', DK: 'Denmark', IS: 'Iceland', FO: 'Faroe Islands', GL: 'Greenland', AX: 'Åland' };
 const inCountry = c => (c === 'FO' ? 'the ' : '') + COUNTRY[c];
@@ -366,8 +366,8 @@ function speedmapping() {
 const nth = i => i + (['th', 'st', 'nd', 'rd'][i] ?? 'th');
 const called = (id, name) => byId.has(id) ? named(byId.get(id)) : esc(name);
 const openRow = (year, title, won, inside) => `<li><details><summary><span class="yr">${year}</span><b>${title}</b><span class="won">${won}</span></summary><div class="inside">${inside}</div></details></li>`;
-const logRow = (year, name, note, winner, places, foot) => openRow(year, esc(name) + (note ? ` <span class="soft">${esc(note)}</span>` : ''), winner,
-  `<ol>${places.map(([i, who]) => `<li><span class="nth">${nth(i)}</span><span>${who}</span></li>`).join('')}</ol><p class="soft small">${foot.filter(Boolean).join(' ')}</p>`);
+const logRow = (year, name, note, winner, places, foot, extra = '') => openRow(year, esc(name) + (note ? ` <span class="soft">${esc(note)}</span>` : ''), winner,
+  `<ol>${places.map(([i, who]) => `<li><span class="nth">${nth(i)}</span><span>${who}</span></li>`).join('')}</ol>${extra}<p class="soft small">${foot.filter(Boolean).join(' ')}</p>`);
 const and = list => list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0];
 const world = () => {
   const people = ids => ids.map(id => userLink(id, cupNames[id])).join(', '), placed = f => /^\d/.test(f) ? `${f} place` : f;
@@ -383,29 +383,101 @@ const cups = () => `<section><h2>Tournament history</h2><ul class="log">${tourna
     t.top.map((x, i) => [i + 1, list(x, userLink) + (x.team || x[2] ? ` <span class="soft small">${x.team ? `as ${esc(x.team)}` : `then ${esc(x[2])}`}</span>` : '')]),
     [t.hosts.length && `Hosted by ${t.hosts.map(u => esc(u[1])).join(', ')}.`, `<a href="${t.url}">Tournament page</a>`, t.bracket && `<a href="${t.bracket}">Bracket</a>`]);
 }).join('')}</ul></section>`;
-const tops = () => `<section><h2>Top players, by vote</h2><ul class="log">${topLists.map(t => logRow(t.year, t.name, t.note,
+// ---------- the yearly vote (api/ballot.js)
+let poll, picks, best; // its last answer, the list being made: [[osu! id, name], …], best first, and what's typed for each specialty: { hr: 'name' }
+const PICKS = 10, sameAs = (a, b) => String(a.map(x => x[0])) === String(b.map(x => x[0]));
+async function askPoll(body) {
+  try {
+    const r = await fetch('/api/ballot', body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), d = await r.json();
+    if (r.ok) { if (!picks || body?.do === 'vote' || d.now?.year !== poll?.now?.year) { picks = d.now?.mine ?? []; best = Object.fromEntries(Object.entries(d.now?.best ?? {}).map(([k, x]) => [k, x[1]])); } poll = d; }
+    return d.error ?? '';
+  } catch { return 'That didn’t go through. Check your connection and try again.'; }
+}
+const untilWhen = iso => new Date(iso).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+const pickRow = ([id, name], i) => `<li><span class="nth">${nth(i + 1)}</span>${who(byId.get(id) ?? { id, name, away: true }, called(id, name))}<span class="soft small worth">${plural(PICKS - i, 'point')}</span><span class="moves">${[[-1, 'up', 'Move up', !i], [1, 'down', 'Move down', i === picks.length - 1]].map(([by, way, label, off]) => `<button class="fold ${way}" type="button" data-move="${i}" data-by="${by}" aria-label="${label}: ${esc(name)}"${off ? ' disabled' : ''}><span class="caret" aria-hidden="true"></span></button>`).join('')}<button class="plain" type="button" data-unpick="${i}">Remove<span class="sr"> ${esc(name)}</span></button></span></li>`;
+function pollForm(now) {
+  if (!session.user) return session.ready ? '<a class="btn main" href="/api/login">Sign in with osu! to vote</a>' : '';
+  const left = PICKS - picks.length, some = Object.values(best).filter(x => x.trim()).length;
+  return `<p class="soft small">Pick up to ${PICKS} players, best first. 1st place gives ${PICKS} points, 2nd gives ${PICKS - 1}, and so on. Think of how they played in ${now.year}. You can’t vote for yourself, and nobody else sees who you voted for.</p>
+    ${picks.length ? `<ol class="ballot">${picks.map(pickRow).join('')}</ol>` : ''}
+    ${left ? `<form id="pick-form"><label for="pick">${picks.length ? `Your ${nth(picks.length + 1)} place` : 'Your 1st place'}</label><div><input id="pick" data-list="voted" autocomplete="off" placeholder="Player name"><button class="btn">Add</button></div></form>` : ''}
+    <details id="specialists"><summary>Specialists (optional)${some ? ` <span class="soft small">${some} of ${Object.keys(specialists).length} filled in</span>` : ''}</summary><p class="soft small">Name one player for each, or leave out the ones you’re not sure about. The most votes win.</p><div class="fields">${Object.entries(specialists).map(([k, label]) => `<label>${label}<input data-best="${k}" data-list="others" autocomplete="off" maxlength="40" placeholder="Player name" value="${esc(best[k] ?? '')}"></label>`).join('')}</div></details>
+    <div class="cast">${castRow(now)}</div>`;
+}
+const castRow = now => {
+  const sent = now.mine.length, saved = sameAs(picks, now.mine) && Object.keys(specialists).every(k => (best[k] ?? '').trim() === (now.best[k]?.[1] ?? ''));
+  return `<button class="btn main" type="button" data-cast${saved ? ' disabled' : ''}>${!picks.length && sent ? 'Take back my vote' : sent ? 'Save changes' : 'Send my vote'}</button><span class="soft small">${!saved ? !picks.length && sent ? 'This takes back your specialists too.' : sent ? 'You have changes that aren’t saved.' : 'Not sent yet.' : sent ? 'Your vote is in. You can change it until voting closes.' : ''}</span>`;
+};
+function castVote() {
+  const now = poll.now, ids = {}, back = !picks.length && now.mine.length;
+  if (!picks.length && !back) return drawPoll('Pick at least one player for the top 10 first.', '', '#pick');
+  if (!back) for (const [k, typed] of Object.entries(best)) {
+    const name = typed.trim(), same = x => x.toLowerCase() === name.toLowerCase();
+    if (!name) continue;
+    const id = now.best[k]?.[1] === name ? now.best[k][0] : LISTS.others().find(o => same(o.value))?.id;
+    if (!id) return drawPoll(`${specialists[k]}: ${same(session.user.name) ? 'you can’t vote for yourself.' : loading('players') ? 'still loading the players. Try again in a moment.' : `“${name}” isn’t in the top ${n(1000)} of a Nordic country. Check the spelling.`}`, '', `[data-best="${k}"]`);
+    ids[k] = id;
+  }
+  changePoll({ do: 'vote', year: now.year, picks: picks.map(x => x[0]), best: ids }, back ? 'Your vote is taken back.' : '', '.ballot button:not(:disabled), #pick');
+}
+const pollAdmin = now => `<details id="manage"><summary>Manage the vote</summary><form id="poll-form" class="fields">
+    ${now ? '' : `<label>Year<select name="year">${poll.years.map(y => `<option${y === (new Date().getMonth() < 6 ? poll.years[1] : poll.years[0]) ? ' selected' : ''}>${y}</option>`).join('')}</select></label>`}
+    <label>Closes, in your own time zone<input name="closes" type="datetime-local" required value="${now ? localTime(now.closes) : ''}"></label>
+    <button class="btn main">${now ? 'Save closing time' : 'Open the vote'}</button></form>
+    <p class="soft small">${now ? `It closes by itself, and the results show up right away. Admins can’t see them earlier either. <button class="plain" type="button" data-close="${now.year}">Close it now</button>` : 'Only one vote can be open at a time. Opening a year that has results hides them until it closes again, and keeps its votes.'}</p></details>`;
+function drawPoll(error = '', said = '', focus) {
+  const box = document.getElementById('poll');
+  if (!box) return;
+  const typed = document.getElementById('pick')?.value ?? '', managing = document.getElementById('manage')?.open, special = document.getElementById('specialists')?.open, { now, admin } = poll ?? {};
+  box.innerHTML = `${now ? `<section><h2>Top 10 Nordic players of ${now.year}</h2><p>Voting is open until ${untilWhen(now.closes)}. ${now.votes ? `${plural(now.votes, 'person has', 'people have')} voted.` : 'Nobody has voted yet.'} The results show here when it closes.</p><div class="next">${pollForm(now)}<p class="${error ? 'miss' : 'soft small'}" role="status">${esc(error || said)}</p>${admin ? pollAdmin(now) : ''}</div></section>`
+    : admin ? `<section><h2>The yearly vote</h2><div class="next"><p>No vote is open right now.</p><p class="${error ? 'miss' : 'soft small'}" role="status">${esc(error || said)}</p>${pollAdmin()}</div></section>` : ''}`;
+  if (managing && document.getElementById('manage')) document.getElementById('manage').open = true;
+  if (special && document.getElementById('specialists')) document.getElementById('specialists').open = true;
+  if (document.getElementById('pick')) document.getElementById('pick').value = focus === '#pick' ? '' : typed;
+  const list = document.getElementById('tops');
+  if (list && list.dataset.done !== JSON.stringify(poll?.done ?? [])) { list.dataset.done = JSON.stringify(poll?.done ?? []); list.innerHTML = topRows(); }
+  if (focus) box.querySelector(focus)?.focus({ preventScroll: true });
+}
+async function showPoll() {
+  drawPoll(await askPoll());
+  const manage = /\?manage$/.test(location.hash) && document.getElementById('manage'); // from the Admin page
+  if (manage) { manage.open = true; manage.scrollIntoView(); }
+}
+async function changePoll(body, said, focus) {
+  for (const b of main.querySelectorAll('#poll button')) b.disabled = true;
+  const error = await askPoll(body);
+  drawPoll(error, error ? '' : said, focus);
+}
+function addPick(name) {
+  const same = x => x.toLowerCase() === name.trim().toLowerCase();
+  if (session.user && same(session.user.name)) return drawPoll('You can’t vote for yourself.');
+  if (picks.some(x => same(x[1]))) return drawPoll(`${name.trim()} is on your list already.`);
+  const all = LISTS.voted(), p = all.find(o => o.value.toLowerCase() === name.trim().toLowerCase()) ?? (name.trim() && closest(all, name)[0]);
+  if (!p) return drawPoll(loading('players') ? 'Still loading the players. Try again in a moment.' : name.trim() ? `“${name.trim()}” isn’t in the top ${n(1000)} of a Nordic country. Check the spelling.` : 'Write a player’s name first.');
+  picks = [...picks, [p.id, p.value]];
+  drawPoll('', '', picks.length < PICKS ? '#pick' : '[data-cast]');
+}
+const tops = () => `<div id="poll"></div><section><h2>Results through the years</h2><p>Who the community voted for. Tap a row for the full list.</p><ul class="log" id="tops">${topRows()}</ul></section>`;
+const topRows = () => [...(poll?.done ?? []).map(d => ({ name: 'Top 10 Nordic players', ...d })), ...topLists].sort((a, b) => b.year - a.year).map(t => logRow(t.year, t.name, t.note,
   t.top.filter(x => x[0] === 1).map(([, id, name]) => called(id, name)).join(', '),
-  t.top.map(([i, id, name]) => [i, id ? userLink(id, name) : esc(name)]),
-  [t.votes && `Counted by this site from ${t.votes} votes.`, `<a href="${t.url}">Forum thread</a>`, t.video && `<a href="${t.video}">Results video</a>`])).join('')}</ul></section>`;
+  t.top.map(([i, id, name, points]) => [i, (id ? userLink(id, name) : esc(name)) + (points ? ` <span class="soft small">${plural(points, 'point')}</span>` : '')]),
+  [t.votes && `Counted by this site from ${plural(t.votes, 'vote')}.`, t.url && `<a href="${t.url}">Forum thread</a>`, t.video && `<a href="${t.video}">Results video</a>`],
+  t.best?.length ? `<h4>Specialists</h4><ul class="special">${t.best.map(([k, votes, won]) => `<li><span class="soft">${specialists[k]}</span><span>${won.map(([id, name]) => userLink(id, name)).join(', ')} <span class="soft small">${plural(votes, 'vote')}${won.length > 1 ? ' each' : ''}</span></span></li>`).join('')}</ul>` : '')).join('');
 
 const cupRow = (t, end = '') => `<li><div class="map">${/^https:\/\//.test(t.url) ? `<a href="${esc(t.url)}" rel="noopener">${esc(t.name)}</a>` : `<b>${esc(t.name)}</b>`}<p>${esc(t.note)}</p></div><div class="side">${date(new Date(t.date), { day: 'numeric', month: 'short', year: 'numeric' })}</div>${end}</li>`;
 const comingUp = () => vote?.tournaments?.length ? `<ul class="list">${vote.tournaments.map(t => cupRow(t)).join('')}</ul>` : '<p class="empty">Nothing listed yet. Know of one? Tell an admin and it goes here.</p>';
-// the Tournaments half of the Events page
-function cupsPage(top) {
-  const teams = teamsToday();
-  const most = teams[0].avg;
-  return {
-    title: 'Tournaments',
-    html: `${top('Tournaments', true)}
-      <section><h2>Tournaments coming up</h2><div id="coming">${comingUp()}</div></section>
-      <section><h2>If teams were picked today</h2><p>Each country’s six highest-ranked players and their average pp. Greenland and Åland don’t have six yet.</p>
-      <ul class="lineups">${teams.map(t => `<li><h3>${place(t.c)}</h3><div class="strength"><span class="heap" aria-hidden="true" style="width:${t.avg / most * 72}%"></span><span class="pp">${n(t.avg)} pp</span></div><p class="names">${t.six.map(p => `<a href="#/player/${p.id}">${esc(p.name)}</a>`).join(', ')}</p></li>`).join('')}</ul></section>
-      ${world()}
-      ${cups()}
-      ${tops()}</div>`,
-    after: async () => { await askSongs(); const box = document.getElementById('coming'); if (box) box.innerHTML = comingUp(); },
-  };
-}
+const teamsNow = () => {
+  const teams = teamsToday(), most = teams[0].avg;
+  return `<section><h2>If teams were picked today</h2><p>Each country’s six highest-ranked players and their average pp. Greenland and Åland don’t have six yet.</p>
+      <ul class="lineups">${teams.map(t => `<li><h3>${place(t.c)}</h3><div class="strength"><span class="heap" aria-hidden="true" style="width:${t.avg / most * 72}%"></span><span class="pp">${n(t.avg)} pp</span></div><p class="names">${t.six.map(p => `<a href="#/player/${p.id}">${esc(p.name)}</a>`).join(', ')}</p></li>`).join('')}</ul></section>`;
+};
+// The tabs of the Events page: address -> its name, what's in it, and what to do once it's drawn
+const EVENTS = {
+  '': ['Speedmapping', () => speedmapping(), () => showSongs()],
+  tournaments: ['Tournaments', () => `<section><h2>Tournaments coming up</h2><div id="coming">${comingUp()}</div></section>${cups()}`, async () => { await askSongs(); const box = document.getElementById('coming'); if (box) box.innerHTML = comingUp(); }],
+  worldcup: ['World Cup', () => teamsNow() + world()],
+  votes: ['Top players by vote', () => tops(), () => { if (poll) drawPoll(); showPoll(); }],
+};
 
 let vote; // the last answer from /api/event
 let found; // the set an organizer looked up to finish the round, until it's finished
@@ -521,6 +593,7 @@ function drawStaff(where = '', error = '') {
       ${said('map')}
       <form id="map-form" class="fields"><h3>Swap a map</h3>${choice('Level', 'level', week.picks.map(p => [p.level, LEVEL[p.level]]), week.picks[0].level)}${field('Link to the new map', 'name="map" type="url" required placeholder="https://osu.ppy.sh/beatmapsets/…"')}<button class="btn main">Swap map</button></form></section>`,
     events: () => `<section><h2>Speedmapping round ${roundNo()}</h2><p id="round-state">${roundState()}</p><a class="btn" href="#/events?manage">Manage the round</a></section>
+    ${staff.owners ? '<section><h2>Top players by vote</h2><p>Open or close the yearly vote for the top Nordic players.</p><a class="btn" href="#/events/votes?manage">Manage the vote</a></section>' : ''}
     <section><h2>Tournaments coming up</h2>
       ${staff.tournaments.length ? `<ul class="list">${staff.tournaments.map(t => cupRow(t.date < today ? { ...t, note: `${t.note ? `${t.note} · ` : ''}Over, no longer shown` } : t, `<button class="plain" data-uncup="${t.id}" data-name="${esc(t.name)}">Remove<span class="sr"> ${esc(t.name)}</span></button>`)).join('')}</ul>` : '<p class="empty">None added yet.</p>'}
       ${said('tournament')}
@@ -580,7 +653,7 @@ const pages = {
       [`<b>${named(first)}</b> leads the Nordics with ${n(first.pp)} pp.`, 'leaderboard', 'Leaderboard'],
       [`This week’s maps are ${week.picks.map(p => `<b>${esc(week.maps[p.map].title)}</b>`).join(', ').replace(/, (?!.*, )/, ' and ')}.`, 'challenges', 'Challenges'],
       [`Newest top play: <b>${named(byId.get(latest.uid))}</b> got ${n(latest.pp)} pp on ${esc(data.maps[latest.map].title)}.`, 'feed', 'Feed'],
-      [`<b>${COUNTRY[team.c]}</b> has the strongest six players right now.`, 'events/tournaments', 'Tournaments'],
+      [`<b>${COUNTRY[team.c]}</b> has the strongest six players right now.`, 'events/worldcup', 'World Cup'],
       ['Want people to play with? There’s a server for that.', 'discords', 'Discords'],
     ];
     return {
@@ -674,7 +747,9 @@ const pages = {
     };
     const item = s => `<li data-key="${s.uid}:${s.map}:${+s.date}">${cover(s.m)}<div class="map">${who(s.who)} ${did(s)}<p><a href="${mapLink(s)}">${esc(s.m.title)}</a> ${rating(s)}${scoreLine(s)}</p></div><div class="side">${s.pp ? `<span class="pp">${n(s.pp)} pp</span>` : ''}${time(s.date)}</div></li>`;
     const group = s => `<li data-key="${s.uid}:firsts:${+s.date}">${cover(s.m)}<div class="map">${who(s.who)} took ${s.many.length} global #1s<details><summary>Show the maps</summary>${s.many.map(x => `<p><a href="${mapLink(x)}">${esc(x.m.title)}</a> ${rating(x)}${scoreLine(x)}</p>`).join('')}</details></div><div class="side">${time(s.date)}</div></li>`;
-    const stat = r => `<li>${cover(r)}<div class="map"><b>Newly ranked:</b> <a href="https://osu.ppy.sh/beatmapsets/${+r.set}#fruits">${esc(r.artist)} – ${esc(r.title)}</a><p>${stars({ sr: r.sr[0] })}${r.sr.length > 1 ? ` to ${stars({ sr: r.sr.at(-1) })}` : ''}, ${plural(r.sr.length, 'difficulty', 'difficulties')}, mapped by ${esc(r.mapper)}</p></div></li>`;
+    // The arrow (or a click anywhere on the row) shows the set's difficulties; until a refresh has saved those, there's no arrow
+    const diffs = r => { const open = view.opened.has(`set:${r.set}`); return `<button class="fold" type="button" data-diffs="${+r.set}" aria-expanded="${open}" aria-label="Difficulties of ${esc(r.title)}"><span class="caret" aria-hidden="true"></span></button><div class="diffs"${open ? '' : ' hidden'}><ul>${r.maps.map(([id, name, sr, pp]) => `<li><a href="${osuMap(r.set, id)}">${esc(name)}</a>${stars({ sr })}<b>${pp == null ? '–' : `${n(pp)} pp`}</b></li>`).join('')}</ul><p class="soft small">pp for a perfect play without mods.</p></div>`; };
+    const stat = r => `<li${r.maps ? ' class="folds"' : ''}>${cover(r)}<div class="map"><b>Newly ranked:</b> <a href="https://osu.ppy.sh/beatmapsets/${+r.set}#fruits">${esc(r.artist)} – ${esc(r.title)}</a><p>${stars({ sr: r.sr[0] })}${r.sr.length > 1 ? ` to ${stars({ sr: r.sr.at(-1) })}` : ''}, ${plural(r.sr.length, 'difficulty', 'difficulties')}, mapped by ${esc(r.mapper)}</p></div>${r.maps ? diffs(r) : ''}</li>`;
     const marks = months.length && !month ? [] : allMarks.filter(r => !month || monthOf(new Date(r.reached_at)) === month).slice(0, all && !month ? 8 : 200);
     const mark = r => `<li data-key="${r.user_id}:${r.kind}:${r.value}:${+new Date(r.reached_at)}" data-mark><div class="map">${who(byId.get(r.user_id) ?? { id: r.user_id, name: r.username, away: true })} ${GOT[r.kind](r.value)}</div><div class="side">${localDay(new Date(r.reached_at))} ${time(new Date(r.reached_at))}</div></li>`;
     const link = (label, change, on) => `<a class="chip" href="#/feed?${feedQuery({ show, pp, span, month, country, ...change }) || 'show=all'}" aria-current="${on ? 'page' : 'false'}">${label}</a>`;
@@ -701,18 +776,15 @@ const pages = {
         ${more(list.length, size, 'Show older')}`; }
   },
 
-  events: (q, part) => {
-    const tab = (to, label, on) => `<a class="chip" href="#/${to}" aria-current="${on ? 'page' : 'false'}">${label}</a>`;
-    const top = (title, cup) => `<div class="wrap">${head(title)}<div class="seg" role="group" aria-label="Show">${tab('events', 'Speedmapping', !cup)}${tab('events/tournaments', 'Tournaments', cup)}</div>`;
-    if (part === 'tournaments') return cupsPage(top);
-    if (part) return missing('That page doesn’t exist.');
-    const why = LOGIN[q.get('login')];
+  events: (q, part = '') => {
+    if (!Object.hasOwn(EVENTS, part)) return missing('That page doesn’t exist.');
+    const [name, inside, after] = EVENTS[part], why = LOGIN[q.get('login')];
     return {
-      title: 'Events',
-      html: `${top('Events', false)}
+      title: part ? name : 'Events',
+      html: `<div class="wrap">${head('Events')}<div class="seg" role="group" aria-label="Show">${Object.entries(EVENTS).map(([to, [label]]) => `<a class="chip" href="#/events${to && `/${to}`}" aria-current="${to === part ? 'page' : 'false'}">${label}</a>`).join('')}</div>
         ${why && !session.user ? `<p class="you" role="alert">${why}</p>` : ''}
-        ${speedmapping()}</div>`,
-      after: showSongs,
+        ${inside()}</div>`,
+      after,
     };
   },
 
@@ -859,7 +931,7 @@ const need = name => asks[name] ??= (files[name] = 'loading', json(`data/${name}
 // What this page is still missing. plays.json is only useful together with players.json
 function missingFiles(name, args) {
   const who = id => { const p = byId.get(+id); return !p ? ['players', 'plays'] : p.more ? ['players', 'plays'] : []; };
-  const want = { leaderboard: ['players', ...new URLSearchParams(location.hash.split('?')[1]).get('by') === 'best' ? ['plays'] : []], feed: ['players', 'firsts', ...feedFilter().pp ? ['plays'] : []], admin: [], feedback: [], map: ['players', 'plays'], player: who(args[0]), compare: args.slice(0, 2).flatMap(who), challenges: ['players', ...myId() ? who(myId()) : []] }[name] ?? (session.user && !byId.has(session.user.id) ? ['players'] : []);
+  const want = { events: args[0] === 'votes' ? ['players'] : [], leaderboard: ['players', ...new URLSearchParams(location.hash.split('?')[1]).get('by') === 'best' ? ['plays'] : []], feed: ['players', 'firsts', ...feedFilter().pp ? ['plays'] : []], admin: [], feedback: [], map: ['players', 'plays'], player: who(args[0]), compare: args.slice(0, 2).flatMap(who), challenges: ['players', ...myId() ? who(myId()) : []] }[name] ?? (session.user && !byId.has(session.user.id) ? ['players'] : []);
   return [...new Set(want)].filter(loading);
 }
 
@@ -924,6 +996,8 @@ const options = document.getElementById('options');
 let asking = null; // the input they are open for
 const LISTS = {
   players: () => data.players.map(p => ({ id: p.id, value: p.name, html: `${flag(p.country)}${esc(p.name)}` })),
+  others: () => LISTS.players().filter(o => o.id !== myId()),
+  voted: () => LISTS.players().filter(o => o.id !== myId() && !picks?.some(x => x[0] === o.id)),
   songs: () => (vote?.songs ?? []).map(s => { const value = `${s.artist} – ${s.title}`; return { value, html: esc(value) }; }),
 };
 // Names that start with what's typed come first
@@ -951,7 +1025,7 @@ function choose(li) {
   closeOptions();
   input.dispatchEvent(new CustomEvent('input', { bubbles: true, detail: 'chosen' }));
 }
-main.addEventListener('focusin', e => { if (e.target.dataset.list) { if (e.target.dataset.list === 'players' && loading('players')) { const box = e.target; need('players').then(() => { if (asking === box) openOptions(box); }); } e.target.setAttribute('role', 'combobox'); e.target.setAttribute('aria-expanded', 'false'); } });
+main.addEventListener('focusin', e => { if (e.target.dataset.list) { if (['players', 'voted', 'others'].includes(e.target.dataset.list) && loading('players')) { const box = e.target; need('players').then(() => { if (asking === box) openOptions(box); }); } e.target.setAttribute('role', 'combobox'); e.target.setAttribute('aria-expanded', 'false'); } });
 main.addEventListener('focusout', closeOptions);
 main.addEventListener('click', e => { if (e.target.dataset.list && asking !== e.target) openOptions(e.target); });
 main.addEventListener('keydown', e => {
@@ -998,7 +1072,7 @@ function slideIn() {
   const fresh = added.filter(li => when(li) > had.get(isMark(li)).newest);
   if (!added.length) return;
   // Keep the rows already there, what has focus, and the reader's place on the page
-  const focus = document.activeElement, at = focus?.classList.contains('chip') ? `.chip[href="${focus.getAttribute('href')}"]` : 'more' in (focus?.dataset ?? {}) ? '[data-more]' : null;
+  const focus = document.activeElement, at = focus?.classList.contains('chip') ? `.chip[href="${focus.getAttribute('href')}"]` : 'more' in (focus?.dataset ?? {}) ? '[data-more]' : focus?.dataset?.diffs ? `[data-diffs="${focus.dataset.diffs}"]` : null;
   const anchor = rows().find(li => li.getBoundingClientRect().top >= 0), top = anchor?.getBoundingClientRect().top;
   const inView = li => had.get(isMark(li)).top >= 0; // its list starts on screen; otherwise the reader has scrolled past it
   for (const li of next.content.querySelectorAll('li[data-key]')) if (old.has(li.dataset.key)) { const row = old.get(li.dataset.key); row.classList.remove('fresh'); li.replaceWith(row); } // or it would flash again
@@ -1021,7 +1095,7 @@ function slideIn() {
 main.addEventListener('click', e => {
   const a = e.target.closest('a[data-place], .hit');
   if (a) { e.preventDefault(); view.place = a.dataset.place; showAtlas(); main.querySelector(`a[data-place="${view.place}"]`)?.focus(); return; }
-  const b = e.target.closest('button');
+  const row = e.target.closest('.folds'), b = e.target.closest('button') ?? (row && !e.target.closest('a, .diffs') && !String(getSelection()) ? row.querySelector('.fold') : null);
   if (!b) return;
   if (b.dataset.give) { if (b.getAttribute('aria-pressed') !== 'true') changeStaff({ do: 'role', who: `https://osu.ppy.sh/users/${b.dataset.user}`, role: b.dataset.give }, `[data-user="${b.dataset.user}"][data-give="${b.dataset.give}"]`); }
   else if (b.dataset.vote) changeSongs({ do: 'vote', song: +b.dataset.vote, on: b.getAttribute('aria-pressed') !== 'true' }, `[data-vote="${b.dataset.vote}"]`);
@@ -1032,10 +1106,15 @@ main.addEventListener('click', e => {
   else if (b.dataset.unrole) { if (confirm(`Take the role away from ${b.dataset.name}?`)) changeStaff({ do: 'unrole', user: +b.dataset.unrole }, '#role-form input'); }
   else if (b.dataset.unblock) changeStaff({ do: 'unblock', user: +b.dataset.unblock }, '#block-form input');
   else if ('unnotice' in b.dataset) changeStaff({ do: 'notice', text: '', url: '' }, '#notice-form input');
+  else if ('cast' in b.dataset) castVote();
+  else if (b.dataset.unpick) { picks = picks.toSpliced(+b.dataset.unpick, 1); drawPoll('', '', '#pick'); }
+  else if (b.dataset.move) { const i = +b.dataset.move, to = i + +b.dataset.by, list = [...picks]; [list[i], list[to]] = [list[to], list[i]]; picks = list; const at = by => `[data-move="${to}"][data-by="${by}"]:not(:disabled)`; drawPoll('', '', at(b.dataset.by)); if (document.activeElement === document.body) main.querySelector(at(-b.dataset.by))?.focus({ preventScroll: true }); }
+  else if (b.dataset.close) { if (confirm(`Close the vote for ${b.dataset.close} and show the results to everyone?`)) changePoll({ do: 'close', year: +b.dataset.close }, `The vote for ${b.dataset.close} is closed. The results are in the list below.`, '#manage summary'); }
   else if (b.dataset.unmap) changeStaff({ do: 'map', week: latestWeek().key, level: b.dataset.unmap, map: '' }, '#map-form input');
   else if (b.dataset.uncup) { if (confirm(`Remove ${b.dataset.name}?`)) changeStaff({ do: 'untournament', id: +b.dataset.uncup }, '#cup-form input'); }
   else if (b.dataset.place) { view.place = b.dataset.place; showAtlas(); main.querySelector(`button[data-place="${view.place}"]`).focus(); }
   else if ('left' in b.dataset) { const shown = main.querySelectorAll('#left li').length; view.left++; showCompletion(); main.querySelector(`#left li:nth-child(${shown + 1}) a`)?.focus({ preventScroll: true }); }
+  else if (b.dataset.diffs) { const key = `set:${b.dataset.diffs}`, open = !view.opened.delete(key); if (open) view.opened.add(key); b.setAttribute('aria-expanded', open); b.nextElementSibling.hidden = !open; }
   else if ('listed' in b.dataset) setListed(b);
   else if (b.dataset.reveal) { view.opened.add(b.dataset.reveal); const list = b.previousElementSibling, first = list.querySelector('[hidden]'); for (const row of list.querySelectorAll('[hidden]')) row.hidden = false; b.remove(); first?.querySelector('a')?.focus({ preventScroll: true }); }
   else if ('more' in b.dataset) { view.pages++; render(); main.querySelector('[data-more]')?.focus({ preventScroll: true }); }
@@ -1046,6 +1125,8 @@ main.addEventListener('pointerover', e => { const c = e.target.closest('.hit')?.
 main.addEventListener('input', e => {
   if (e.target.dataset.list && e.detail !== 'chosen') openOptions(e.target);
   const { id, value } = e.target;
+  if (e.target.dataset.best) { best[e.target.dataset.best] = value; main.querySelector('.cast').innerHTML = castRow(poll.now); return; }
+  if (id === 'pick') { if (e.detail === 'chosen') addPick(value); return; }
   if (id === 'find') { view.find = value; view.pages = 1; document.getElementById('rows').innerHTML = board(); return; }
   const p = data.players.find(p => p.name.toLowerCase() === value.trim().toLowerCase());
   if (!p) return;
@@ -1055,6 +1136,8 @@ main.addEventListener('input', e => {
 });
 main.addEventListener('submit', e => {
   if (e.target.id === 'feedback-form') { e.preventDefault(); sendFeedback(e.target); return; }
+  if (e.target.id === 'pick-form') { e.preventDefault(); addPick(e.target.elements.pick.value); return; }
+  if (e.target.id === 'poll-form') { e.preventDefault(); const f = e.target.elements, year = poll.now?.year ?? +f.year.value; changePoll({ do: 'open', year, closes: new Date(f.closes.value).toISOString() }, `Saved. Voting for ${year} is open.`, '#manage summary'); return; }
   if (e.target.id === 'song-form') { e.preventDefault(); changeSongs({ do: 'suggest', ...Object.fromEntries(new FormData(e.target)) }, '#song-form input, [data-vote]'); return; }
   if (e.target.id === 'round-form') { e.preventDefault(); const f = e.target.elements; changeSongs({ do: 'round', round: roundNo(), date: f.date.value ? new Date(f.date.value).toISOString() : '', signups: f.signups.checked, suggestions: f.suggestions.checked, voting: f.voting.checked, song: f.song.value, file: f.file.value }, '#round-form button'); return; }
   if (e.target.id === 'look-form') { e.preventDefault(); changeSongs({ do: 'look', round: roundNo(), set: e.target.elements.set.value }, '#look-form input').then(() => main.querySelector('#finish-form select')?.focus({ preventScroll: true })); return; }
