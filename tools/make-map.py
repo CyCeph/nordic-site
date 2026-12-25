@@ -9,7 +9,7 @@ import json, math, sys
 from pathlib import Path
 
 CODES = {'NOR': 'NO', 'SWE': 'SE', 'FIN': 'FI', 'DNK': 'DK', 'ISL': 'IS', 'FRO': 'FO', 'GRL': 'GL', 'ALD': 'AX'}
-INSETS = {'GL': (14, 14, 150, 150), 'FO': (14, 174, 150, 84), 'AX': (14, 268, 150, 84), 'SJ': (14, 362, 150, 110), 'BV': (14, 482, 150, 84)}  # x, y, w, h
+INSETS = {'GL': (14, 14, 150, 298), 'FO': (14, 322, 205, 117), 'AX': (229, 322, 205, 117), 'SJ': (14, 449, 205, 117), 'BV': (229, 449, 205, 117)}  # x, y, w, h
 MAIN = (180, 10, 600, 560)
 OUT = Path(__file__).resolve().parent.parent / 'site' / 'data' / 'nordic-map.json'
 
@@ -72,7 +72,7 @@ insets = {}
 for c, box in INSETS.items():
     lon = sum(lon for r in rings[c] for lon, _ in r) / sum(len(r) for r in rings[c])
     lat = sum(lat for r in rings[c] for _, lat in r) / sum(len(r) for r in rings[c])
-    inset, _ = fit(rings[c], (box[0] + 8, box[1] + 8, box[2] - 16, box[3] - 22), (lon, lat), 0)
+    inset, _ = fit(rings[c], (box[0] + 8, box[1] + 8, box[2] - 16, box[3] - 46), (lon, lat), 0)  # the name goes under it
     insets[c] = {'box': box, 'd': path(inset, 0.6 if c == 'SJ' else 0.3, 0.6)}
 OUT.write_text(json.dumps({'viewBox': '0 0 790 580', 'shapes': shapes, 'spots': spots, 'insets': insets,
                            'credit': 'Outlines: Natural Earth (public domain)'}, separators=(',', ':')), encoding='utf8')

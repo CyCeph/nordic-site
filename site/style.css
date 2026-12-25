@@ -56,7 +56,21 @@ nav { display: flex; gap: .25rem; }
 .top nav a:hover { background: #ffffff17; }
 .top nav a[aria-current] { background: #ffffff24; color: #fff; }
 .account { margin-left: auto; display: flex; align-items: center; gap: .5rem; white-space: nowrap; font-weight: 600; }
-.account form { display: inline; }
+#account { display: flex; align-items: center; gap: inherit; }
+.me-name img { display: none; border-radius: 50%; object-fit: cover; vertical-align: middle; }
+/* where the menu gets tight, your picture stands in for your name */
+@media (max-width: 1080px) {
+  .me-name img { display: inline; }
+  .me-name span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (min-width: 861px) and (max-width: 1080px) {
+  .top .wrap { gap: .75rem; }
+  .top nav a { padding-inline: .375rem; }
+  .account { gap: 0; }
+}
+/* on a phone the bowl alone makes room for your picture */
+@media (max-width: 370px) { .top .wrap:has(.me-name) .brand { font-size: 0; } }
+@media (max-width: 450px) { .top .wrap:has([href="#/admin"]) .brand { font-size: 0; } }
 .icon { background: none; border: 0; color: inherit; font: inherit; padding: .6rem; min-width: 2.75rem; min-height: 2.75rem; cursor: pointer; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; }
 .icon:hover { background: #ffffff17; }
 .icon svg { width: 1.25rem; height: 1.25rem; display: block; }
@@ -72,7 +86,6 @@ nav { display: flex; gap: .25rem; }
 .pitch { max-width: 31rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .pitch h1 { font-size: 3.25rem; }
 .pitch p { max-width: none; }
-.pitch .you { margin: 0; color: var(--ink); }
 #me-form { display: flex; gap: .5rem; }
 #me-form input { flex: 1; min-width: 0; }
 /* the banner behind a page's title */
@@ -263,7 +276,6 @@ footer .btn[hidden] { display: none; }
 }
 @media (max-width: 620px) {
   h1 { font-size: 2rem; }
-  .me-name { display: none; }
   .account { gap: 0; }
   .account .icon { padding-inline: .45rem; }
   .pitch h1 { font-size: 2.25rem; }
@@ -308,7 +320,7 @@ footer .btn[hidden] { display: none; }
 .atlas .spot { pointer-events: none; fill: none; stroke: var(--ink); stroke-width: 1.5; }
 .atlas .inset { fill: none; stroke: var(--line); }
 .atlas .inset.on { stroke: var(--ink); }
-.atlas text { fill: var(--soft); font-size: 18px; font-weight: 600; pointer-events: none; }
+.atlas text { fill: var(--soft); font-size: 18px; font-weight: 600; text-anchor: middle; pointer-events: none; }
 .atlas .chips { margin: .75rem 0 .5rem; min-width: 0; }
 @media (max-width: 760px) { .atlas .chips { flex-wrap: wrap; overflow: visible; margin: .75rem 0 .5rem; padding: 0; flex: none; } .atlas .chip { min-height: 2.5rem; padding: .3rem .65rem; font-size: .9rem; } }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 1.25rem; }
@@ -661,7 +673,7 @@ input[type=checkbox]:checked::before { visibility: visible; }
   .tall .tall-art { display: none; }
   .tall .wide-art { display: block; }
   .pitch { gap: .75rem; }
-  .pitch:has(.you) { max-width: min(29.5rem, 100vw - 39.5rem); } /* ends before the blueberry */
+  .pitch { max-width: min(29.5rem, 100vw - 39.5rem); } /* ends before the blueberry */
   .pitch h1 { font-size: 2.5rem; }
 }
 /* signed out: the button beside a short form. In a narrow window the fruit moves right, partly out of view, so it stays clear of both */
@@ -682,8 +694,6 @@ input[type=checkbox]:checked::before { visibility: visible; }
 @media (min-width: 1000px) and (max-height: 1125px), (min-width: 1000px) and (min-height: 1290px) and (max-height: 1405px) {
   .tall .wrap { min-height: 10rem; padding-block: .5rem; }
   .tall .wrap:has(.sign) { padding-block: .5rem; }
-  .pitch .you { display: block; padding: .5rem .875rem; font-size: .9375rem; }
-  .pitch .you a { margin-left: .35rem; }
   .band + .home > section:nth-child(n) { margin-top: .875rem; }
   main:has(.home) { padding-bottom: .25rem; }
   .weekly li > img { height: 5.25rem; }

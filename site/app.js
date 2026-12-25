@@ -310,7 +310,7 @@ function showAtlas() {
       ${Object.entries(atlas.shapes).map(([c, d]) => hit(c, `path d="${d}"`)).join('')}${Object.entries(atlas.spots).map(([c, [x, y]]) => hit(c, `circle cx="${x}" cy="${y}" r="8"`)).join('')}
       ${Object.entries(atlas.shapes).map(([c, d]) => land(c, d)).join('')}
       ${Object.entries(atlas.spots).map(([, [x, y]]) => `<circle class="spot" cx="${x}" cy="${y}" r="4"/>`).join('')}
-      ${Object.entries(atlas.insets).map(([c, { box: [x, y, w, h], d }]) => `<rect class="inset${c === pick ? ' on' : ''}" x="${x}" y="${y}" width="${w}" height="${h}" rx="8"/>${hit(c, `rect x="${x}" y="${y}" width="${w}" height="${h}"`)}${land(c, d)}<text x="${x + w + 10}" y="${c === 'GL' ? y + 26 : y + h - 8}">${COUNTRY[c]}</text>`).join('')}
+      ${Object.entries(atlas.insets).map(([c, { box: [x, y, w, h], d }]) => `<rect class="inset${c === pick ? ' on' : ''}" x="${x}" y="${y}" width="${w}" height="${h}" rx="8"/>${hit(c, `rect x="${x}" y="${y}" width="${w}" height="${h}"`)}${land(c, d)}<text x="${x + w / 2}" y="${y + h - 12}">${COUNTRY[c]}</text>`).join('')}
     </svg>
     <p class="soft small">Stronger colour means more top plays this week.</p>
     <div class="chips" role="group" aria-label="Pick a country"><button class="chip" data-place="all" aria-pressed="${!pick}">All</button>${lands().map(c => `<button class="chip" data-place="${c}" aria-pressed="${c === pick}">${place(c)}</button>`).join('')}</div></div>
@@ -804,7 +804,7 @@ const pages = {
     return {
       title: 'Home',
       html: `<div class="band tall">${TALL.replace('"print"', '"print tall-art"')}${PRINT.replace('"print"', '"print wide-art"')}<div class="wrap"><div class="pitch"><h1>Nordic osu!catch</h1>
-        ${session.user && !guest() ? youBar() : `<p${guest() ? `>${welcome()}` : ' class="why">See where you rank in the Nordics, and which maps to play next.'}</p><form id="me-form"><label class="sr" for="me-name">Find a player</label><input id="me-name" data-list="players" placeholder="Find a player" autocomplete="off" required><button class="btn">Find</button></form><p id="me-miss" class="small" role="status"></p>${session.ready && !session.user ? '<p class="sign"><a class="btn main" href="/api/login">Sign in with osu!</a></p><p><span class="small">If you’re Nordic, signing in also puts your top plays on your profile.</span></p>' : ''}`}
+        ${guest() ? `<p>${welcome()}</p>` : session.user ? '' : '<p class="why">See where you rank in the Nordics, and which maps to play next.</p>'}<form id="me-form"><label class="sr" for="me-name">Find a player</label><input id="me-name" data-list="players" placeholder="Find a player" autocomplete="off" required><button class="btn">Find</button></form><p id="me-miss" class="small" role="status"></p>${session.ready && !session.user ? '<p class="sign"><a class="btn main" href="/api/login">Sign in with osu!</a></p><p><span class="small">If you’re Nordic, signing in also puts your top plays on your profile.</span></p>' : ''}
         </div></div></div>
         <div class="wrap home"><section><h2>The Nordics on a map</h2><div id="atlas"><p class="soft">Loading the map…</p></div></section>
         <section class="newest"><div class="heading"><h2>Newest top plays</h2><a href="#/feed">Feed</a></div><div id="newest"></div></section>
@@ -1349,7 +1349,7 @@ try {
   plays = new Map(); boards = new Map();
   collect(data.scores, plays, boards);
   document.getElementById('updated').textContent = `Updated ${new Date(data.updated).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.`;
-  document.getElementById('account').innerHTML = session.user ? `<a class="me-name icon" ${guest() ? `href="https://osu.ppy.sh/users/${+session.user.id}/fruits" title="Your osu! profile"` : `href="#/player/${session.user.id}" title="Your profile"`}>${esc(session.user.name)}</a> <form action="/api/logout" method="post"><button class="icon">Sign out</button></form>` : session.ready ? '<a class="icon" href="/api/login">Sign in</a>' : '';
+  document.getElementById('account').innerHTML = session.user ? `<a class="me-name icon" ${guest() ? `href="https://osu.ppy.sh/users/${+session.user.id}/fruits" title="Your osu! profile"` : `href="#/player/${session.user.id}" title="Your profile"`}><img src="https://a.ppy.sh/${+session.user.id}" alt="" width="28" height="28"><span>${esc(session.user.name)}</span></a> <form action="/api/logout" method="post"><button class="icon">Sign out</button></form>` : session.ready ? '<a class="icon" href="/api/login">Sign in</a>' : '';
   document.getElementById('feedback').hidden = !session.feedback;
   render();
   addEventListener('hashchange', render);
