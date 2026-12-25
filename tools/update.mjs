@@ -237,6 +237,18 @@ export async function signIn() {
 // Small places like Svalbard can really have nobody; a bigger one coming back empty means osu! has a problem
 export const looksBroken = (list, had) => !list.length && had > 10;
 
+// Everyone's play count when a year began: { 2027: { osu! id: plays } }, from the last update before New Year. The two latest years are kept.
+export function yearStarts(starts, before, updated, now) {
+  const year = now.getUTCFullYear();
+  if (starts[year] || !(new Date(updated).getUTCFullYear() < year)) return starts;
+  return Object.fromEntries([...Object.entries(starts), [year, Object.fromEntries(before.map(p => [p.id, p.plays]))]].sort((a, b) => a[0] - b[0]).slice(-2));
+}
+// Who hasn't played osu!catch at all in a year, for the yearly vote (api/ballot.js): { 2027: [osu! ids] }. A year that is over ends where the next one began.
+export const idleIn = (starts, people) => Object.fromEntries(Object.entries(starts).map(([year, from]) => {
+  const end = starts[+year + 1];
+  return [year, people.filter(p => from[p.id] !== undefined && (end?.[p.id] ?? p.plays) <= from[p.id]).map(p => p.id)];
+}));
+
 async function main() {
   if (cid && secret) await signIn();
   const now = new Date();
@@ -384,6 +396,9 @@ async function main() {
   await save('firsts.json', { global: firsts, nordic, counts, maps: Object.fromEntries(Object.entries(firstMaps).filter(([id]) => !maps[id])), stars: Object.fromEntries(Object.entries(firstStars).filter(([k]) => !stars[k])) });
   await save('weekly.json', weekly);
   await save('history.json', history);
+  const starts = yearStarts(await load('year-starts.json', {}), [...old.players, ...oldList.players.map(unpack)], old.updated, now);
+  await save('year-starts.json', starts);
+  await save('idle.json', idleIn(starts, [...players, ...rest]));
   console.log(players.length, 'players,', best.length, 'top plays,', Object.keys(maps).length, 'maps, and', rest.length, 'more players with', moreBest.length, 'top plays');
 
   // A full refresh through the API also records today's stats per player (for the year summary)

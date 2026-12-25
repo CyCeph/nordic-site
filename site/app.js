@@ -1,6 +1,6 @@
 import { plain, starKey } from './mods.js';
 import { ENOUGH, traitsOf } from './traits.js';
-import { countries as COUNTRY, next, past, specialists, topLists, tournamentsPast } from './events.js';
+import { countries as COUNTRY, next, past, remembered, specialists, topLists, tournamentsPast } from './events.js';
 import { cupNames, worldCups } from './world-cups.js';
 const lands = () => Object.keys(COUNTRY).filter(c => data.counts[c]); // the ones with players, for menus and lists
 const inCountry = c => (c === 'FO' ? 'the ' : '') + COUNTRY[c];
@@ -385,6 +385,7 @@ const cups = () => `<section><h2>Tournament history</h2><ul class="log">${tourna
     [t.hosts.length && `Hosted by ${t.hosts.map(u => esc(u[1])).join(', ')}.`, `<a href="${t.url}">Tournament page</a>`, t.bracket && `<a href="${t.bracket}">Bracket</a>`]);
 }).join('')}</ul></section>`;
 // ---------- the yearly vote (api/ballot.js)
+let idle; // data/idle.json: who hasn't played osu!catch in a year, since 2027
 let poll, picks, best; // its last answer, the list being made: [[osu! id, name], …], best first, and what's typed for each specialty: { hr: 'name' }
 const PICKS = 10, sameAs = (a, b) => String(a.map(x => x[0])) === String(b.map(x => x[0]));
 async function askPoll(body) {
@@ -395,11 +396,11 @@ async function askPoll(body) {
   } catch { return 'That didn’t go through. Check your connection and try again.'; }
 }
 const untilWhen = iso => new Date(iso).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-const pickRow = ([id, name], i) => `<li><span class="nth">${nth(i + 1)}</span>${who(byId.get(id) ?? { id, name, away: true }, called(id, name))}<span class="soft small worth">${plural(PICKS - i, 'point')}</span><span class="moves">${[[-1, 'up', 'Move up', !i], [1, 'down', 'Move down', i === picks.length - 1]].map(([by, way, label, off]) => `<button class="fold ${way}" type="button" data-move="${i}" data-by="${by}" aria-label="${label}: ${esc(name)}"${off ? ' disabled' : ''}><span class="caret" aria-hidden="true"></span></button>`).join('')}<button class="plain" type="button" data-unpick="${i}">Remove<span class="sr"> ${esc(name)}</span></button></span></li>`;
+const pickRow = ([id, name], i) => `<li><span class="nth">${nth(i + 1)}</span>${who(byId.get(id) ?? { id, name, away: true }, APART.has(id) && byId.has(id) ? marked(byId.get(id)) : called(id, name))}<span class="soft small worth">${plural(PICKS - i, 'point')}</span><span class="moves">${[[-1, 'up', 'Move up', !i], [1, 'down', 'Move down', i === picks.length - 1]].map(([by, way, label, off]) => `<button class="fold ${way}" type="button" data-move="${i}" data-by="${by}" aria-label="${label}: ${esc(name)}"${off ? ' disabled' : ''}><span class="caret" aria-hidden="true"></span></button>`).join('')}<button class="plain" type="button" data-unpick="${i}">Remove<span class="sr"> ${esc(name)}</span></button></span></li>`;
 function pollForm(now) {
   if (!session.user) return session.ready ? '<a class="btn main" href="/api/login">Sign in with osu! to vote</a>' : '';
   const left = PICKS - picks.length, some = Object.values(best).filter(x => x.trim()).length;
-  return `<p class="soft small">Pick up to ${PICKS} players, best first. 1st place gives ${PICKS} points, 2nd gives ${PICKS - 1}, and so on. Think of how they played in ${now.year}. You can’t vote for yourself, and nobody else sees who you voted for.</p>
+  return `<p class="soft small">Pick up to ${PICKS} players, best first. 1st place gives ${PICKS} points, 2nd gives ${PICKS - 1}, and so on. Think of how they played in ${now.year}. ${idle?.[now.year] ? 'Anyone who hasn’t played osu!catch that year can’t be picked. ' : ''}You can’t vote for yourself. Admins can see that you voted, but nobody else sees who you voted for.</p>
     ${picks.length ? `<ol class="ballot">${picks.map(pickRow).join('')}</ol>` : ''}
     ${left ? `<form id="pick-form"><label for="pick">${picks.length ? `Your ${nth(picks.length + 1)} place` : 'Your 1st place'}</label><div><input id="pick" data-list="voted" autocomplete="off" placeholder="Player name"><button class="btn">Add</button></div></form>` : ''}
     <details id="specialists"><summary>Specialists (optional)${some ? ` <span class="soft small">${some} of ${Object.keys(specialists).length} filled in</span>` : ''}</summary><p class="soft small">Name one player for each, or leave out the ones you’re not sure about. The most votes win.</p><div class="fields">${Object.entries(specialists).map(([k, label]) => `<label>${label}<input data-best="${k}" data-list="others" autocomplete="off" maxlength="40" placeholder="Player name" value="${esc(best[k] ?? '')}"></label>`).join('')}</div></details>
@@ -409,12 +410,20 @@ const castRow = now => {
   const sent = now.mine.length, saved = sameAs(picks, now.mine) && Object.keys(specialists).every(k => (best[k] ?? '').trim() === (now.best[k]?.[1] ?? ''));
   return `<button class="btn main" type="button" data-cast${saved ? ' disabled' : ''}>${!picks.length && sent ? 'Take back my vote' : sent ? 'Save changes' : 'Send my vote'}</button><span class="soft small">${!saved ? !picks.length && sent ? 'This takes back your specialists too.' : sent ? 'You have changes that aren’t saved.' : 'Not sent yet.' : sent ? 'Your vote is in. You can change it until voting closes.' : ''}</span>`;
 };
+// Someone who isn't part of the vote any more: a few kind words instead of an error
+const missed = id => remembered[id]?.last < poll?.now?.year;
+const still = id => !!idle?.[poll?.now?.year]?.includes(id);
+// Why someone can't be picked, or nothing
+const whyNot = p => missed(p.id) ? kindWords(p.id) : still(p.id) ? { html: `${esc(p.value)} hasn’t played osu!catch in ${poll.now.year}, so they can’t be picked.` } : null;
+const kindWords = id => ({ html: remembered[id].text.replace('his profile', `<a href="#/player/${id}">his profile</a>`) });
 function castVote() {
   const now = poll.now, ids = {}, back = !picks.length && now.mine.length;
   if (!picks.length && !back) return drawPoll('Pick at least one player for the top 10 first.', '', '#pick');
   if (!back) for (const [k, typed] of Object.entries(best)) {
     const name = typed.trim(), same = x => x.toLowerCase() === name.toLowerCase();
     if (!name) continue;
+    const no = LISTS.players().filter(o => same(o.value)).map(whyNot).find(Boolean);
+    if (no) return drawPoll('', no, `[data-best="${k}"]`);
     const id = now.best[k]?.[1] === name ? now.best[k][0] : LISTS.others().find(o => same(o.value))?.id;
     if (!id) return drawPoll(`${specialists[k]}: ${same(session.user.name) ? 'you can’t vote for yourself.' : loading('players') ? 'still loading the players. Try again in a moment.' : `“${name}” isn’t in the top ${n(1000)} of a Nordic country. Check the spelling.`}`, '', `[data-best="${k}"]`);
     ids[k] = id;
@@ -429,8 +438,9 @@ const pollAdmin = now => `<details id="manage"><summary>Manage the vote</summary
 function drawPoll(error = '', said = '', focus) {
   const box = document.getElementById('poll');
   if (!box) return;
+  closeOptions(); // they belong to a text box that is about to be replaced
   const typed = document.getElementById('pick')?.value ?? '', managing = document.getElementById('manage')?.open, special = document.getElementById('specialists')?.open, { now, admin } = poll ?? {};
-  box.innerHTML = `${now ? `<section><h2>Top 10 Nordic players of ${now.year}</h2><p>Voting is open until ${untilWhen(now.closes)}. ${now.votes ? `${plural(now.votes, 'person has', 'people have')} voted.` : 'Nobody has voted yet.'} The results show here when it closes.</p><div class="next">${pollForm(now)}<p class="${error ? 'miss' : 'soft small'}" role="status">${esc(error || said)}</p>${admin ? pollAdmin(now) : ''}</div></section>`
+  box.innerHTML = `${now ? `<section><h2>Top 10 Nordic players of ${now.year}</h2><p>Voting is open until ${untilWhen(now.closes)}. ${now.votes ? `${plural(now.votes, 'person has', 'people have')} voted.` : 'Nobody has voted yet.'} The results show here when it closes.</p><div class="next">${pollForm(now)}<p class="${error ? 'miss' : 'soft small'}" role="status">${said.html ?? esc(error || said)}</p>${admin ? pollAdmin(now) : ''}</div></section>`
     : admin ? `<section><h2>The yearly vote</h2><div class="next"><p>No vote is open right now.</p><p class="${error ? 'miss' : 'soft small'}" role="status">${esc(error || said)}</p>${pollAdmin()}</div></section>` : ''}`;
   if (managing && document.getElementById('manage')) document.getElementById('manage').open = true;
   if (special && document.getElementById('specialists')) document.getElementById('specialists').open = true;
@@ -440,7 +450,9 @@ function drawPoll(error = '', said = '', focus) {
   if (focus) box.querySelector(focus)?.focus({ preventScroll: true });
 }
 async function showPoll() {
-  drawPoll(await askPoll());
+  const error = await askPoll();
+  if (poll?.now?.year >= 2027) idle ??= await json('data/idle.json').catch(() => undefined);
+  drawPoll(error);
   const manage = /\?manage$/.test(location.hash) && document.getElementById('manage'); // from the Admin page
   if (manage) { manage.open = true; manage.scrollIntoView(); }
 }
@@ -453,17 +465,20 @@ function addPick(name) {
   const same = x => x.toLowerCase() === name.trim().toLowerCase();
   if (session.user && same(session.user.name)) return drawPoll('You can’t vote for yourself.');
   if (picks.some(x => same(x[1]))) return drawPoll(`${name.trim()} is on your list already.`);
+  const meant = name.trim() && (LISTS.players().find(o => same(o.value)) ?? closest(LISTS.players(), name)[0]);
+  if (meant && whyNot(meant)) return drawPoll('', whyNot(meant));
   const all = LISTS.voted(), p = all.find(o => o.value.toLowerCase() === name.trim().toLowerCase()) ?? (name.trim() && closest(all, name)[0]);
   if (!p) return drawPoll(loading('players') ? 'Still loading the players. Try again in a moment.' : name.trim() ? `“${name.trim()}” isn’t in the top ${n(1000)} of a Nordic country. Check the spelling.` : 'Write a player’s name first.');
   picks = [...picks, [p.id, p.value]];
   drawPoll('', '', picks.length < PICKS ? '#pick' : '[data-cast]');
 }
 const tops = () => `<div id="poll"></div><section><h2>Results through the years</h2><p>Who the community voted for. Tap a row for the full list.</p><ul class="log" id="tops">${topRows()}</ul></section>`;
+const votedFor = (id, name) => APART.has(id) && byId.has(id) ? `<a href="#/player/${id}">${marked(byId.get(id))}</a>` : userLink(id, name);
 const topRows = () => [...(poll?.done ?? []).map(d => ({ name: 'Top 10 Nordic players', ...d })), ...topLists].sort((a, b) => b.year - a.year).map(t => logRow(t.year, t.name, t.note,
   t.top.filter(x => x[0] === 1).map(([, id, name]) => called(id, name)).join(', '),
-  t.top.map(([i, id, name, points]) => [i, (id ? userLink(id, name) : esc(name)) + (points ? ` <span class="soft small">${plural(points, 'point')}</span>` : '')]),
+  t.top.map(([i, id, name, points]) => [i, (id ? votedFor(id, name) : esc(name)) + (points ? ` <span class="soft small">${plural(points, 'point')}</span>` : '')]),
   [t.votes && `Counted by this site from ${plural(t.votes, 'vote')}.`, t.url && `<a href="${t.url}">Forum thread</a>`, t.video && `<a href="${t.video}">Results video</a>`],
-  t.best?.length ? `<h4>Specialists</h4><ul class="special">${t.best.map(([k, votes, won]) => `<li><span class="soft">${specialists[k]}</span><span>${won.map(([id, name]) => userLink(id, name)).join(', ')} <span class="soft small">${plural(votes, 'vote')}${won.length > 1 ? ' each' : ''}</span></span></li>`).join('')}</ul>` : '')).join('');
+  t.best?.length ? `<h4>Specialists</h4><ul class="special">${t.best.map(([k, votes, won]) => `<li><span class="soft">${specialists[k]}</span><span>${won.map(([id, name]) => votedFor(id, name)).join(', ')} <span class="soft small">${plural(votes, 'vote')}${won.length > 1 ? ' each' : ''}</span></span></li>`).join('')}</ul>` : '')).join('');
 
 const cupRow = (t, end = '') => `<li><div class="map">${/^https:\/\//.test(t.url) ? `<a href="${esc(t.url)}" rel="noopener">${esc(t.name)}</a>` : `<b>${esc(t.name)}</b>`}<p>${esc(t.note)}</p></div><div class="side">${date(new Date(t.date), { day: 'numeric', month: 'short', year: 'numeric' })}</div>${end}</li>`;
 const comingUp = () => vote?.tournaments?.length ? `<ul class="list">${vote.tournaments.map(t => cupRow(t)).join('')}</ul>` : '<p class="empty">Nothing listed yet. Know of one? Tell an admin and it goes here.</p>';
@@ -562,6 +577,23 @@ async function askStaff(body) {
     return d.error ?? '';
   } catch { return 'That didn’t go through. Check your connection and try again.'; }
 }
+// Who has voted in the yearly vote, for admins. Never for whom: the server doesn't send that
+let voters;
+async function showVoters() {
+  if (view.staff !== 'events' || !manages()) return;
+  drawVoters();
+  try { voters = await json('/api/ballot?voters'); } catch { voters ??= { failed: true }; }
+  drawVoters();
+}
+const homeOf = c => COUNTRY[c] ? place(c) : c ? esc(new Intl.DisplayNames(['en'], { type: 'region', fallback: 'code' }).of(c)) : '';
+function drawVoters() {
+  const box = document.getElementById('voters');
+  if (!box) return;
+  if (!voters || voters.failed) { box.innerHTML = `<p class="soft small">${voters ? 'The list of voters didn’t load. Refresh the page to try again.' : 'Loading who has voted…'}</p>`; return; }
+  const { year, voters: list } = voters, open = box.querySelector('details')?.open;
+  box.innerHTML = !year ? '' : !list.length ? `<p class="soft small">Nobody has voted for ${year} yet.</p>`
+    : `<details${open ? ' open' : ''}><summary>Who has voted for ${year} (${n(list.length)})</summary><p class="soft small">Newest first. Who they picked is secret, also for admins.</p><ul class="list staff">${list.map(v => `<li><span class="who"><img src="https://a.ppy.sh/${+v.id}" alt="" loading="lazy" width="36" height="36"><span>${userLink(v.id, v.name ?? `osu! player ${v.id}`)}<br><span class="soft small">${homeOf(v.country)}</span></span></span><span class="soft small">${stamp(v.at)}</span></li>`).join('')}</ul></details>`;
+}
 function drawStaff(where = '', error = '') {
   const box = document.getElementById('staff');
   if (!box) return;
@@ -583,7 +615,7 @@ function drawStaff(where = '', error = '') {
       <section><h2>How the site is doing</h2><dl class="can">
         <dt>Leaderboard</dt><dd>${n(data.listed)} players, updated ${stamp(data.updated)}.${Date.now() - new Date(data.updated) > 864e5 ? ' That’s over a day old: new data is waiting for the next push.' : ''}</dd>
         <dt>Live scores</dt><dd>${live.plays ? live.plays.length ? `Working. The newest was set ${stamp(live.plays[0].set_at)}.` : 'Working, but nothing in the last 30 days.' : 'Not answering right now. The Feed shows the leaderboard’s own data.'}</dd>
-        <dt>Signed in</dt><dd>${plural(staff.members, 'Nordic player')} so far, each counted once. People from other countries can sign in too, but the site doesn’t save who they are.</dd></dl></section>`,
+        <dt>Signed in</dt><dd>${plural(staff.members, 'Nordic player')} so far, each counted once. People from other countries can sign in too, but the site only saves who they are if they vote.</dd></dl></section>`,
     roles: () => `<section><h2>Roles</h2>
       <ul class="list staff">${staff.owners.map(id => `<li>${face(id, byId.get(id)?.name ?? 'Owner')}<span class="soft">Owner</span></li>`).join('')}${staff.people.map(p => `<li>${face(p.id, p.name)}${p.role === 'admin' && !owner ? '<span class="soft">Admin</span>' : `<span class="chips" role="group" aria-label="Role for ${esc(p.name)}">${roles.map(r => `<button class="chip" data-give="${r}" data-user="${p.id}" aria-pressed="${r === p.role}">${ROLE[r]}</button>`).join('')}</span><button class="plain" data-unrole="${p.id}" data-name="${esc(p.name)}">Remove<span class="sr"> ${esc(p.name)}</span></button>`}</li>`).join('')}</ul>
       ${said('role')}
@@ -594,7 +626,7 @@ function drawStaff(where = '', error = '') {
       ${said('map')}
       <form id="map-form" class="fields"><h3>Swap a map</h3>${choice('Level', 'level', week.picks.map(p => [p.level, LEVEL[p.level]]), week.picks[0].level)}${field('Link to the new map', 'name="map" type="url" required placeholder="https://osu.ppy.sh/beatmapsets/…"')}<button class="btn main">Swap map</button></form></section>`,
     events: () => `<section><h2>Speedmapping round ${roundNo()}</h2><p id="round-state">${roundState()}</p><a class="btn" href="#/events?manage">Manage the round</a></section>
-    ${staff.owners ? '<section><h2>Top players by vote</h2><p>Open or close the yearly vote for the top Nordic players.</p><a class="btn" href="#/events/votes?manage">Manage the vote</a></section>' : ''}
+    ${staff.owners ? '<section><h2>Top players by vote</h2><p>Open or close the yearly vote for the top Nordic players.</p><a class="btn" href="#/events/votes?manage">Manage the vote</a><div id="voters"></div></section>' : ''}
     <section><h2>Tournaments coming up</h2>
       ${staff.tournaments.length ? `<ul class="list">${staff.tournaments.map(t => cupRow(t.date < today ? { ...t, note: `${t.note ? `${t.note} · ` : ''}Over, no longer shown` } : t, `<button class="plain" data-uncup="${t.id}" data-name="${esc(t.name)}">Remove<span class="sr"> ${esc(t.name)}</span></button>`)).join('')}</ul>` : '<p class="empty">None added yet.</p>'}
       ${said('tournament')}
@@ -634,6 +666,7 @@ async function showStaff() {
   if (staff) drawStaff(); // what we know already, so the tabs don't blink
   const [error] = await Promise.all([askStaff(), askSongs()]);
   drawStaff('', error);
+  showVoters();
 }
 async function changeStaff(body, focus) {
   const where = body.do.replace(/^un/, ''), sent = { role: '#role-form', tournament: '#cup-form', map: '#map-form', notice: '#notice-form', feed: '#feed-form', block: '#block-form', server: `[data-server="${body.place}"]` }[body.do];
@@ -641,6 +674,7 @@ async function changeStaff(body, focus) {
   const typed = [...main.querySelectorAll('#staff form input:not([type=radio]:not(:checked))')].map(i => [i.form.id ? `#${i.form.id}` : `[data-server="${i.form.dataset.server}"]`, i.name, i.value]);
   const error = await askStaff(body);
   drawStaff(where, error);
+  drawVoters();
   for (const [form, k, v] of typed) if (form !== sent || error) { const all = [...main.querySelectorAll(`${form} [name="${k}"]`)], radio = all.find(i => i.type === 'radio' && i.value === v); if (radio) radio.checked = true; else if (all[0]) all[0].value = v; } // keep what was being typed
   main.querySelector(focus)?.focus({ preventScroll: true });
 }
@@ -997,8 +1031,8 @@ const options = document.getElementById('options');
 let asking = null; // the input they are open for
 const LISTS = {
   players: () => data.players.map(p => ({ id: p.id, value: p.name, html: `${flag(p.country)}${esc(p.name)}` })),
-  others: () => LISTS.players().filter(o => o.id !== myId()),
-  voted: () => LISTS.players().filter(o => o.id !== myId() && !picks?.some(x => x[0] === o.id)),
+  others: () => LISTS.players().filter(o => o.id !== myId() && !missed(o.id) && !still(o.id)),
+  voted: () => LISTS.others().filter(o => !picks?.some(x => x[0] === o.id)),
   songs: () => (vote?.songs ?? []).map(s => { const value = `${s.artist} – ${s.title}`; return { value, html: esc(value) }; }),
 };
 // Names that start with what's typed come first

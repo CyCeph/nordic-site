@@ -2,11 +2,12 @@
 // Anyone signed in can vote: up to 10 players from the Nordics in order, never themselves. 1st gives 10 points, 10th gives 1; equal points share a place.
 // Next to that they can name one player for each specialty (specialists in site/events.js), or skip it. There the most votes win.
 // Until a vote closes, everyone (admins too) only gets how many have voted. Who voted for whom is never sent to anyone else.
+// GET ?voters tells admins who has voted and when (the newest vote, open or closed), never for whom.
 // GET gives the open vote with your own list, and the results of closed ones. POST: { do: 'vote', year, picks: [osu! ids, best first], best: { hr: osu! id, … } } (nothing in either takes your vote back),
 // and for admins { do: 'open', year, closes } (also to move the closing time, or to open a closed one again) and { do: 'close', year }
-import { askOsu, cookie, json, open } from './_session.js';
+import { askOsu, cookie, json, open, origin } from './_session.js';
 import { NORDIC, body, manages, on, query, roleOf } from './_events.js';
-import { specialists, topLists } from '../site/events.js';
+import { remembered, specialists, topLists } from '../site/events.js';
 
 export const SIZE = 10;
 // Players from the earlier lists count even when osu! doesn't show their profile any more
@@ -32,8 +33,19 @@ const read = (rows, now) => {
   return { now: all.find(v => v.closes > now), done: all.filter(v => v.closes <= now) };
 };
 
+// Since 2027: players who haven't played osu!catch in the year of the vote can't be picked (site/data/idle.json, from tools/update.mjs).
+// If the list can't be read the vote goes through; the page checks it too.
+async function idle(year, req) {
+  if (year < 2027) return [];
+  try {
+    const r = await fetch(`${origin(req)}/data/idle.json`, { signal: AbortSignal.timeout(5000) });
+    if (!r.ok) throw new Error(`idle.json ${r.status}`);
+    return (await r.json())[year] ?? [];
+  } catch (e) { console.error(e); return []; }
+}
+
 // The statements for one change, or the reason it can't be done: [status, text]
-async function change(b, me, at, now) {
+async function change(b, me, at, now, req) {
   if (b.do === 'vote') {
     if (!at.now || b.year !== at.now.year) return [409, 'Voting has closed.'];
     const ids = b.picks, best = b.best ?? {};
@@ -43,6 +55,10 @@ async function change(b, me, at, now) {
     if (all.includes(me.id)) return [400, 'You can’t vote for yourself.'];
     if (!ids.length && all.length) return [400, 'Pick at least one player for the top 10 too.'];
     if (!ids.length) return [['DELETE FROM ballots WHERE year = ? AND user_id = ?', b.year, me.id]];
+    const gone = all.find(id => remembered[id]?.last < b.year);
+    if (gone) return [400, remembered[gone].text];
+    const still = await idle(b.year, req);
+    if (all.some(id => still.includes(id))) return [400, `Someone on your list hasn’t played osu!catch in ${b.year}, so they can’t be picked.`];
     // osu! says who they are, so nobody can slip in a made-up name or a player from elsewhere
     const found = new Map((await askOsu(`users?${all.map(id => `ids[]=${id}`).join('&')}`))?.users.map(u => [u.id, u]));
     if (all.some(id => found.has(id) ? !NORDIC.includes(found.get(id).country_code) : !known.has(id))) return [400, 'You can only vote for Nordic players.'];
@@ -58,6 +74,12 @@ async function change(b, me, at, now) {
   if (b.closes <= now) return [400, 'Pick a closing time that hasn’t passed.'];
   return [make, save(b.year, b.closes, me, now)];
 }
+async function voters(year) {
+  const [rows] = await query([['SELECT user_id AS id, voted_at AS at FROM ballots WHERE year = ? ORDER BY voted_at DESC, user_id', year]]);
+  const groups = Array.from({ length: Math.ceil(rows.length / 50) }, (_, i) => rows.slice(i * 50, i * 50 + 50)); // osu! takes 50 at a time
+  const users = new Map((await Promise.all(groups.map(g => askOsu(`users?${g.map(r => `ids[]=${r.id}`).join('&')}`)))).flatMap(r => r?.users ?? []).map(u => [u.id, u]));
+  return rows.map(r => ({ ...r, name: users.get(r.id)?.username ?? null, country: users.get(r.id)?.country_code ?? null }));
+}
 const years = now => [+now.slice(0, 4), now.slice(0, 4) - 1];
 
 export default async function handler(req, res) {
@@ -66,12 +88,17 @@ export default async function handler(req, res) {
   const me = open(cookie(req, 'session')), now = new Date().toISOString();
   try {
     let [at, role] = await Promise.all([query([kept]).then(([rows]) => read(rows, now)), me && roleOf(me.id)]);
+    if (req.method === 'GET' && new URL(req.url, 'http://x').searchParams.has('voters')) {
+      if (!me || !manages(role)) return json(res, 403, { error: 'Only admins can see who has voted.' });
+      const year = (at.now ?? at.done[0])?.year;
+      return json(res, 200, { year: year ?? null, open: !!at.now, voters: year ? await voters(year) : [] });
+    }
     if (req.method === 'POST') {
       const b = await body(req, res);
       if (!b) return;
       if (!me) return json(res, 401, { error: 'Sign in with osu! first.' });
       me.role = role;
-      const sql = await change(b, me, at, now);
+      const sql = await change(b, me, at, now, req);
       if (!Array.isArray(sql[0])) return json(res, sql[0], { error: sql[1] });
       at = read((await query([...sql, kept])).at(-1), now);
     }

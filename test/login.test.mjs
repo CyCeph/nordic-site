@@ -7,7 +7,7 @@ import callback from '../api/callback.js';
 import invites from '../api/invites.js';
 import me from '../api/me.js';
 import { seal } from '../api/_session.js';
-import { goneQuiet, isoWeek, keepLower, keepPlayer, keepScores, looksBroken, pickWeekly } from '../tools/update.mjs';
+import { goneQuiet, isoWeek, keepLower, keepPlayer, keepScores, idleIn, looksBroken, pickWeekly, yearStarts } from '../tools/update.mjs';
 
 const routes = { login, callback, invites, me };
 const listen = s => new Promise(r => s.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${s.address().port}`)));
@@ -116,4 +116,16 @@ test('sign-in returns to the page it started from, and only to a page of the sit
 
 test('a small region without players does not stop the data update, but an empty big country does', () => {
   assert.deepEqual([looksBroken([], 0), looksBroken([], 4), looksBroken([{}], 900), looksBroken([], 900)], [false, false, false, true]);
+});
+
+test('who has not played in a year is counted from the last update before New Year', () => {
+  const at = (...plays) => plays.map((n, i) => ({ id: i + 1, plays: n })), now = d => new Date(d);
+  assert.deepEqual(yearStarts({}, at(5), '2026-12-25T00:00:00Z', now('2026-12-31T23:00:00Z')), {}); // nothing before the first New Year
+  const y27 = yearStarts({}, at(10, 20, 30), '2026-12-31T22:30:00Z', now('2027-01-01T05:17:00Z'));
+  assert.deepEqual(y27, { 2027: { 1: 10, 2: 20, 3: 30 } });
+  assert.equal(yearStarts(y27, at(99), '2027-06-01T00:00:00Z', now('2027-06-01T05:00:00Z')), y27); // stays as it was
+  assert.deepEqual(idleIn(y27, at(10, 21, 30, 7)), { 2027: [1, 3] }); // 4 is new on the list, so they count as playing
+  const y28 = yearStarts(y27, at(10, 21, 31), '2027-12-31T22:30:00Z', now('2028-01-01T05:17:00Z'));
+  assert.deepEqual(idleIn(y28, at(11, 21, 31)), { 2027: [1], 2028: [2, 3] }); // 1 came back in 2028, too late for 2027
+  assert.deepEqual(Object.keys(yearStarts(y28, at(1), '2028-12-31T22:30:00Z', now('2029-01-01T05:00:00Z'))), ['2028', '2029']);
 });

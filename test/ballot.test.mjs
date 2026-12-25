@@ -8,7 +8,9 @@ import { turso } from './turso.mjs';
 
 const listen = s => new Promise(r => s.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${s.address().port}`)));
 // osu! knows players 1 to 99 from Norway and 100 to 199 from Germany; anyone else is gone
+let idle = { 2026: [3], 2027: [3] };
 const osu = createServer((req, res) => {
+  if (req.url === '/data/idle.json') return idle ? res.end(JSON.stringify(idle)) : (res.statusCode = 500, res.end()); // the site's own file
   if (req.url === '/oauth/token') return res.end('{"access_token":"t"}');
   const ids = new URL(req.url, 'http://x').searchParams.getAll('ids[]').map(Number);
   res.end(JSON.stringify({ users: ids.filter(id => id < 200).map(id => ({ id, username: `p${id}`, country_code: id === 50 ? 'SJ' : id === 51 ? 'BV' : id < 100 ? 'NO' : 'DE' })) }));
@@ -45,7 +47,7 @@ test('a vote is up to 10 different Nordic players, and never yourself', async ()
   assert.equal((await get()).now.votes, 0);
   const r = await vote(1, [3, 2]);
   assert.deepEqual([r.now.votes, r.now.mine], [1, [[3, 'p3'], [2, 'p2']]]);
-  assert.deepEqual((await vote(150, [2, 7297777], 'DE')).now.mine, [[2, 'p2'], [7297777, 'Ash Ketchum']]); // from anywhere, and for someone osu! no longer shows
+  assert.deepEqual((await vote(150, [2, 4974088], 'DE')).now.mine, [[2, 'p2'], [4974088, 'Cameragod']]); // from anywhere, and for someone osu! no longer shows
 });
 
 test('players from Svalbard and Bouvet Island count as Nordic', async () => {
@@ -64,10 +66,10 @@ test('voting again replaces your list, and an empty one takes it back', async ()
 });
 
 test('closing counts the points, and equal points share a place', async () => {
-  await vote(6, [4, 3]); // 2: 10 + 10, 3: 9 + 9, 4: 8 + 10, Ash: 9
+  await vote(6, [4, 3]); // 2: 10 + 10, 3: 9 + 9, 4: 8 + 10, Cameragod: 9
   assert.equal((await post(owner, { do: 'close', year: year - 1 })).status, 409);
   const r = await post(owner, { do: 'close', year });
-  assert.deepEqual([r.now, r.done], [null, [{ year, votes: 3, top: [[1, 2, 'p2', 20], [2, 3, 'p3', 18], [2, 4, 'p4', 18], [4, 7297777, 'Ash Ketchum', 9]], best: [] }]]);
+  assert.deepEqual([r.now, r.done], [null, [{ year, votes: 3, top: [[1, 2, 'p2', 20], [2, 3, 'p3', 18], [2, 4, 'p4', 18], [4, 4974088, 'Cameragod', 9]], best: [] }]]);
   assert.deepEqual((await get()).done, r.done);
   assert.equal((await vote(1, [3])).status, 409);
 
@@ -98,4 +100,48 @@ test('only the first ten places are shown', async () => {
   const { done } = await post(owner, { do: 'close', year: year - 1 }), last = done.find(v => v.year === year - 1);
   assert.deepEqual(last.top.map(x => x[0]), [1, 2, 3, 3, 5, 6, 7, 8, 9, 10]);
   assert.deepEqual(done.map(v => v.year), [year, year - 1]);
+});
+
+test('someone who has passed away stays in the vote of that year, and gets kind words instead of votes later', async t => {
+  await query([['DELETE FROM settings'], ['DELETE FROM ballots']]);
+  const cast = (year, picks, best) => post(user(1), { do: 'vote', year, picks, best });
+  const openVote = y => post(user(4586304), { do: 'open', year: y, closes: soon(7) }); // signed in on that day
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 26) });
+  await openVote(2026);
+  assert.deepEqual((await cast(2026, [7297777], { hr: 7297777 })).now.mine, [[7297777, 'Ash Ketchum']]);
+  t.mock.timers.setTime(Date.UTC(2027, 11, 26));
+  await openVote(2027);
+  for (const r of [await cast(2027, [2, 7297777]), await cast(2027, [2], { hr: 7297777 })]) assert.deepEqual([r.status, r.error.startsWith('Ash passed away in 2026')], [400, true]);
+  assert.equal((await cast(2027, [2])).now.votes, 1);
+  assert.deepEqual((await get()).done[0].top, [[1, 7297777, 'Ash Ketchum', 10]]); // the 2026 result stays
+});
+
+test('from 2027 on, players who have not played that year can not be picked', async t => {
+  await query([['DELETE FROM settings'], ['DELETE FROM ballots']]);
+  process.env.SITE_URL = process.env.OSU_URL;
+  t.after(() => { delete process.env.SITE_URL; });
+  const cast = (year, picks, best) => post(user(1), { do: 'vote', year, picks, best }), openVote = y => post(user(4586304), { do: 'open', year: y, closes: soon(7) });
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 26) });
+  await openVote(2026);
+  assert.equal((await cast(2026, [3])).status, 200); // not in the 2026 vote
+  t.mock.timers.setTime(Date.UTC(2027, 11, 26));
+  await openVote(2027);
+  for (const r of [await cast(2027, [2, 3]), await cast(2027, [2], { hr: 3 })]) assert.deepEqual([r.status, r.error], [400, 'Someone on your list hasn’t played osu!catch in 2027, so they can’t be picked.']);
+  assert.equal((await cast(2027, [2, 4])).status, 200);
+  idle = null; // the list can't be read: voting still works
+  assert.equal((await cast(2027, [2, 3])).status, 200);
+});
+
+test('admins see who has voted and when, but never for whom', async () => {
+  await query([['DELETE FROM settings'], ['DELETE FROM ballots']]);
+  const boss = user(4586304), list = async c => { const r = await fetch(`${base}?voters`, { headers: { cookie: c } }); return { status: r.status, ...await r.json() }; };
+  assert.deepEqual(await list(boss), { status: 200, year: null, open: false, voters: [] }); // no vote yet
+  await post(boss, { do: 'open', year, closes: soon(7) });
+  await vote(1, [2]); await new Promise(r => setTimeout(r, 5)); await vote(150, [2, 4], 'DE');
+  for (const c of ['', user(1), user(300), user(301)]) { const r = await list(c); assert.deepEqual([r.status, r.voters], [403, undefined]); } // nor moderators and organizers
+  const r = await list(boss);
+  assert.deepEqual(r.voters.map(({ id, name, country }) => [id, name, country]), [[150, 'p150', 'DE'], [1, 'p1', 'NO']]);
+  assert.deepEqual(Object.keys(r.voters[0]).sort(), ['at', 'country', 'id', 'name']);
+  await post(boss, { do: 'close', year });
+  assert.deepEqual([(await list(boss)).open, (await list(boss)).voters.length], [false, 2]); // also after it closes
 });
