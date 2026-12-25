@@ -359,6 +359,7 @@ h4 { margin: 0; font-size: 1rem; font-weight: 700; }
 .next h3 { font-size: 1.125rem; }
 .next > ul { padding-left: 1.1rem; margin-top: .75rem; max-width: 65ch; }
 #songs { margin-top: 1.5rem; }
+#songs:empty { margin-top: 0; }
 .songs { list-style: none; padding: 0; margin-top: .5rem; }
 .songs li { display: flex; align-items: center; gap: 1rem; padding: .75rem 0; border-bottom: 1px solid var(--line); }
 .songs .map { flex: 1; min-width: 0; overflow-wrap: anywhere; }

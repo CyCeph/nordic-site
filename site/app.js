@@ -370,7 +370,7 @@ const roundNo = () => vote?.round ?? next.round;
 function speedmapping() {
   return `<section><h2>Speedmapping</h2><p>Everyone maps the same song for 90 minutes in a Discord voice chat. Afterwards we play all the difficulties together in multiplayer.</p>
     <div class="next"><h3 id="round-title">${vote ? `Round ${roundNo()}` : 'Next round'}</h3><p id="round-now">&nbsp;</p>
-    <ul class="soft small"><li>Map the part you think is the peak, or more if you have time. Any difficulty, any AR and CS, any gimmick.</li><li>Put your name in the difficulty name, like a guest difficulty.</li><li>You must be willing to have your map submitted to osu!.</li></ul>
+    <ul class="soft small" id="round-rules" hidden><li>Map the part you think is the peak, or more if you have time. Any difficulty, any AR and CS, any gimmick.</li><li>Put your name in the difficulty name, like a guest difficulty.</li><li>You must be willing to have your map submitted to osu!.</li></ul>
     <div id="songs"></div></div>
     <h3 class="gap">Earlier rounds</h3><ul class="rounds">${roundRows()}</ul></section>`;
 }
@@ -403,7 +403,7 @@ function showLine(id, line) {
   if (li) { li.innerHTML = nowLine(line); li.hidden = false; }
 }
 async function showVoteLine() {
-  if (!poll) await askPoll();
+  if (!poll) await firstPoll();
   const open = poll?.now;
   if (!open || new Date(open.closes) <= new Date()) return;
   const what = `<b>top 10 Nordic players of ${open.year}</b>`, until = longDay(new Date(open.closes));
@@ -426,6 +426,8 @@ async function askPoll(body) {
     return d.error ?? '';
   } catch { return 'That didn’t go through. Check your connection and try again.'; }
 }
+let polling;
+const firstPoll = () => polling ??= askPoll().finally(() => { polling = null; });
 const untilWhen = iso => new Date(iso).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 const pickRow = ([id, name], i) => `<li><span class="nth">${nth(i + 1)}</span>${who(byId.get(id) ?? { id, name, away: true }, APART.has(id) && byId.has(id) ? marked(byId.get(id)) : called(id, name))}<span class="soft small worth">${plural(PICKS - i, 'point')}</span><span class="moves">${[[-1, 'up', 'Move up', !i], [1, 'down', 'Move down', i === picks.length - 1]].map(([by, way, label, off]) => `<button class="fold ${way}" type="button" data-move="${i}" data-by="${by}" aria-label="${label}: ${esc(name)}"${off ? ' disabled' : ''}><span class="caret" aria-hidden="true"></span></button>`).join('')}<button class="plain" type="button" data-unpick="${i}">Remove<span class="sr"> ${esc(name)}</span></button></span></li>`;
 // How many specialists have a name so far
@@ -522,11 +524,14 @@ const teamsNow = () => {
 };
 // The tabs of the Events page: address -> its name, what's in it, and what to do once it's drawn
 const EVENTS = {
-  '': ['Speedmapping', () => speedmapping(), () => showSongs()],
   tournaments: ['Tournaments', () => `<section><h2>Tournaments coming up</h2><div id="coming">${comingUp()}</div></section>${cups()}`, async () => { await askSongs(); const box = document.getElementById('coming'); if (box) box.innerHTML = comingUp(); }],
   worldcup: ['World Cup', () => teamsNow() + world()],
   votes: ['Top players by vote', () => tops(), () => { if (poll) drawPoll(); showPoll(); }],
+  speedmapping: ['Speedmapping', () => speedmapping(), () => showSongs()],
 };
+// Events opens on the first one: the yearly vote while it's open, otherwise the World Cup
+const voteOpen = () => !!poll?.now && new Date(poll.now.closes) > new Date();
+const eventTabs = () => ['worldcup', 'tournaments', 'votes', 'speedmapping'].sort((a, b) => voteOpen() * ((b === 'votes') - (a === 'votes')));
 
 let vote; // the last answer from /api/event
 let found; // the set an organizer looked up to finish the round, until it's finished
@@ -572,17 +577,19 @@ function drawSongs(error = '', said = '') {
   if ((rows.dataset.finished ?? '[]') !== fresh) { rows.dataset.finished = fresh; rows.innerHTML = roundRows(); } // only when it changed, so opened rounds stay open
   const when = now.date && new Date(now.date).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });
   document.getElementById('round-now').innerHTML = `${when ? `${new Date(now.date) < new Date() ? 'Started' : 'Starts'} ${when}.` : 'The date isn’t set yet.'} ${now.song ? `The song is <b>${esc(now.song)}</b>.` : vote?.ready && now.signups ? 'Sign-ups are open.' : ''}`;
+  const quiet = vote?.ready && !now.date && !now.song && !now.file && !now.signups && !now.suggestions && !now.voting && !vote.people.length && !vote.songs.length; // nothing to join, read or vote on yet
+  document.getElementById('round-rules').hidden = quiet;
   if (!vote?.ready) { box.innerHTML = error ? `<p class="soft" role="alert">${esc(error)}</p>` : '<p class="soft">Sign-ups open soon.</p>'; return; }
   const { songs, joins, removes, admin, taking, off, asking, people } = vote, me = session.user, can = now.voting && taking, listed = now.voting || now.suggestions, counts = now.voting || now.song || songs.some(s => s.votes), top = Math.max(1, ...songs.map(s => s.votes));
   const mine = songs.some(s => s.user_id === me?.id && !s.by_admin), here = people.filter(p => !p.removed);
-  box.innerHTML = `${now.file ? `<p class="starter"><a class="btn main" href="${esc(now.file)}" rel="noopener">Get the starter file</a></p>` : ''}<h4>Taking part${here.length ? ` (${here.length})` : ''}</h4><p>${here.length ? here.map(p => userLink(p.id, p.name)).join(', ') : `<span class="soft">Nobody yet.${now.signups ? ' Be the first!' : ''}</span>`}</p>
-    ${!now.signups && !taking && !off && !asking ? '<p class="soft small">Sign-ups aren’t open right now.</p>' : !me ? '<a class="btn main" href="/api/login?to=events">Sign in with osu! to join</a>' : off ? `<p class="soft small">${joins ? 'An admin has taken you off the list for this round.' : 'You can’t take part in this round.'}</p>` : asking ? '<p class="soft small">You’ve asked to join. You’re in once an organizer says yes. <button class="plain" data-join="" data-asking>Stop asking</button></p>' : taking ? '<p class="soft small">You’re in. <button class="plain" data-join="">Leave the round</button></p>' : joins ? `<button class="btn main" data-join="1">Join round ${roundNo()}</button>` : `<p class="soft small">Nordic players and people who mapped in an earlier round can join right away. Everyone else is welcome to ask, and an organizer decides.</p><button class="btn main" data-join="1">Ask to join round ${roundNo()}</button>`}
+  const round = quiet ? '' : `${now.file ? `<p class="starter"><a class="btn main" href="${esc(now.file)}" rel="noopener">Get the starter file</a></p>` : ''}<h4>Taking part${here.length ? ` (${here.length})` : ''}</h4><p>${here.length ? here.map(p => userLink(p.id, p.name)).join(', ') : `<span class="soft">Nobody yet.${now.signups ? ' Be the first!' : ''}</span>`}</p>
+    ${!now.signups && !taking && !off && !asking ? '<p class="soft small">Sign-ups aren’t open right now.</p>' : !me ? '<a class="btn main" href="/api/login?to=events/speedmapping">Sign in with osu! to join</a>' : off ? `<p class="soft small">${joins ? 'An admin has taken you off the list for this round.' : 'You can’t take part in this round.'}</p>` : asking ? '<p class="soft small">You’ve asked to join. You’re in once an organizer says yes. <button class="plain" data-join="" data-asking>Stop asking</button></p>' : taking ? '<p class="soft small">You’re in. <button class="plain" data-join="">Leave the round</button></p>' : joins ? `<button class="btn main" data-join="1">Join round ${roundNo()}</button>` : `<p class="soft small">Nordic players and people who mapped in an earlier round can join right away. Everyone else is welcome to ask, and an organizer decides.</p><button class="btn main" data-join="1">Ask to join round ${roundNo()}</button>`}
     <h4 class="gap">${now.voting ? 'Vote for the song' : now.song ? 'How the vote ended' : 'Songs'}</h4><p class="soft small">${now.voting ? `Only people taking part can vote, and votes are anonymous. Vote for as many as you like${now.suggestions ? ', and suggest one of your own' : ''}.` : now.suggestions ? 'Everyone taking part can suggest one song. Voting opens afterwards.' : now.song ? '' : 'Voting is closed.'}</p>
     ${songs.length ? `<ul class="songs">${songs.map(s => `<li><div class="map"><b>${esc(s.artist)} – ${esc(s.title)}</b><p>${s.by_admin ? 'Added' : 'Suggested'} by ${userLink(s.user_id, s.username)}${s.url ? `. <a href="${esc(s.url)}" rel="nofollow noopener">Listen</a>` : ''}${me && (removes || listed && s.user_id === me.id) ? ` <button class="plain" data-drop="${s.id}">Remove<span class="sr"> ${esc(s.title)}</span></button>` : ''}</p>${counts ? `<span class="bar" aria-hidden="true"><i style="width:${s.votes / top * 100}%"></i></span>` : ''}</div>
-      ${can ? `<button class="chip" data-vote="${s.id}" aria-pressed="${!!s.voted}" aria-label="${s.voted ? 'Take back your vote for' : 'Vote for'} ${esc(s.title)}, ${plural(s.votes, 'vote')}">${s.voted ? '✓ ' : ''}${plural(s.votes, 'vote')}</button>` : counts ? `<span class="num">${plural(s.votes, 'vote')}</span>` : ''}</li>`).join('')}</ul>` : '<p class="soft">No songs yet.</p>'}
-    <p class="miss" role="alert">${esc(error)}</p>
+      ${can ? `<button class="chip" data-vote="${s.id}" aria-pressed="${!!s.voted}" aria-label="${s.voted ? 'Take back your vote for' : 'Vote for'} ${esc(s.title)}, ${plural(s.votes, 'vote')}">${s.voted ? '✓ ' : ''}${plural(s.votes, 'vote')}</button>` : counts ? `<span class="num">${plural(s.votes, 'vote')}</span>` : ''}</li>`).join('')}</ul>` : '<p class="soft">No songs yet.</p>'}`;
+  box.innerHTML = `${round}${quiet && !error ? '' : `<p class="miss" role="alert">${esc(error)}</p>`}
     ${admin || now.suggestions && taking && !mine ? `<form id="song-form"><h4>${admin ? 'Add a song' : 'Suggest a song'}</h4><label>Artist<input name="artist" required maxlength="100" autocomplete="off"></label><label>Title<input name="title" required maxlength="100" autocomplete="off"></label><label>Link to listen (optional)<input name="url" type="url" maxlength="300" placeholder="https://youtu.be/…" autocomplete="off"></label><button class="btn main">${admin ? 'Add song' : 'Suggest song'}</button></form>` : ''}
-    ${removes ? roundForm(now, songs, people.filter(p => p.removed !== 2), said, admin) : ''}`;
+    ${removes ? roundForm(now, songs, people.filter(p => p.removed !== 2), said, admin) : ''}`.trim();
 }
 async function changeSongs(body, focus) {
   const buttons = main.querySelectorAll('#songs button');
@@ -658,7 +665,7 @@ function drawStaff(where = '', error = '') {
       <ul class="list">${week.picks.map(p => { const m = week.maps[p.map]; return `<li>${cover(m)}${mapText(p.map, m, `. ${LEVEL[p.level]}`)}${p.map !== p.auto ? `<button class="plain" data-unmap="${p.level}">Undo<span class="sr"> the swap of ${esc(m.title)}</span></button>` : ''}</li>`; }).join('')}</ul>
       ${said('map')}
       <form id="map-form" class="fields"><h3>Swap a map</h3>${choice('Level', 'level', week.picks.map(p => [p.level, LEVEL[p.level]]), week.picks[0].level)}${field('Link to the new map', 'name="map" type="url" required placeholder="https://osu.ppy.sh/beatmapsets/…"')}<button class="btn main">Swap map</button></form></section>`,
-    events: () => `<section><h2>Speedmapping round ${roundNo()}</h2><p id="round-state">${roundState()}</p><a class="btn" href="#/events?manage">Manage the round</a></section>
+    events: () => `<section><h2>Speedmapping round ${roundNo()}</h2><p id="round-state">${roundState()}</p><a class="btn" href="#/events/speedmapping?manage">Manage the round</a></section>
     ${staff.owners ? '<section><h2>Top players by vote</h2><p>Open or close the yearly vote for the top Nordic players.</p><a class="btn" href="#/events/votes?manage">Manage the vote</a><div id="voters"></div></section>' : ''}
     <section><h2>Tournaments coming up</h2>
       ${staff.tournaments.length ? `<ul class="list">${staff.tournaments.map(t => cupRow(t.date < today ? { ...t, note: `${t.note ? `${t.note} · ` : ''}Over, no longer shown` } : t, `<button class="plain" data-uncup="${t.id}" data-name="${esc(t.name)}">Remove<span class="sr"> ${esc(t.name)}</span></button>`)).join('')}</ul>` : '<p class="empty">None added yet.</p>'}
@@ -843,12 +850,14 @@ const pages = {
         ${more(list.length, size, 'Show older')}`; }
   },
 
-  events: (q, part = '') => {
+  events: (q, to = '') => {
+    const tabs = eventTabs(), part = to || tabs[0];
     if (!Object.hasOwn(EVENTS, part)) return missing('That page doesn’t exist.');
+    if (!poll) firstPoll().then(() => { if (voteOpen() && /^#\/events\b/.test(location.hash)) again(); });
     const [name, inside, after] = EVENTS[part], why = LOGIN[q.get('login')];
     return {
-      title: part ? name : 'Events',
-      html: `${head('Events', '', 6)}<div class="wrap"><div class="seg" role="group" aria-label="Show">${Object.entries(EVENTS).map(([to, [label]]) => `<a class="chip" href="#/events${to && `/${to}`}" aria-current="${to === part ? 'page' : 'false'}">${label}</a>`).join('')}</div>
+      title: to ? name : 'Events',
+      html: `${head('Events', '', 6)}<div class="wrap"><div class="seg" role="group" aria-label="Show">${tabs.map(tab => `<a class="chip" href="#/events/${tab}" aria-current="${tab === part ? 'page' : 'false'}">${EVENTS[tab][0]}</a>`).join('')}</div>
         ${why && !session.user ? `<p class="you" role="alert">${why}</p>` : ''}
         ${inside()}</div>`,
       after,
@@ -997,7 +1006,7 @@ const need = name => asks[name] ??= (files[name] = 'loading', json(`data/${name}
 // What this page is still missing. plays.json is only useful together with players.json
 function missingFiles(name, args) {
   const who = id => { const p = byId.get(+id); return !p ? ['players', 'plays'] : p.more ? ['players', 'plays'] : []; };
-  const want = { events: args[0] === 'votes' ? ['players'] : [], leaderboard: ['players', ...new URLSearchParams(location.hash.split('?')[1]).get('by') === 'best' ? ['plays'] : []], feed: ['players', 'firsts', ...feedFilter().pp ? ['plays'] : []], admin: [], feedback: [], map: ['players', 'plays'], player: who(args[0]), compare: args.slice(0, 2).flatMap(who), challenges: ['players', ...myId() ? who(myId()) : []] }[name] ?? (session.user && !byId.has(session.user.id) ? ['players'] : []);
+  const want = { events: (args[0] || eventTabs()[0]) === 'votes' ? ['players'] : [], leaderboard: ['players', ...new URLSearchParams(location.hash.split('?')[1]).get('by') === 'best' ? ['plays'] : []], feed: ['players', 'firsts', ...feedFilter().pp ? ['plays'] : []], admin: [], feedback: [], map: ['players', 'plays'], player: who(args[0]), compare: args.slice(0, 2).flatMap(who), challenges: ['players', ...myId() ? who(myId()) : []] }[name] ?? (session.user && !byId.has(session.user.id) ? ['players'] : []);
   return [...new Set(want)].filter(loading);
 }
 
@@ -1239,7 +1248,8 @@ document.getElementById('theme').addEventListener('click', () => {
 document.querySelector('.skip').addEventListener('click', e => { e.preventDefault(); main.focus(); });
 
 try {
-  [data, weekly, session] = await Promise.all([json('data/nordic.json'), json('data/weekly.json'), json('/api/me').catch(() => session)]);
+  [data, weekly, session] = await Promise.all([json('data/nordic.json'), json('data/weekly.json'), json('/api/me').catch(() => session),
+    Promise.race([firstPoll(), new Promise(r => setTimeout(r, /^#\/events\b/.test(location.hash) ? 2000 : 0))])]); // Events needs it for the order of its tabs
   byId = new Map(data.players.map(p => [p.id, p]));
   plays = new Map(); boards = new Map();
   collect(data.scores, plays, boards);
@@ -1261,6 +1271,6 @@ try {
 
 // The Feed's pp and country lists close on a click elsewhere or Escape
 // Sign-in links come back to the page they were clicked on
-document.addEventListener('click', e => { const a = e.target.closest('a[href^="/api/login"]:not([href="/api/login?to=events"])'); if (a) a.href = `/api/login?to=${encodeURIComponent(location.hash.slice(2).split('?')[0] || 'home')}`; });
+document.addEventListener('click', e => { const a = e.target.closest('a[href^="/api/login"]:not([href="/api/login?to=events/speedmapping"])'); if (a) a.href = `/api/login?to=${encodeURIComponent(location.hash.slice(2).split('?')[0] || 'home')}`; });
 document.addEventListener('click', e => { for (const d of document.querySelectorAll('details.pick[open]')) if (!d.contains(e.target)) d.open = false; });
 document.addEventListener('keydown', e => { const d = e.key === 'Escape' && document.querySelector('details.pick[open]'); if (d) { d.open = false; d.querySelector('summary').focus(); } });
