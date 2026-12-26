@@ -179,7 +179,7 @@ function sortedRows() {
   if (!list.length) return q ? nobody(all.map(r => r.p), note) : `<p class="empty">Nobody ${every ? 'here' : `in ${inCountry(view.country)}`} ${none}.</p>`;
   const map = s => `<a href="#/map/${s.map}">${esc(data.maps[s.map].title)}</a>${s.mods ? ` <span class="soft">+${modLine(s.mods)}</span>` : ''}`;
   return `<p class="soft small">${note}</p><table><thead><tr><th>#</th><th>Player</th>${every ? '<th class="opt">Country</th>' : ''}${best ? '<th class="opt">Map</th>' : ''}<th class="r">${SORTS[view.by]}</th><th class="r opt">${best ? 'Total pp' : 'pp'}</th>${best ? '' : '<th class="r opt">Accuracy</th>'}${best || view.by === 'plays' ? '' : '<th class="r opt">Plays</th>'}</tr></thead><tbody>
-    ${list.slice(0, size).map(r => { const { p } = r; return `<tr class="${rowClass(p, me)}"><td class="pos">${r.i}</td><td>${who(p, marked(p) + phoneFlag(p))}</td>${every ? `<td class="opt">${place(p.country)}</td>` : ''}${best ? `<td class="opt">${map(r.s)}</td>` : ''}<td class="r pp">${value(r)}</td><td class="r opt">${p.pp == null ? '–' : n(p.pp)}</td>${best ? '' : `<td class="r pct opt">${p.acc == null ? '–' : `${p.acc.toFixed(2)}%`}</td>`}${best || view.by === 'plays' ? '' : `<td class="r opt">${p.plays == null ? '–' : n(p.plays)}</td>`}</tr>`; }).join('')}
+    ${list.slice(0, size).map(r => { const { p } = r; return `<tr class="${rowClass(p, me)}"><td class="pos">${r.i}</td><td>${who(p, marked(p) + phoneFlag(p))}${best ? `<p class="ph small">${map(r.s)}</p>` : ''}</td>${every ? `<td class="opt">${place(p.country)}</td>` : ''}${best ? `<td class="opt">${map(r.s)}</td>` : ''}<td class="r pp">${value(r)}</td><td class="r opt">${p.pp == null ? '–' : n(p.pp)}</td>${best ? '' : `<td class="r pct opt">${p.acc == null ? '–' : `${p.acc.toFixed(2)}%`}</td>`}${best || view.by === 'plays' ? '' : `<td class="r opt">${p.plays == null ? '–' : n(p.plays)}</td>`}</tr>`; }).join('')}
     </tbody></table>${more(list.length, size, 'Show more players')}`;
 }
 const board = () => view.by === 'pp' ? rows() : view.by === 'score' ? scoreRows() : sortedRows();
@@ -452,7 +452,9 @@ function showCompletion() {
   if (view.land && !clears) json('data/clears.json').then(d => { clears = unpackClears(d); showCompletion(); jumpToLeft(); }, () => { const list = document.getElementById('land-load'); if (list) list.textContent = 'The maps didn’t load. Refresh the page to try again.'; });
   const y = view.convYear;
   if (y && done.converts?.lists?.includes(y) && !convertMaps[y]) json(`data/converts/${y}.json`).then(d => { convertMaps[y] = unpackClears(d); showCompletion(); jumpToLeft(); }, () => { const list = document.getElementById('conv-load'); if (list) list.textContent = 'The maps didn’t load. Refresh the page to try again.'; });
+  const refocus = holdFocus();
   box.innerHTML = completion();
+  refocus();
 }
 // data/clears.json: every ranked map and which countries cleared it, loaded the first time someone picks a country. Its format is in tools/completion.mjs
 let clears;
@@ -588,18 +590,18 @@ const untilWhen = iso => new Date(iso).toLocaleString('en-GB', { weekday: 'long'
 const pickRow = ([id, name], i) => `<li><span class="nth">${nth(i + 1)}</span>${who(byId.get(id) ?? { id, name, away: true }, APART.has(id) && byId.has(id) ? marked(byId.get(id)) : called(id, name))}<span class="soft small worth">${plural(PICKS - i, 'point')}</span><span class="moves">${[[-1, 'up', 'Move up', !i], [1, 'down', 'Move down', i === picks.length - 1]].map(([by, way, label, off]) => `<button class="fold ${way}" type="button" data-move="${i}" data-by="${by}" aria-label="${label}: ${esc(name)}"${off ? ' disabled' : ''}><span class="caret" aria-hidden="true"></span></button>`).join('')}<button class="plain" type="button" data-unpick="${i}"><span class="word">Remove</span><span class="sr"> ${esc(name)}</span></button></span></li>`;
 // How many specialists have a name so far
 const filled = () => { const some = Object.values(best).filter(x => x.trim()).length; return some ? `${some} of ${Object.keys(specialists).length} filled in` : ''; };
-function pollForm(now) {
+function pollForm(now, miss) {
   if (!session.user) return session.ready ? '<a class="btn main" href="/api/login">Sign in with osu! to vote</a>' + signNote() : '';
   const left = PICKS - picks.length;
   return `<p class="soft small">Pick up to ${PICKS} players, best first. 1st place gives ${PICKS} points, 2nd gives ${PICKS - 1}, and so on. Think of how they played in ${now.year}. ${idle?.[now.year] ? 'Anyone who hasn’t played osu!catch that year can’t be picked. ' : ''}You can’t vote for yourself. Your picks are secret.</p>
     ${picks.length ? `<ol class="ballot">${picks.map(pickRow).join('')}</ol>` : ''}
-    ${left ? `<form id="pick-form"><label for="pick">${picks.length ? `Your ${nth(picks.length + 1)} place` : 'Your 1st place'}</label><div><input id="pick" data-list="voted" autocomplete="off" placeholder="Player name"><button class="btn">Add</button></div></form>` : ''}
+    ${left ? `<form id="pick-form"><label for="pick">${picks.length ? `Your ${nth(picks.length + 1)} place` : 'Your 1st place'}</label><div><input id="pick" data-list="voted" autocomplete="off" placeholder="Player name"${miss ? ' aria-describedby="pick-miss"' : ''}><button class="btn">Add</button></div>${miss ? `<p id="pick-miss" class="miss" role="alert">${miss.html ?? esc(miss)}</p>` : ''}</form>` : ''}
     <details id="specialists"><summary>Specialists (optional) <span class="soft small" id="filled">${filled()}</span></summary><p class="soft small">Name one player for each, or leave out the ones you’re not sure about. The most votes win.</p><div class="fields">${Object.entries(specialists).map(([k, label]) => `<label>${label}<input data-best="${k}" data-list="others" autocomplete="off" maxlength="40" placeholder="Player name" value="${esc(best[k] ?? '')}"></label>`).join('')}</div></details>
     <div class="cast">${castRow(now)}</div>`;
 }
 const castRow = now => {
   const sent = now.mine.length, saved = sameAs(picks, now.mine) && Object.keys(specialists).every(k => (best[k] ?? '').trim() === (now.best[k]?.[1] ?? ''));
-  return `<button class="btn main" type="button" data-cast${saved ? ' disabled' : ''}>${!picks.length && sent ? 'Take back my vote' : sent ? 'Save changes' : 'Send my vote'}</button><span class="soft small">${!saved ? !picks.length && sent ? 'This takes back your specialists too.' : sent ? 'You have changes that aren’t saved.' : 'Not sent yet.' : sent ? 'Your vote is in. You can change it until voting closes.' : ''}</span>`;
+  return `<button class="btn main" type="button" data-cast${saved ? ' disabled' : ''}>${!picks.length && sent ? 'Take back my vote' : sent ? 'Save changes' : 'Send my vote'}</button><span class="soft small" id="cast-said" tabindex="-1">${!saved ? !picks.length && sent ? 'This takes back your specialists too.' : sent ? 'You have changes that aren’t saved.' : 'Not sent yet.' : sent ? 'Your vote is in. You can change it until voting closes.' : ''}</span>`;
 };
 // Someone who isn't part of the vote any more: a few kind words instead of an error
 const missed = id => remembered[id]?.last < poll?.now?.year;
@@ -608,7 +610,8 @@ const still = id => !!idle?.[poll?.now?.year]?.includes(id);
 const whyNot = p => missed(p.id) ? kindWords(p.id) : still(p.id) ? { html: `${esc(p.value)} hasn’t played osu!catch in ${poll.now.year}, so they can’t be picked.` } : null;
 const kindWords = id => ({ html: remembered[id].text.replace('his profile', `<a href="#/player/${id}">his profile</a>`) });
 function castVote() {
-  const now = poll.now, ids = {}, back = !picks.length && now.mine.length;
+  const now = poll.now, ids = {}, back = !picks.length && now.mine.length, waiting = document.getElementById('pick')?.value.trim();
+  if (waiting) return missPick(`“${waiting}” isn’t on your list yet. Press Add first, or empty the box.`); // or they'd think that name counted
   if (!picks.length && !back) return drawPoll('Pick at least one player for the top 10 first.', '', '#pick');
   if (!back) for (const [k, typed] of Object.entries(best)) {
     const name = typed.trim(), same = x => x.toLowerCase() === name.toLowerCase();
@@ -619,26 +622,31 @@ function castVote() {
     if (!id) return drawPoll(`${specialists[k]}: ${same(session.user.name) ? 'you can’t vote for yourself.' : loading('players') ? 'still loading the players. Try again in a moment.' : `“${name}” isn’t in the top ${n(1000)} of a Nordic country. Check the spelling.`}`, '', `[data-best="${k}"]`);
     ids[k] = id;
   }
-  changePoll({ do: 'vote', year: now.year, picks: picks.map(x => x[0]), best: ids }, back ? 'Your vote is taken back.' : '', '.ballot button:not(:disabled), #pick');
+  changePoll({ do: 'vote', year: now.year, picks: picks.map(x => x[0]), best: ids }, back ? 'Your vote is taken back.' : '', back ? '#poll-said' : '#cast-said');
 }
 const pollAdmin = now => `<details id="manage"><summary>Manage the vote</summary><form id="poll-form" class="fields">
     ${now ? '' : `<label>Year<select name="year">${poll.years.map(y => `<option${y === (new Date().getMonth() < 6 ? poll.years[1] : poll.years[0]) ? ' selected' : ''}>${y}</option>`).join('')}</select></label>`}
     <label>Closes, in your own time zone<input name="closes" type="datetime-local" required value="${now ? localTime(now.closes) : ''}"></label>
     <button class="btn main">${now ? 'Save closing time' : 'Open the vote'}</button></form>
     <p class="soft small">${now ? `It closes by itself, and the results show up right away. Admins can’t see them earlier either. <button class="plain" type="button" data-close="${now.year}">Close it now</button>` : 'Only one vote can be open at a time. Opening a year that has results hides them until it closes again, and keeps its votes.'}</p></details>`;
-function drawPoll(error = '', said = '', focus) {
+// miss: what's wrong with the name in the box, said right under it
+const missPick = miss => drawPoll('', '', '#pick', miss);
+function drawPoll(error = '', said = '', focus, miss = '') {
   const box = document.getElementById('poll');
   if (!box) return;
   closeOptions(); // they belong to a text box that is about to be replaced
   const typed = document.getElementById('pick')?.value ?? '', managing = document.getElementById('manage')?.open, special = document.getElementById('specialists')?.open, { now, admin } = poll ?? {};
-  box.innerHTML = `${now ? `<section><h2>Top 10 Nordic players of ${now.year}</h2><p>Voting is open until ${untilWhen(now.closes)}. ${now.votes ? `${plural(now.votes, 'person has', 'people have')} voted.` : 'Nobody has voted yet.'} The results show here when it closes.</p><div class="next">${pollForm(now)}<p class="${error ? 'miss' : 'soft small'}" role="status">${said.html ?? esc(error || said)}</p>${admin ? pollAdmin(now) : ''}</div></section>`
+  box.innerHTML = `${now ? `<section><h2>Top 10 Nordic players of ${now.year}</h2><p>Voting is open until ${untilWhen(now.closes)}. ${now.votes ? `${plural(now.votes, 'person has', 'people have')} voted.` : 'Nobody has voted yet.'} The results show here when it closes.</p><div class="next">${pollForm(now, miss)}<p class="${error ? 'miss' : 'soft small'}" role="status" id="poll-said" tabindex="-1">${said.html ?? esc(error || said)}</p>${admin ? pollAdmin(now) : ''}</div></section>`
     : admin ? `<section><h2>The yearly vote</h2><div class="next"><p>No vote is open right now.</p><p class="${error ? 'miss' : 'soft small'}" role="status">${esc(error || said)}</p>${pollAdmin()}</div></section>` : error ? '<section><h2>The yearly vote</h2><p class="empty" role="alert">The vote didn’t load. Refresh the page to try again.</p></section>' : ''}`;
   if (managing && document.getElementById('manage')) document.getElementById('manage').open = true;
   if (special && document.getElementById('specialists')) document.getElementById('specialists').open = true;
-  if (document.getElementById('pick')) document.getElementById('pick').value = focus === '#pick' ? '' : typed;
+  if (document.getElementById('pick')) document.getElementById('pick').value = typed;
   const list = document.getElementById('tops');
   if (list && list.dataset.done !== JSON.stringify(poll?.done ?? [])) { list.dataset.done = JSON.stringify(poll?.done ?? []); list.innerHTML = topRows(); }
-  if (focus) box.querySelector(focus)?.focus({ preventScroll: true });
+  const to = focus && box.querySelector(focus);
+  if (to?.dataset.best) document.getElementById('specialists').open = true; // a field in a closed section can't get the focus
+  to?.focus({ preventScroll: true });
+  if (miss) document.getElementById('pick-miss')?.scrollIntoView({ block: 'nearest' });
 }
 async function showPoll() {
   const error = await askPoll();
@@ -650,17 +658,18 @@ async function showPoll() {
 async function changePoll(body, said, focus) {
   for (const b of main.querySelectorAll('#poll button')) b.disabled = true;
   const error = await askPoll(body);
-  drawPoll(error, error ? '' : said, focus);
+  drawPoll(error, error ? '' : said, error && body.do === 'vote' ? '[data-cast]' : focus);
 }
 function addPick(name) {
   const same = x => x.toLowerCase() === name.trim().toLowerCase();
-  if (session.user && same(session.user.name)) return drawPoll('You can’t vote for yourself.');
-  if (picks.some(x => same(x[1]))) return drawPoll(`${name.trim()} is on your list already.`);
+  if (session.user && same(session.user.name)) return missPick('You can’t vote for yourself.');
+  if (picks.some(x => same(x[1]))) return missPick(`${name.trim()} is on your list already.`);
   const meant = name.trim() && (LISTS.players().find(o => same(o.value)) ?? closest(LISTS.players(), name)[0]);
-  if (meant && whyNot(meant)) return drawPoll('', whyNot(meant));
+  if (meant && whyNot(meant)) return missPick(whyNot(meant));
   const all = LISTS.voted(), p = all.find(o => o.value.toLowerCase() === name.trim().toLowerCase()) ?? (name.trim() && closest(all, name)[0]);
-  if (!p) return drawPoll(loading('players') ? 'Still loading the players. Try again in a moment.' : name.trim() ? `“${name.trim()}” isn’t in the top ${n(1000)} of a Nordic country. Check the spelling.` : 'Write a player’s name first.');
+  if (!p) return missPick(loading('players') ? 'Still loading the players. Try again in a moment.' : name.trim() ? `“${name.trim()}” isn’t in the top ${n(1000)} of a Nordic country. Check the spelling.` : 'Write a player’s name first.');
   picks = [...picks, [p.id, p.value]];
+  document.getElementById('pick').value = '';
   drawPoll('', '', picks.length < PICKS ? '#pick' : '[data-cast]');
 }
 const tops = () => `<div id="poll"></div><section><h2>Results through the years</h2><ul class="log" id="tops">${topRows()}</ul></section>`;
@@ -723,7 +732,7 @@ async function showSongs() {
 const localTime = iso => { const d = new Date(iso); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); }; // for <input type="datetime-local">
 // only admins and event organizers get this; the server checks it again
 const askingNow = () => vote.people.filter(p => p.removed === 2);
-const roundForm = (now, songs, people, said, runs) => `<details id="manage"><summary>Manage round ${roundNo()}${askingNow().length ? ` · ${askingNow().length} asking to join` : ''}</summary>${askingNow().length ? `<h4>Asking to join</h4><p class="soft small">Not Nordic, and no earlier round. Letting them in counts for this round.</p><ul class="people">${askingNow().map(p => `<li>${userLink(p.id, p.name)}<button class="plain" data-let="${p.id}" data-on="1">Let in<span class="sr"> ${esc(p.name)}</span></button><button class="plain" data-let="${p.id}" data-on="">Say no<span class="sr"> to ${esc(p.name)}</span></button></li>`).join('')}</ul>` : ''}${runs ? `<form id="round-form"><p class="soft small">Only admins and event organizers see this.</p>
+const roundForm = (now, songs, people, said, runs, miss) => `<details id="manage"><summary>Manage round ${roundNo()}${askingNow().length ? ` · ${askingNow().length} asking to join` : ''}</summary>${askingNow().length ? `<h4>Asking to join</h4><p class="soft small">Not Nordic, and no earlier round. Letting them in counts for this round.</p><ul class="people">${askingNow().map(p => `<li>${userLink(p.id, p.name)}<button class="plain" data-let="${p.id}" data-on="1">Let in<span class="sr"> ${esc(p.name)}</span></button><button class="plain" data-let="${p.id}" data-on="">Say no<span class="sr"> to ${esc(p.name)}</span></button></li>`).join('')}</ul>` : ''}${runs ? `<form id="round-form"><p class="soft small">Only admins and event organizers see this.</p>
     <label>Start, in your own time zone<input name="date" type="datetime-local" value="${now.date ? localTime(now.date) : ''}"></label>
     <label class="check"><input name="signups" type="checkbox" ${now.signups ? 'checked' : ''}> Sign-ups are open</label>
     <label class="check"><input name="suggestions" type="checkbox" ${now.suggestions ? 'checked' : ''}> Song suggestions are open</label>
@@ -732,15 +741,15 @@ const roundForm = (now, songs, people, said, runs) => `<details id="manage"><sum
     <p class="soft small">Leave empty until it’s decided. Filling it in closes suggestions and voting.</p>
     <label>Link to the starter file<input name="file" type="url" maxlength="500" autocomplete="off" placeholder="https://" value="${esc(now.file ?? '')}"></label>
     <p class="soft small">The .osz everyone starts from. It shows on this page as soon as you save. Links to files on Discord stop working after a day, so link to the message instead.</p>
-    <button class="btn main">Save round</button><p role="status">${esc(said)}</p></form>` : ''}
-    ${people.length ? `<h4>Who takes part</h4><ul class="people">${people.map(p => `<li>${userLink(p.id, p.name)}${p.removed ? ' <span class="soft small">off the list</span>' : ''}<button class="plain" data-let="${p.id}" data-on="${p.removed ? 1 : ''}">${p.removed ? 'Let back in' : 'Take off'}<span class="sr"> ${esc(p.name)}</span></button></li>`).join('')}</ul>` : runs ? '' : '<p class="soft small">Nobody has joined yet.</p>'}${runs ? finishForms() : ''}</details>`;
-const finishForms = () => `<h4>Finish the round</h4>
-    <form id="look-form"><label>Link to the finished set on osu!<input name="set" type="url" required maxlength="300" autocomplete="off" placeholder="https://osu.ppy.sh/beatmapsets/…" value="${found ? `https://osu.ppy.sh/beatmapsets/${found.set}` : ''}"></label><button class="btn${found ? '' : ' main'}">Look it up</button></form>
+    <button class="btn main">Save round</button>${miss.round ?? `<p role="status">${esc(said)}</p>`}</form>` : ''}
+    ${people.length ? `<h4>Who takes part</h4><ul class="people">${people.map(p => `<li>${userLink(p.id, p.name)}${p.removed ? ' <span class="soft small">off the list</span>' : ''}<button class="plain" data-let="${p.id}" data-on="${p.removed ? 1 : ''}">${p.removed ? 'Let back in' : 'Take off'}<span class="sr"> ${esc(p.name)}</span></button></li>`).join('')}</ul>` : runs ? '' : '<p class="soft small">Nobody has joined yet.</p>'}${runs ? finishForms(miss) : ''}</details>`;
+const finishForms = miss => `<h4>Finish the round</h4>
+    <form id="look-form"><label>Link to the finished set on osu!<input name="set" type="url" required maxlength="300" autocomplete="off" placeholder="https://osu.ppy.sh/beatmapsets/…" value="${found ? `https://osu.ppy.sh/beatmapsets/${found.set}` : ''}"></label><button class="btn${found ? '' : ' main'}">Look it up</button>${miss.look ?? ''}</form>
     ${found ? `<form id="finish-form"><p><b>${esc(found.artist)} – ${esc(found.title)}</b></p><p class="soft small">Check who mapped what. osu! often names the uploader for every difficulty, so some are a guess from the difficulty name.</p>
       <ul>${found.maps.map(m => `<li><label><span>${esc(m.diff)} <span class="soft">${stars(m)}</span></span><select name="${m.id}" required><option value="">Pick a mapper</option>${found.names.map(p => `<option value="${p.id}"${p.id === m.mapper ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label></li>`).join('')}</ul>
-      <p class="soft small">Someone missing? Set them as the difficulty’s mapper on osu!, then look it up again.</p><button class="btn main">Finish round ${roundNo()}</button></form>`
+      <p class="soft small">Someone missing? Set them as the difficulty’s mapper on osu!, then look it up again.</p><button class="btn main">Finish round ${roundNo()}</button>${miss.finish ?? ''}</form>`
     : vote.reopen ? `<p class="soft small">Something wrong with round ${vote.reopen}? <button class="plain" data-reopen="${vote.reopen}">Reopen round ${vote.reopen}</button></p>` : ''}`;
-function drawSongs(error = '', said = '') {
+function drawSongs(error = '', said = '', from = '') {
   const box = document.getElementById('songs');
   if (!box) return;
   const now = vote?.now ?? next;
@@ -759,9 +768,11 @@ function drawSongs(error = '', said = '') {
     <h4 class="gap">${now.voting ? 'Vote for the song' : now.song ? 'How the vote ended' : 'Songs'}</h4><p class="soft small">${now.voting ? `Only people taking part can vote, and votes are anonymous. Vote for as many as you like${now.suggestions ? ', and suggest one of your own' : ''}.` : now.suggestions ? 'Everyone taking part can suggest one song. Voting opens afterwards.' : now.song ? '' : 'Voting is closed.'}</p>
     ${songs.length ? `<ul class="songs">${songs.map(s => `<li><div class="map"><b>${esc(s.artist)} – ${esc(s.title)}</b><p>${s.by_admin ? 'Added' : 'Suggested'} by ${userLink(s.user_id, s.username)}${s.url ? `. <a href="${esc(s.url)}" rel="nofollow noopener">Listen</a>` : ''}${me && (removes || listed && s.user_id === me.id) ? ` <button class="plain" data-drop="${s.id}">Remove<span class="sr"> ${esc(s.title)}</span></button>` : ''}</p>${counts ? `<span class="bar" aria-hidden="true"><i style="width:${s.votes / top * 100}%"></i></span>` : ''}</div>
       ${can ? `<button class="chip" data-vote="${s.id}" aria-pressed="${!!s.voted}" aria-label="${s.voted ? 'Take back your vote for' : 'Vote for'} ${esc(s.title)}, ${plural(s.votes, 'vote')}">${s.voted ? '✓ ' : ''}${plural(s.votes, 'vote')}</button>` : counts ? `<span class="num">${plural(s.votes, 'vote')}</span>` : ''}</li>`).join('')}</ul>` : '<p class="soft">No songs yet.</p>'}`;
-  box.innerHTML = `${round}${quiet && !error ? '' : `<p class="miss" role="alert">${esc(error)}</p>`}
+  // What went wrong shows by the button they pressed: these forms are far down the page
+  const near = error && admin && ['round', 'look', 'finish'].includes(from), miss = `<p class="miss" role="alert">${esc(error)}</p>`;
+  box.innerHTML = `${round}${quiet && !error || near ? '' : miss}
     ${admin || now.suggestions && taking && !mine ? `<form id="song-form"><h4>${admin ? 'Add a song' : 'Suggest a song'}</h4><label>Artist<input name="artist" required maxlength="100" autocomplete="off"></label><label>Title<input name="title" required maxlength="100" autocomplete="off"></label><label>Link to listen (optional)<input name="url" type="url" maxlength="300" placeholder="https://youtu.be/…" autocomplete="off"></label><button class="btn main">${admin ? 'Add song' : 'Suggest song'}</button></form>` : ''}
-    ${removes ? roundForm(now, songs, people.filter(p => p.removed !== 2), said, admin) : ''}`.trim();
+    ${removes ? roundForm(now, songs, people.filter(p => p.removed !== 2), said, admin, near ? { [from]: miss } : {}) : ''}`.trim();
 }
 async function changeSongs(body, focus) {
   const buttons = main.querySelectorAll('#songs button');
@@ -770,10 +781,11 @@ async function changeSongs(body, focus) {
   const typed = [...main.querySelectorAll('#songs form :is(input, select)')].map(i => [i.form.id, i.name, i.value, i.checked]);
   const error = await askSongs(body);
   const moved = roundNo() !== was; // finished or reopened: what was typed belongs to the other round
-  drawSongs(error, error ? '' : body.do === 'round' ? 'Saved. Everyone sees it now.' : body.do === 'finish' && moved ? `Round ${was} is under Earlier rounds now. This is round ${roundNo()}.` : '');
+  drawSongs(error, error ? '' : body.do === 'round' ? 'Saved. Everyone sees it now.' : body.do === 'finish' && moved ? `Round ${was} is under Earlier rounds now. This is round ${roundNo()}.` : '', body.do);
   if (managing && document.getElementById('manage')) document.getElementById('manage').open = true;
   if (!moved) for (const [form, k, v, on] of typed) { const i = (form !== sent || error) && main.querySelector(`#${form} [name="${k}"]`); if (i) { i.value = v; i.checked = on; } } // keep what was being typed
   main.querySelector(focus)?.focus({ preventScroll: true });
+  if (error) main.querySelector('#manage .miss')?.scrollIntoView({ block: 'nearest' }); // the button may be at the very bottom of the screen
 }
 
 // ---------- the Admin page. The server checks every change again (api/admin.js)
@@ -1090,7 +1102,7 @@ const pages = {
     return {
       title: p.name,
       html: `${banner(`<div class="ident"><img src="https://a.ppy.sh/${p.id}" alt="" width="72" height="72"><div><h1>${marked(p)}</h1><p>${place(p.country)}</p></div></div>`, plants([p.country]))}<div class="wrap"><div class="two"><aside class="side-col">
-        <div class="actions"><a class="btn" href="https://osu.ppy.sh/users/${p.id}/fruits">osu! profile</a>${list.length ? '<label class="sr" for="versus">Compare with…</label><input id="versus" data-list="players" placeholder="Compare with…" autocomplete="off">' : ''}</div>
+        <div class="actions"><a class="btn" href="https://osu.ppy.sh/users/${p.id}/fruits">osu! profile</a>${list.length ? '<form id="versus-form"><label class="sr" for="versus">Compare with…</label><input id="versus" data-list="rivals" placeholder="Compare with…" autocomplete="off" required aria-describedby="versus-miss"><p id="versus-miss" class="small" role="status"></p></form>' : ''}</div>
         ${ABOUT[p.id] ? `<p class="about">${ABOUT[p.id]}</p>` : ''}
         <dl class="facts">${Object.entries(facts).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
         ${list.length >= ENOUGH ? playstyle(p, list) + whenSet(list) : ''}
@@ -1235,19 +1247,30 @@ async function sendFeedback(form) {
 
 let lastPath, lastQuery;
 let toLeft = false; // the id of a list to go to: "Maps left" on the home page and the countries and years on Challenges go straight to that list, which may load a moment later
+// Each place in the browser's history keeps how far its lists were opened, so Back returns to the same rows. history.state says which place this is.
+const places = new Map();
+let here;
+const spot = () => ({ pages: view.pages, find: view.find, left: view.left, leftConv: view.leftConv, opened: new Set(view.opened) });
 function render() {
+  const seen = history.state?.at; // set when they have been here before
+  if (!seen && /^#\/challenges\?(?!left$)./.test(location.hash) && lastPath === undefined) toLeft = /[?&]converts=\w+-\d/.test(location.hash) ? 'conv-left' : 'help'; // a shared list opens at the list
   if (location.hash === '#/challenges?left') { toLeft = 'help'; history.replaceState(null, '', '#/challenges'); }
   else if (!/^#\/challenges(\?|$)/.test(location.hash)) toLeft = false;
   for (const [old, now] of [['community', 'feed'], ['tournaments', 'events/tournaments']]) if (location.hash.startsWith(`#/${old}`)) history.replaceState(null, '', location.hash.replace(old, now)); // the pages' old names
   if (/^#\/feed(\?|$)/.test(location.hash)) {
-    if (location.hash === '#/feed' && store.get('feed')) history.replaceState(null, '', `#/feed?${store.get('feed')}`);
+    if (location.hash === '#/feed' && !seen && store.get('feed')) history.replaceState(null, '', `#/feed?${store.get('feed')}`);
     else if (location.hash !== '#/feed') store.set('feed', feedQuery({ ...feedFilter(), month: null }));
   }
-  const [path, query] = location.hash.slice(2).split('?'), at = document.activeElement, link = main.contains(at) && at.getAttribute('href') && { group: at.closest('[role=group]')?.getAttribute('aria-label'), text: at.textContent };
+  const [path, query] = location.hash.slice(2).split('?'), at = document.activeElement, link = main.contains(at) && at.getAttribute('href') && { group: at.closest('[role=group]')?.getAttribute('aria-label'), label: at.getAttribute('aria-label'), text: at.textContent };
   const [name, ...args] = path.split('/');
   const first = lastPath === undefined, moved = path !== lastPath;
+  if (here && seen !== here) places.set(here, { view: spot(), y: places.has(seen) ? null : scrollY }); // after Back or Forward the browser may have scrolled already, so that number can't be trusted
   if (moved || query !== lastQuery) { view.pages = view.left = view.leftConv = 1; view.opened.clear(); }
   if (moved) view.find = '';
+  const back = seen !== here ? places.get(seen) : null;
+  if (back) Object.assign(view, back.view, { opened: new Set(back.view.opened) });
+  if (seen && (back || seen === here)) here = seen;
+  else { here = Date.now() + Math.random(); history.replaceState({ at: here }, ''); }
   lastQuery = query;
   lastPath = path;
   if (name !== 'feedback') cameFrom(path || 'home');
@@ -1261,19 +1284,35 @@ function render() {
   for (const a of document.querySelectorAll('nav a')) a.getAttribute('href') === `#/${part}` ? a.setAttribute('aria-current', part === name ? 'page' : 'true') : a.removeAttribute('aria-current');
   if (moved && !first) { scrollTo(0, 0); const h = main.querySelector('h1'); h.tabIndex = -1; h.focus({ preventScroll: true }); }
   else if (link) { // the same filter button as before, or the list it sits in
-    const a = [...main.querySelectorAll(`[role=group][aria-label="${CSS.escape(link.group ?? '')}"] a`)].find(a => a.textContent === link.text);
+    const a = link.group ? [...main.querySelectorAll(`[role=group][aria-label="${CSS.escape(link.group)}"] a`)].find(a => a.textContent === link.text) : link.label && main.querySelector(`a[aria-label="${CSS.escape(link.label)}"]`);
     (a?.closest('details.pick')?.querySelector('summary') ?? a)?.focus({ preventScroll: true });
   }
   for (const a of main.querySelectorAll('.chips > [aria-current=page], .chips > [aria-pressed=true]')) { const c = a.parentElement; if (c.scrollWidth > c.clientWidth && a.offsetLeft + a.offsetWidth > c.scrollLeft + c.clientWidth) c.scrollLeft = a.offsetLeft - c.offsetLeft - 16; }
   if (page.after) page.after();
+  if (back?.y != null) scrollTo(0, back.y);
 }
 
-// Draws the page again with new data, without losing what someone is typing
+// Remembers what has the focus, and gives back a function that finds it again after that part of the page is drawn anew
+function holdFocus() {
+  const at = document.activeElement;
+  if (!at || at === main || !main.contains(at)) return () => {};
+  const what = el => [el.id, el.getAttribute('href'), el.getAttribute('aria-label') ?? el.textContent].join('\n'), alike = () => [...main.querySelectorAll(at.localName)].filter(el => what(el) === what(at));
+  const nth = alike().indexOf(at), menu = !!at.closest('details.pick[open]');
+  return () => {
+    if (at.isConnected) return;
+    const all = alike(), el = all[nth] ?? all[0];
+    if (!el) return;
+    if (menu) el.closest('details.pick').open = true;
+    if (el.localName === 'h1') el.tabIndex = -1;
+    el.focus({ preventScroll: true });
+  };
+}
+// Draws the page again with new data, without losing what someone is typing or where they are
 function again() {
-  const at = document.activeElement, keep = at?.id && main.contains(at) && 'value' in at && { id: at.id, value: at.value, from: at.selectionStart };
+  const at = document.activeElement, keep = at?.id && main.contains(at) && 'value' in at && { id: at.id, value: at.value, from: at.selectionStart }, refocus = holdFocus();
   render();
   const box = keep && document.getElementById(keep.id);
-  if (!box) return;
+  if (!box) return refocus();
   box.value = keep.value; box.focus({ preventScroll: true }); box.setSelectionRange?.(keep.from, keep.from);
 }
 
@@ -1282,6 +1321,7 @@ const options = document.getElementById('options');
 let asking = null; // the input they are open for
 const LISTS = {
   players: () => data.players.map(p => ({ id: p.id, value: p.name, html: `${flag(p.country)}${esc(p.name)}` })),
+  rivals: () => LISTS.players().filter(o => String(o.id) !== location.hash.split('/')[2]), // on a profile: everyone else
   others: () => LISTS.players().filter(o => o.id !== myId() && !missed(o.id) && !still(o.id)),
   voted: () => LISTS.others().filter(o => !picks?.some(x => x[0] === o.id)),
   songs: () => (vote?.songs ?? []).map(s => { const value = `${s.artist} – ${s.title}`; return { value, html: esc(value) }; }),
@@ -1311,7 +1351,7 @@ function choose(li) {
   closeOptions();
   input.dispatchEvent(new CustomEvent('input', { bubbles: true, detail: 'chosen' }));
 }
-main.addEventListener('focusin', e => { if (e.target.dataset.list) { if (['players', 'voted', 'others'].includes(e.target.dataset.list) && loading('players')) { const box = e.target; need('players').then(() => { if (asking === box) openOptions(box); }); } e.target.setAttribute('role', 'combobox'); e.target.setAttribute('aria-expanded', 'false'); } });
+main.addEventListener('focusin', e => { if (e.target.dataset.list) { if (['players', 'rivals', 'voted', 'others'].includes(e.target.dataset.list) && loading('players')) { const box = e.target; need('players').then(() => { if (asking === box) openOptions(box); }); } e.target.setAttribute('role', 'combobox'); e.target.setAttribute('aria-expanded', 'false'); } });
 main.addEventListener('focusout', closeOptions);
 main.addEventListener('click', e => { if (e.target.dataset.list && asking !== e.target) openOptions(e.target); });
 main.addEventListener('keydown', e => {
@@ -1343,7 +1383,7 @@ async function getLive() {
   if (l.ready && !l.plays) return;
   const first = !live.plays;
   live = l;
-  if (!onFeed()) { if (first) { showAtlas(); showNewest(); } } else if (first) render(); else slideIn();
+  if (!onFeed()) { if (first) { const refocus = holdFocus(); showAtlas(); showNewest(); refocus(); } } else if (first) again(); else slideIn();
 }
 const checkLive = () => { if (onFeed() && !document.hidden && Date.now() - asked >= EVERY - 1e3) getLive().catch(() => {}); };
 
@@ -1421,12 +1461,27 @@ main.addEventListener('input', e => {
   if (e.target.dataset.best) { best[e.target.dataset.best] = value; main.querySelector('.cast').innerHTML = castRow(poll.now); document.getElementById('filled').textContent = filled(); return; }
   if (id === 'pick') { if (e.detail === 'chosen') addPick(value); return; }
   if (id === 'find') { view.find = value; view.pages = 1; document.getElementById('rows').innerHTML = board(); return; }
-  const p = data.players.find(p => p.name.toLowerCase() === value.trim().toLowerCase());
-  if (!p) return;
-  if (id === 'me-name' && e.detail === 'chosen') { location.hash = `#/player/${p.id}`; return; }
-  const self = location.hash.split('/')[2];
-  if (id === 'versus' && String(p.id) !== self) location.hash = `#/compare/${self}/${p.id}`;
+  if (SEARCH[id] && e.detail === 'chosen') findPlayer(id); // not while typing: one name can start with another
 });
+// The boxes that find one player: where each goes, and where it says that nobody matches
+const SEARCH = {
+  'me-name': { miss: 'me-miss', to: p => `#/player/${p.id}` },
+  versus: { miss: 'versus-miss', to: p => `#/compare/${location.hash.split('/')[2]}/${p.id}` },
+};
+function findPlayer(id) {
+  const box = document.getElementById(id), name = box.value.trim(), said = document.getElementById(SEARCH[id].miss);
+  if (!name) return;
+  closeOptions(); // they would cover what it says below
+  if (loading('players')) said.textContent = 'Looking…';
+  // The exact name, or else the first suggestion
+  need('players').then(() => {
+    if (!said.isConnected) return; // they went somewhere else meanwhile
+    const same = o => o.value.toLowerCase() === name.toLowerCase(), found = closest(LISTS[box.dataset.list](), name), own = !found.some(same) && LISTS.players().find(same), p = found.find(same) ?? found[0];
+    if (own) said.textContent = `This is ${own.value}’s profile. Pick someone else to compare with.`;
+    else if (p) location.hash = SEARCH[id].to(p);
+    else said.textContent = files.players === 'failed' ? NOT_LOADED : `“${name}” isn’t in the top ${n(1000)} of a Nordic country. Check the spelling.`;
+  });
+}
 main.addEventListener('submit', e => {
   if (e.target.dataset.range) {
     e.preventDefault();
@@ -1454,18 +1509,8 @@ main.addEventListener('submit', e => {
   if (e.target.id === 'map-form') { e.preventDefault(); changeStaff({ do: 'map', week: latestWeek().key, ...Object.fromEntries(new FormData(e.target)) }, '#map-form input'); return; }
   if (e.target.dataset.server) { e.preventDefault(); changeStaff({ do: 'server', place: e.target.dataset.server, url: e.target.elements.url.value }, `[data-server="${e.target.dataset.server}"] input`); return; }
   if (e.target.id === 'cup-form') { e.preventDefault(); changeStaff({ do: 'tournament', ...Object.fromEntries(new FormData(e.target)) }, '#cup-form input'); return; }
-  if (e.target.id !== 'me-form') return; // not the sign-out form
-  e.preventDefault();
-  const name = document.getElementById('me-name').value.trim(), said = document.getElementById('me-miss');
-  if (!name) return;
-  if (loading('players')) said.textContent = 'Looking…';
-  // The exact name, or else the first suggestion
-  need('players').then(() => {
-    if (!said.isConnected) return; // they went somewhere else meanwhile
-    const found = closest(LISTS.players(), name), p = found.find(o => o.value.toLowerCase() === name.toLowerCase()) ?? found[0];
-    if (p) location.hash = `#/player/${p.id}`;
-    else said.textContent = files.players === 'failed' ? NOT_LOADED : `“${name}” isn’t in the top ${n(1000)} of a Nordic country. Check the spelling.`;
-  });
+  const box = e.target.querySelector('#me-name, #versus'); // not the sign-out form
+  if (box) { e.preventDefault(); findPlayer(box.id); }
 });
 document.getElementById('theme').addEventListener('click', () => {
   const root = document.documentElement;
@@ -1486,7 +1531,7 @@ try {
   render();
   addEventListener('hashchange', render);
   getLive().catch(() => {}).finally(() => { liveTried = true; if (view.by === 'gains' && document.getElementById('rows')) document.getElementById('rows').innerHTML = board(); });
-  json('/api/site').then(s => { applySite(s); if (Object.keys(s.weeks).length && /^#?\/?(challenges)?$/.test(location.hash.replace('#/', '')) && !main.querySelector('input:focus')) render(); }).catch(() => {});
+  json('/api/site').then(s => { applySite(s); if (Object.keys(s.weeks).length && /^#?\/?(challenges)?$/.test(location.hash.replace('#/', '')) && !main.querySelector('input:focus')) again(); }).catch(() => {});
   if (session.user) askStaff().then(() => { if (looksAfter()) document.getElementById('account').insertAdjacentHTML('afterbegin', '<a class="icon" href="#/admin">Admin</a> '); });
   setInterval(checkLive, EVERY);
   addEventListener('hashchange', checkLive);
