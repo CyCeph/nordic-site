@@ -29,7 +29,7 @@ const soon = days => new Date(Date.now() + days * 864e5).toISOString().slice(0, 
 const start = (b = {}) => post(owner, { do: 'open', year, closes: soon(7), ...b });
 
 test('only admins open a vote, for this year or last, and nothing is needed before that', async () => {
-  assert.deepEqual(await get(), { ready: true, admin: false, now: null, done: [] });
+  assert.deepEqual(await get(), { ready: true, admin: false, now: null, done: [], waiting: [] });
   assert.equal((await vote(1, [2])).status, 409);
   await query([["INSERT INTO roles VALUES (300, 'm', 'moderator', 1, '')"], ["INSERT INTO roles VALUES (301, 'o', 'organizer', 1, '')"]]);
   for (const c of [user(1), user(300), user(301)]) for (const b of [{ do: 'open', year, closes: soon(7) }, { do: 'close', year }]) assert.equal((await post(c, b)).status, 403);
@@ -69,15 +69,25 @@ test('closing counts the points, and equal points share a place', async () => {
   await vote(6, [4, 3]); // 2: 10 + 10, 3: 9 + 9, 4: 8 + 10, Cameragod: 9
   assert.equal((await post(owner, { do: 'close', year: year - 1 })).status, 409);
   const r = await post(owner, { do: 'close', year });
-  assert.deepEqual([r.now, r.done], [null, [{ year, votes: 3, top: [[1, 2, 'p2', 20], [2, 3, 'p3', 18], [2, 4, 'p4', 18], [4, 4974088, 'Cameragod', 9]], best: [] }]]);
-  assert.deepEqual((await get()).done, r.done);
+  const result = { year, votes: 3, top: [[1, 2, 'p2', 20], [2, 3, 'p3', 18], [2, 4, 'p4', 18], [4, 4974088, 'Cameragod', 9]], best: [] };
+  assert.deepEqual([r.now, r.done], [null, [{ ...result, hidden: true }]]);
+  // they come out in a video first: until an admin shows them, only admins get them
+  const others = ['', user(1), user(7), user(300), user(301)]; // signed out, a voter, someone else, a moderator, an organizer
+  for (const c of others) { const seen = await get(c); assert.deepEqual([seen.done, seen.waiting], [[], [{ year, votes: 3 }]]); assert.ok(!/p2|Cameragod/.test(JSON.stringify(seen))); }
+  for (const c of others.slice(1)) assert.equal((await post(c, { do: 'show', year })).status, 403);
+  assert.equal((await post('', { do: 'show', year })).status, 401);
+  assert.equal((await post(owner, { do: 'show', year: year - 1 })).status, 409);
+  assert.deepEqual((await post(owner, { do: 'show', year })).done, [result]);
+  for (const c of others) { const seen = await get(c); assert.deepEqual([seen.done, seen.waiting], [[result], []]); }
+  assert.equal((await post(owner, { do: 'show', year })).status, 409); // already done
   assert.equal((await vote(1, [3])).status, 409);
 
   const again = await start(); // opened again: the votes are still there and the results are hidden
   assert.deepEqual([again.now.votes, again.done], [3, []]);
-  await query([['UPDATE settings SET value = ?', soon(-1)]]);
+  assert.equal((await post(owner, { do: 'show', year })).status, 409); // never while it is open
+  await query([["UPDATE settings SET value = ? WHERE key LIKE 'topvote:%'", soon(-1)]]);
   assert.equal((await vote(1, [3])).status, 409); // closes by itself
-  assert.equal((await get()).done[0].votes, 3);
+  assert.deepEqual([(await get()).done, (await get(owner)).done[0].votes, (await get(owner)).done[0].hidden], [[], 3, true]); // and hidden again
 });
 
 test('specialists are optional, follow the same rules, and the most votes win', async () => {
@@ -113,7 +123,7 @@ test('someone who has passed away stays in the vote of that year, and gets kind 
   await openVote(2027);
   for (const r of [await cast(2027, [2, 7297777]), await cast(2027, [2], { hr: 7297777 })]) assert.deepEqual([r.status, r.error.startsWith('Ash passed away in 2026')], [400, true]);
   assert.equal((await cast(2027, [2])).now.votes, 1);
-  assert.deepEqual((await get()).done[0].top, [[1, 7297777, 'Ash Ketchum', 10]]); // the 2026 result stays
+  assert.deepEqual((await get(user(4586304))).done[0].top, [[1, 7297777, 'Ash Ketchum', 10]]); // the 2026 result stays
 });
 
 test('from 2027 on, players who have not played that year can not be picked', async t => {

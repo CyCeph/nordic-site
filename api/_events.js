@@ -43,7 +43,7 @@ export async function body(req, res) {
 
 export const FEED = ['global', 'converts', 'nordic', 'milestones', 'ranked']; // the parts of the Feed admins can turn off
 // What admins set for the whole site: key 'notice', 'feed', 'server:NO', 'block:123', 'week:2026-W52:easy' or 'signup:' and a tournament's name on wyBin ('show' or 'hide'). An empty value takes it away.
-// api/event.js keeps 'round:5' and 'finished:5' in the same table, and api/ballot.js 'topvote:2026'.
+// api/event.js keeps 'round:5' and 'finished:5' in the same table, and api/ballot.js 'topvote:2026' and 'topshown:2026'.
 export const settings = ['SELECT key, value, updated_at FROM settings'];
 export const NORDIC = Object.keys(countries);
 export const PLACES = ['NORDIC', ...NORDIC]; // the Discord servers

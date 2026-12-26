@@ -89,7 +89,7 @@ CREATE TABLE IF NOT EXISTS guests (
 );
 
 -- The yearly vote for the top Nordic players: one list each per year (api/ballot.js, which also makes this table). The website never shows who voted for whom.
--- When a vote closes is in settings: 'topvote:2026'
+-- When a vote closes is in settings: 'topvote:2026', and 'topshown:2026' once everyone may see its results
 CREATE TABLE IF NOT EXISTS ballots (
   year        INTEGER NOT NULL,
   user_id     INTEGER NOT NULL,                -- osu! id

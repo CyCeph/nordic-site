@@ -587,7 +587,7 @@ const PICKS = 10, sameAs = (a, b) => String(a.map(x => x[0])) === String(b.map(x
 async function askPoll(body) {
   try {
     const r = await fetch('/api/ballot', body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), d = await r.json();
-    if (r.ok) { if (!picks || body?.do === 'vote' || d.now?.year !== poll?.now?.year) { picks = d.now?.mine ?? []; best = Object.fromEntries(Object.entries(d.now?.best ?? {}).map(([k, x]) => [k, x[1]])); } poll = d; }
+    if (r.ok) { if (!picks || body?.do === 'vote' || d.now?.year !== poll?.now?.year) { picks = d.now?.mine ?? []; best = Object.fromEntries(Object.entries(d.now?.best ?? {}).map(([k, x]) => [k, x[1]])); } poll = d; watchClosing(); }
     return d.error ?? '';
   } catch { return 'That didn’t go through. Check your connection and try again.'; }
 }
@@ -643,21 +643,23 @@ function castVote() {
   }
   changePoll({ do: 'vote', year: now.year, picks: picks.map(x => x[0]), best: ids }, back ? 'Your vote is taken back.' : '', back ? '#poll-said' : '#cast-said');
 }
+const showButton = year => `<button class="btn main" type="button" data-show="${year}">Show the results to everyone</button>`;
 const pollAdmin = now => `<details id="manage"><summary>Manage the vote</summary><form id="poll-form" class="fields">
     ${now ? '' : `<label>Year<select name="year">${poll.years.map(y => `<option${y === (new Date().getMonth() < 6 ? poll.years[1] : poll.years[0]) ? ' selected' : ''}>${y}</option>`).join('')}</select></label>`}
     <label>Closes, in your own time zone<input name="closes" type="datetime-local" required value="${now ? localTime(now.closes) : ''}"></label>
     <button class="btn main">${now ? 'Save closing time' : 'Open the vote'}</button></form>
-    <p class="soft small">${now ? `It closes by itself, and the results show up right away. Admins can’t see them earlier either. <button class="plain" type="button" data-close="${now.year}">Close it now</button>` : 'Only one vote can be open at a time. Opening a year that has results hides them until it closes again, and keeps its votes.'}</p></details>`;
+    <p class="soft small">${now ? `It closes by itself. After that only admins see the results, until you show them to everyone. <button class="plain" type="button" data-close="${now.year}">Close it now</button>` : 'Only one vote can be open at a time. Opening a year that has results hides them again, and keeps its votes.'}</p></details>`;
 // miss: what's wrong with the name in the box, said right under it
 const missPick = miss => drawPoll('', '', '#pick', miss);
 function drawPoll(error = '', said = '', focus, miss = '') {
   const box = document.getElementById('poll');
   if (!box) return;
   closeOptions(); // they belong to a text box that is about to be replaced
-  const typed = document.getElementById('pick')?.value ?? '', managing = document.getElementById('manage')?.open, special = document.getElementById('specialists')?.open, { now, admin } = poll ?? {}, voting = now && session.user;
+  const typed = document.getElementById('pick')?.value ?? '', managing = document.getElementById('manage')?.open, special = document.getElementById('specialists')?.open, { now, admin, waiting: [waits] = [] } = poll ?? {}, voting = now && session.user;
   if (voting) { restoreDraft(now); keepDraft(now); }
-  box.innerHTML = `${now ? `<section><h2>Top 10 Nordic players of ${now.year}</h2><p>Voting is open until ${untilWhen(now.closes)}. ${now.votes ? `${plural(now.votes, 'person has', 'people have')} voted.` : 'Nobody has voted yet.'} The results show here when it closes.</p><div class="next">${pollForm(now, miss)}<p class="${error ? 'miss' : 'soft small'}" role="status" id="poll-said" tabindex="-1">${said.html ?? esc(error || said)}</p>${admin ? pollAdmin(now) : ''}</div></section>`
-    : admin ? `<section><h2>The yearly vote</h2><div class="next"><p>No vote is open right now.</p><p class="${error ? 'miss' : 'soft small'}" role="status">${esc(error || said)}</p>${pollAdmin()}</div></section>` : error ? '<section><h2>The yearly vote</h2><p class="empty" role="alert">The vote didn’t load. Refresh the page to try again.</p></section>' : ''}`;
+  box.innerHTML = `${now ? `<section><h2>Top 10 Nordic players of ${now.year}</h2><p>Voting is open until ${untilWhen(now.closes)}. ${now.votes ? `${plural(now.votes, 'person has', 'people have')} voted.` : 'Nobody has voted yet.'} The results come out in a video first, and show here after that.</p><div class="next">${pollForm(now, miss)}<p class="${error ? 'miss' : 'soft small'}" role="status" id="poll-said" tabindex="-1">${said.html ?? esc(error || said)}</p>${admin ? pollAdmin(now) : ''}</div></section>`
+    : admin || waits ? `<section><h2>The yearly vote</h2><p id="poll-closed" tabindex="-1">${waits ? `Voting for ${waits.year} has closed. ${plural(waits.votes, 'person', 'people')} voted. ${admin ? 'Only admins can see the results, in the list below.' : `The results come out in a video first, and show here after that. ${esc(said)}`}` : 'No vote is open right now.'}</p>
+      ${admin ? `<div class="next">${waits ? showButton(waits.year) : ''}<p class="${error ? 'miss' : 'soft small'}" role="status" id="poll-said" tabindex="-1">${esc(error || said)}</p>${pollAdmin()}</div>` : error ? `<p class="miss" role="status" id="poll-said" tabindex="-1">${esc(error)}</p>` : ''}</section>` : error ? '<section><h2>The yearly vote</h2><p class="empty" role="alert">The vote didn’t load. Refresh the page to try again.</p></section>' : said ? `<section><h2>The yearly vote</h2><p role="status" id="poll-said" tabindex="-1">${esc(said)}</p></section>` : ''}`;
   if (managing && document.getElementById('manage')) document.getElementById('manage').open = true;
   if (special && document.getElementById('specialists')) document.getElementById('specialists').open = true;
   if (document.getElementById('pick')) document.getElementById('pick').value = typed;
@@ -675,9 +677,25 @@ async function showPoll() {
   const manage = /\?manage$/.test(location.hash) && document.getElementById('manage'); // from the Admin page
   if (manage) { manage.open = true; manage.scrollIntoView(); }
 }
+// A page left open: when the vote closes, say so instead of keeping a form that no longer works, and take down the notice about it (api/_events.js does that for new pages)
+let closing;
+function watchClosing() {
+  clearTimeout(closing);
+  const left = poll?.now && new Date(poll.now.closes) - Date.now();
+  if (poll?.now) closing = setTimeout(voteClosed, left > 0 ? Math.min(left + 1000, 864e5) : 3e4); // past it, but still open: this clock is ahead
+}
+async function voteClosed(pressed = false) {
+  const { now } = poll, unsent = session.user && !sent(now), error = await askPoll();
+  if (error) watchClosing(); // no answer: ask again later
+  else if (!pressed && poll.now?.closes === now.closes) return;
+  if (!poll.now && /#\/events\/votes\b/.test(site.notice?.url)) drawNotice(site = { ...site, notice: null });
+  const focus = pressed || document.getElementById('poll')?.contains(document.activeElement) ? poll.waiting?.length ? '#poll-closed' : '#poll-said' : null;
+  drawPoll(error, error || poll.now ? '' : [!poll.waiting?.length && `Voting for ${now.year} has closed.`, unsent && 'What you hadn’t sent doesn’t count.'].filter(Boolean).join(' '), focus);
+}
 async function changePoll(body, said, focus) {
   for (const b of main.querySelectorAll('#poll button')) b.disabled = true;
   const error = await askPoll(body);
+  if (error === 'Voting has closed.') return voteClosed(true); // from api/ballot.js
   drawPoll(error, error ? '' : said, error && body.do === 'vote' ? '[data-cast]' : focus);
 }
 function addPick(name) {
@@ -694,10 +712,10 @@ function addPick(name) {
 }
 const tops = () => `<div id="poll"></div><section><h2>Results through the years</h2><ul class="log" id="tops">${topRows()}</ul></section>`;
 const votedFor = (id, name) => APART.has(id) && byId.has(id) ? `<a href="#/player/${id}">${marked(byId.get(id))}</a>` : userLink(id, name);
-const topRows = () => [...(poll?.done ?? []).map(d => ({ name: 'Top 10 Nordic players', ...d })), ...topLists].sort((a, b) => b.year - a.year).map(t => logRow(t.year, t.name, t.note,
+const topRows = () => [...(poll?.done ?? []).map(d => ({ name: 'Top 10 Nordic players', note: d.hidden && 'only admins see this', ...d })), ...topLists].sort((a, b) => b.year - a.year).map(t => logRow(t.year, t.name, t.note,
   t.top.filter(x => x[0] === 1).map(([, id, name]) => called(id, name)).join(', '),
   t.top.map(([i, id, name, points]) => [i, (id ? votedFor(id, name) : esc(name)) + (points ? ` <span class="soft small">${plural(points, 'point')}</span>` : '')]),
-  [t.votes && `Counted by this site from ${plural(t.votes, 'vote')}.`, t.url && `<a href="${t.url}">Forum thread</a>`, t.video && `<a href="${t.video}">Results video</a>`],
+  [t.votes && `Counted by this site from ${plural(t.votes, 'vote')}.`, t.url && `<a href="${t.url}">Forum thread</a>`, t.video && `<a href="${t.video}">Results video</a>`, t.hidden && `<button class="plain" type="button" data-show="${t.year}">Show the results to everyone</button>`],
   t.best?.length ? `<h4>Specialists</h4><ul class="special">${t.best.map(([k, votes, won]) => `<li><span class="soft">${specialists[k]}</span><span>${won.map(([id, name]) => votedFor(id, name)).join(', ')} <span class="soft small">${plural(votes, 'vote')}${won.length > 1 ? ' each' : ''}</span></span></li>`).join('')}</ul>` : '')).join('');
 
 const cupRow = (t, end = '', [kind, words] = []) => `<li><div class="map">${/^https:\/\//.test(t.url) ? `<a href="${esc(t.url)}" rel="noopener">${esc(t.name)}</a>` : `<b>${esc(t.name)}</b>`}${kind ? ` <span class="mark ${kind}">${words}</span>` : ''}<p>${esc(t.note)}</p></div><div class="side">${kind ? `${/ongoing|ended/.test(kind) ? 'Started' : 'Starts'} <b>${shortDay(new Date(t.date))}</b>` : shortDay(new Date(t.date))}</div>${end}</li>`;
@@ -1468,7 +1486,8 @@ main.addEventListener('click', e => {
   else if ('cast' in b.dataset) castVote();
   else if (b.dataset.unpick) { picks = picks.filter((_, i) => i !== +b.dataset.unpick); drawPoll('', '', '#pick'); }
   else if (b.dataset.move) { const i = +b.dataset.move, to = i + +b.dataset.by, list = [...picks]; [list[i], list[to]] = [list[to], list[i]]; picks = list; const at = by => `[data-move="${to}"][data-by="${by}"]:not(:disabled)`; drawPoll('', '', at(b.dataset.by)); if (document.activeElement === document.body) main.querySelector(at(-b.dataset.by))?.focus({ preventScroll: true }); }
-  else if (b.dataset.close) { if (confirm(`Close the vote for ${b.dataset.close} and show the results to everyone?`)) changePoll({ do: 'close', year: +b.dataset.close }, `The vote for ${b.dataset.close} is closed. The results are in the list below.`, '#manage summary'); }
+  else if (b.dataset.close) { if (confirm(`Close the vote for ${b.dataset.close}? Only admins see the results until you show them to everyone.`)) changePoll({ do: 'close', year: +b.dataset.close }, `The vote for ${b.dataset.close} is closed.`, '#manage summary'); }
+  else if (b.dataset.show) { if (confirm(`Show the results of the ${b.dataset.show} vote to everyone?`)) changePoll({ do: 'show', year: +b.dataset.show }, `Everyone can see the results for ${b.dataset.show} now.`, '#poll-said'); }
   else if (b.dataset.unmap) changeStaff({ do: 'map', week: latestWeek().key, level: b.dataset.unmap, map: '' }, '#map-form input');
   else if (b.dataset.signup) { if (b.matches('.switch')) b.setAttribute('aria-checked', b.dataset.show); changeStaff({ do: 'signup', slug: b.dataset.signup, show: b.dataset.show === 'true' }, `[data-signup="${CSS.escape(b.dataset.signup)}"]`); }
   else if (b.dataset.uncup) { if (confirm(`Remove ${b.dataset.name}?`)) changeStaff({ do: 'untournament', id: +b.dataset.uncup }, '#cup-form input'); }

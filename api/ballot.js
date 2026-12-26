@@ -2,9 +2,10 @@
 // Anyone signed in can vote: up to 10 players from the Nordics in order, never themselves. 1st gives 10 points, 10th gives 1; equal points share a place.
 // Next to that they can name one player for each specialty (specialists in site/events.js), or skip it. There the most votes win.
 // Until a vote closes, everyone (admins too) only gets how many have voted. Who voted for whom is never sent to anyone else.
+// After that only admins get the results, for the video, until one of them shows them to everyone. The others get { waiting: [{ year, votes }] }.
 // GET ?voters tells admins who has voted and when (the newest vote, open or closed), never for whom.
 // GET gives the open vote with your own list, and the results of closed ones. POST: { do: 'vote', year, picks: [osu! ids, best first], best: { hr: osu! id, … } } (nothing in either takes your vote back),
-// and for admins { do: 'open', year, closes } (also to move the closing time, or to open a closed one again) and { do: 'close', year }
+// and for admins { do: 'open', year, closes } (also to move the closing time, or to open a closed one again) { do: 'close', year } and { do: 'show', year }
 import { askOsu, cookie, json, open, origin } from './_session.js';
 import { NORDIC, body, manages, on, query, roleOf } from './_events.js';
 import { remembered, specialists, topLists } from '../site/events.js';
@@ -13,9 +14,9 @@ export const SIZE = 10;
 // Players from the earlier lists count even when osu! doesn't show their profile any more
 const known = new Map(topLists.flatMap(t => t.top).filter(x => x[1]).map(([, id, name]) => [id, name]).reverse());
 
-// settings: 'topvote:2026' = when it closes
-const kept = ["SELECT key, value FROM settings WHERE key LIKE 'topvote:%'"];
-const save = (year, closes, me, now) => ['INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at', `topvote:${year}`, closes, me.id, now];
+// settings: 'topvote:2026' = when it closes, 'topshown:2026' = '1' once everyone may see the results
+const kept = ["SELECT key, value FROM settings WHERE key LIKE 'topvote:%' OR key LIKE 'topshown:%'"];
+const save = (key, value, me, now) => ['INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at', key, value, me.id, now];
 const make = ['CREATE TABLE IF NOT EXISTS ballots (year INTEGER NOT NULL, user_id INTEGER NOT NULL, picks TEXT NOT NULL, best TEXT NOT NULL DEFAULT \'{}\', voted_at TEXT NOT NULL, PRIMARY KEY (year, user_id))']; // when a vote opens, so there is nothing to set up by hand
 const count = year => ['SELECT count(*) AS n FROM ballots WHERE year = ?', year];
 const mine = (year, id) => ['SELECT picks, best FROM ballots WHERE year = ? AND user_id = ?', year, id];
@@ -29,7 +30,7 @@ const winners = rows => Object.keys(specialists).flatMap(k => { const of = rows.
 const ranked = rows => rows.map(r => [rows.findIndex(x => x.points === r.points) + 1, r.player, r.name, r.points]).filter(r => r[0] <= SIZE);
 
 const read = (rows, now) => {
-  const all = rows.map(r => ({ year: +r.key.slice(8), closes: r.value })).sort((a, b) => b.year - a.year);
+  const all = rows.filter(r => r.key.startsWith('topvote:')).map(r => ({ year: +r.key.slice(8), closes: r.value, shown: rows.some(x => x.key === `topshown:${r.key.slice(8)}` && x.value) })).sort((a, b) => b.year - a.year);
   return { now: all.find(v => v.closes > now), done: all.filter(v => v.closes <= now) };
 };
 
@@ -65,14 +66,15 @@ async function change(b, me, at, now, req) {
     const named = id => [id, found.get(id)?.username ?? known.get(id)];
     return [['INSERT INTO ballots (year, user_id, picks, best, voted_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (year, user_id) DO UPDATE SET picks = excluded.picks, best = excluded.best, voted_at = excluded.voted_at', b.year, me.id, JSON.stringify(ids.map(named)), JSON.stringify(Object.fromEntries(Object.entries(best).map(([k, id]) => [k, named(id)]))), now]];
   }
-  if (!['open', 'close'].includes(b.do)) return [400, 'Unknown action'];
+  if (!['open', 'close', 'show'].includes(b.do)) return [400, 'Unknown action'];
   if (!manages(me.role)) return [403, 'Only admins can open and close the vote.'];
-  if (b.do === 'close') return at.now && b.year === at.now.year ? [save(b.year, now, me, now)] : [409, 'That vote is closed already.'];
+  if (b.do === 'show') return at.done.some(v => v.year === b.year && !v.shown) ? [save(`topshown:${b.year}`, '1', me, now)] : [409, 'There are no hidden results for that year. Reload the page.'];
+  if (b.do === 'close') return at.now && b.year === at.now.year ? [save(`topvote:${b.year}`, now, me, now)] : [409, 'That vote is closed already.'];
   if (!years(now).includes(b.year)) return [400, 'Pick this year or last year.'];
   if (at.now && at.now.year !== b.year) return [409, `Close the vote for ${at.now.year} first.`];
   if (typeof b.closes !== 'string' || !/^20\d\d-\d\d-\d\dT\d\d:\d\d:00\.000Z$/.test(b.closes) || Number.isNaN(Date.parse(b.closes)) || new Date(b.closes).toISOString() !== b.closes) return [400, 'Pick when the vote closes.'];
   if (b.closes <= now) return [400, 'Pick a closing time that hasn’t passed.'];
-  return [make, save(b.year, b.closes, me, now)];
+  return [make, save(`topvote:${b.year}`, b.closes, me, now), save(`topshown:${b.year}`, '', me, now)]; // opened again: hidden again
 }
 async function voters(year) {
   const [rows] = await query([['SELECT user_id AS id, voted_at AS at FROM ballots WHERE year = ? ORDER BY voted_at DESC, user_id', year]]);
@@ -105,9 +107,10 @@ export default async function handler(req, res) {
     const asks = [...at.now ? [count(at.now.year), mine(at.now.year, me?.id ?? 0)] : [], ...at.done.flatMap(v => [count(v.year), points(v.year), firsts(v.year)])];
     const got = asks.length ? await query(asks) : [], own = at.now && got.splice(0, 2);
     const admin = !!me && manages(role);
+    const done = at.done.map((v, i) => ({ year: v.year, votes: got[i * 3][0].n, top: ranked(got[i * 3 + 1]), best: winners(got[i * 3 + 2]), ...!v.shown && { hidden: true } })).filter(v => v.votes);
     json(res, 200, { ready: true, admin, ...admin && { years: years(now) },
-      now: at.now ? { ...at.now, votes: own[0][0].n, mine: own[1][0] ? JSON.parse(own[1][0].picks) : [], best: own[1][0] ? JSON.parse(own[1][0].best) : {} } : null,
-      done: at.done.map((v, i) => ({ year: v.year, votes: got[i * 3][0].n, top: ranked(got[i * 3 + 1]), best: winners(got[i * 3 + 2]) })).filter(v => v.votes) });
+      now: at.now ? { year: at.now.year, closes: at.now.closes, votes: own[0][0].n, mine: own[1][0] ? JSON.parse(own[1][0].picks) : [], best: own[1][0] ? JSON.parse(own[1][0].best) : {} } : null,
+      done: done.filter(v => admin || !v.hidden), waiting: done.filter(v => v.hidden).map(({ year, votes }) => ({ year, votes })) });
   } catch (e) {
     console.error(e);
     json(res, 502, { ready: true, error: 'That didn’t go through. Try again in a minute.' });
