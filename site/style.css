@@ -249,7 +249,12 @@ tbody tr.me { background: var(--you); }
 .when span { padding-top: .3rem; color: var(--soft); }
 @media (max-width: 350px) { .when { gap: .15rem; } .when li { font-size: .75rem; } .style div { gap: .75rem; } }
 #m-next, #m-farm { margin-top: 1rem; }
-#m-next .picks, #m-farm .picks { margin-top: .75rem; }
+.modbar { display: flex; gap: .375rem; margin-top: .75rem; }
+.modbar .chip { padding-inline: .75rem; }
+.modbar i { width: .7rem; height: .7rem; border-radius: 50%; }
+.modbar [aria-pressed=true] i { box-shadow: 0 0 0 2px var(--on-action); }
+@media (max-width: 560px) { .modbar { gap: .25rem; } .modbar .chip { flex: 1 1 0; min-width: 0; flex-direction: column; gap: .2rem; padding: .4rem 0; font-size: .875rem; } }
+#m-next .picks, #m-farm .picks { margin-top: .375rem; }
 #m-next > p:first-child, #m-farm > p:first-child { color: var(--soft); max-width: 65ch; }
 .back { display: inline-block; margin-top: 1.5rem; }
 

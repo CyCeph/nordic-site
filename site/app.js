@@ -199,7 +199,7 @@ function youBar() {
 const split = mods => mods.match(/../g) ?? [];
 const TRY = {
   type: ['Maps', { all: ['All maps'], catch: ['Specifics', m => !m.convert], convert: ['Converts', m => m.convert] }],
-  mods: ['Mods', { all: ['Any mods'], none: ['No mods', m => noMod(m.mods)], ...Object.fromEntries(['HD', 'HR', 'DT', 'EZ', 'HDHR', 'HDDT', 'EZDT'].map(x => [x, [x, m => plainMods(m.mods) === x]])) }],
+  mods: ['Mods'], // a row of buttons, see modBar
   sr: ['Stars', { all: ['Any stars'], low: ['Under 4 stars', m => m.sr < 4], mid: ['4 to 6 stars', m => m.sr >= 4 && m.sr <= 6], high: ['6 to 8 stars', m => m.sr >= 6 && m.sr <= 8], top: ['Over 8 stars', m => m.sr > 8] }],
   len: ['Length', { all: ['Any length'], short: ['Under 1:30', m => m.len < 90], mid: ['1:30 to 3:00', m => m.len >= 90 && m.len <= 180], long: ['Over 3:00', m => m.len > 180] }],
   ar: ['AR', { all: ['Any AR'], low: ['Under AR 9', m => m.ar < 9], mid: ['AR 9 to 9.5', m => m.ar >= 9 && m.ar <= 9.5], high: ['Over AR 9.5', m => m.ar > 9.5] }],
@@ -213,17 +213,22 @@ const OWN = {
 };
 const ownRange = k => { const [from, to] = view.own[k], { show, of, unit, end } = OWN[k];
   return [`${from == null ? `Up to ${unit}${show(to)}` : to == null ? `From ${unit}${show(from)}` : `${unit}${show(from)}${from === to ? '' : ` to ${show(to)}`}`}${end}`, m => of(m) >= (from ?? 0) && of(m) <= (to ?? Infinity)]; };
-const tryNow = k => view.try[k] === 'own' ? ownRange(k) : TRY[k][1][view.try[k]];
+const tryNow = k => k === 'mods' ? [, view.try.mods === 'all' ? null : m => (plainMods(m.mods) || 'NM') === view.try.mods] : view.try[k] === 'own' ? ownRange(k) : TRY[k][1][view.try[k]];
 const ownForm = k => { const on = view.try[k] === 'own', { hints, show } = OWN[k], box = (name, x, hint) => `<label>${name}<input name="${name.toLowerCase()}" value="${on && x != null ? show(x) : ''}" placeholder="${hint}" autocomplete="off"${k === 'len' ? '' : ' inputmode="decimal"'}></label>`;
   return `<button class="chip" type="button" data-own="${k}" aria-pressed="${on}" aria-expanded="${on}">Custom</button><form class="own" data-range="${k}"${on ? '' : ' hidden'}>${box('From', view.own[k][0], hints[0])}${box('To', view.own[k][1], hints[1])}<button class="btn">Use</button></form>`; };
-const tryPicks = keys => `<div class="picks">${keys.map(k => { const [label, options] = TRY[k], now = view.try[k]; return pick(label, tryNow(k)[0], [...Object.entries(options).map(([v, [text]]) => `<button class="chip" type="button" data-try="${k}" data-value="${v}" aria-pressed="${v === now}">${text}</button>`), ...OWN[k] ? [ownForm(k)] : []], now !== 'all'); }).join('')}</div>`;
+// The mods together are one combo: HD and HR on means HDHR and nothing else. None on means any mods
+const MODS = { NM: 'No mods', HD: 'Hidden', HR: 'Hard Rock', DT: 'Double Time', FL: 'Flashlight', EZ: 'Easy', HT: 'Half Time' }, CLASH = { HR: 'EZ', EZ: 'HR', DT: 'HT', HT: 'DT' };
+const modsOn = () => view.try.mods === 'all' ? [] : split(view.try.mods);
+const flipMod = x => { const on = modsOn(); return (on.includes(x) ? on.filter(y => y !== x) : x === 'NM' ? ['NM'] : [...on.filter(y => y !== 'NM' && y !== CLASH[x]), x]).join(''); };
+const modBar = () => `<div class="modbar" role="group" aria-label="Mods">${Object.entries(MODS).map(([x, name]) => `<button class="chip" type="button" data-mod="${x}" aria-pressed="${modsOn().includes(x)}" aria-label="${name}" title="${name}"><i style="background:${paint(x === 'NM' ? 'No mods' : x)}"></i>${x}</button>`).join('')}</div>`;
+const tryPicks = keys => `${modBar()}<div class="picks">${keys.filter(k => k !== 'mods').map(k => { const [label, options] = TRY[k], now = view.try[k]; return pick(label, tryNow(k)[0], [...Object.entries(options).map(([v, [text]]) => `<button class="chip" type="button" data-try="${k}" data-value="${v}" aria-pressed="${v === now}">${text}</button>`), ...OWN[k] ? [ownForm(k)] : []], now !== 'all'); }).join('')}</div>`;
 const fits = (keys, m) => keys.every(k => { const test = tryNow(k)[1]; return !test || test(m); });
 const filtered = keys => keys.some(k => view.try[k] !== 'all');
-const setTry = (k, value) => {
+const setTry = (k, value, mod) => {
   view.try[k] = value; view.opened.delete('next'); view.opened.delete('farm');
   const p = byId.get(+location.hash.split('/')[2]);
   main.querySelector('#m-next').innerHTML = nextUp(p); showNextUp(p); main.querySelector('#farm-picks').innerHTML = tryPicks(Object.keys(TRY)); showFarmPicks(p);
-  main.querySelector(`#m-${view.maps} summary[aria-label^="${TRY[k][0]}:"]`)?.focus({ preventScroll: true });
+  main.querySelector(k === 'mods' ? `#m-${view.maps} [data-mod="${mod}"]` : `#m-${view.maps} summary[aria-label^="${TRY[k][0]}:"]`)?.focus({ preventScroll: true });
 };
 const arText = ar => ar == null ? '' : `, AR ${+ar.toFixed(1)}`;
 // A map with mods on: the plain ones (NF, SD, PF and so on) change nothing here
@@ -1402,6 +1407,7 @@ main.addEventListener('click', e => {
   else if ('listed' in b.dataset) setListed(b);
   else if (b.dataset.reveal) { view.opened.add(b.dataset.reveal); const list = b.previousElementSibling, first = list.querySelector('[hidden]'); for (const row of list.querySelectorAll('[hidden]')) row.hidden = false; b.remove(); first?.querySelector('a')?.focus({ preventScroll: true }); }
   else if ('more' in b.dataset) { view.pages++; render(); main.querySelector('[data-more]')?.focus({ preventScroll: true }); }
+  else if (b.dataset.mod) setTry('mods', modLine(flipMod(b.dataset.mod)) || 'all', b.dataset.mod);
   else if (b.dataset.try) setTry(b.dataset.try, b.dataset.value);
   else if (b.dataset.own) { const f = b.nextElementSibling; f.hidden = !f.hidden; b.setAttribute('aria-expanded', !f.hidden); if (!f.hidden) f.elements.from.focus(); }
   else if (b.dataset.maps) { view.maps = b.dataset.maps; for (const x of main.querySelectorAll('[data-maps]')) { x.setAttribute('aria-pressed', x === b); main.querySelector(`#m-${x.dataset.maps}`).hidden = x !== b; } showFarmPicks(byId.get(+location.hash.split('/')[2])); }
