@@ -4,7 +4,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { cookie, json, open, seal, setCookie } from './_session.js';
 import { NORDIC, body, on, query } from './_events.js';
 
-const SAVE = 'INSERT INTO members (user_id, country, listed, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id) DO';
+const SAVE = 'INSERT INTO members (user_id, username, country, listed, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id) DO';
 
 export const make = ['CREATE TABLE IF NOT EXISTS guests (user_id INTEGER PRIMARY KEY, username TEXT NOT NULL, country TEXT NOT NULL, first_seen TEXT NOT NULL)']; // so there is nothing to set up by hand
 
@@ -13,7 +13,7 @@ export async function join({ id, name, country }) {
   if (!on() || !country) return;
   try {
     if (!NORDIC.includes(country)) { await query([make, ['INSERT INTO guests (user_id, username, country, first_seen) VALUES (?, ?, ?, ?) ON CONFLICT (user_id) DO NOTHING', id, name, country, new Date().toISOString()]]); return null; }
-    const [, rows] = await query([[`${SAVE} NOTHING`, id, country, 1, new Date().toISOString()], ['SELECT listed FROM members WHERE user_id = ?', id]]);
+    const [, rows] = await query([[`${SAVE} NOTHING`, id, name, country, 1, new Date().toISOString()], ['SELECT listed FROM members WHERE user_id = ?', id]]);
     return !!rows[0].listed;
   } catch (e) { console.error('Could not save the sign-in:', e.message); }
 }
@@ -37,7 +37,7 @@ export default async function handler(req, res) {
     if (!b) return;
     if (typeof b.on !== 'boolean') return json(res, 400, { error: 'Send on: true or false' });
     if (!NORDIC.includes(me.country)) return json(res, 403, { error: 'Only for Nordic players' });
-    await query([[`${SAVE} UPDATE SET listed = excluded.listed, updated_at = excluded.updated_at`, me.id, me.country, +b.on, new Date().toISOString()]]);
+    await query([[`${SAVE} UPDATE SET listed = excluded.listed, updated_at = excluded.updated_at`, me.id, me.name, me.country, +b.on, new Date().toISOString()]]);
     remember(req, res, me, b.on);
     json(res, 200, { on: b.on });
   } catch (e) {

@@ -1,4 +1,4 @@
-// Signed cookies. The only things kept on the server about a sign-in are the osu! id and country, and for players outside the Nordics also their name (api/members.js).
+// Signed cookies. The only things kept on the server about a sign-in are the osu! id, name and country (api/members.js).
 import { createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
 
 const key = () => {

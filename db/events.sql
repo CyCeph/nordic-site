@@ -76,7 +76,8 @@ CREATE TABLE members (
   user_id     INTEGER PRIMARY KEY,             -- osu! id
   country     TEXT    NOT NULL,
   listed      INTEGER NOT NULL DEFAULT 1,      -- 0 = they asked us to leave their plays out
-  updated_at  TEXT    NOT NULL                 -- ISO 8601 UTC
+  updated_at  TEXT    NOT NULL,                -- ISO 8601 UTC
+  username    TEXT    NOT NULL DEFAULT ''      -- as it was when they were saved
 );
 
 -- Players from other countries who signed in, only to see who uses the site (api/members.js, which also makes this table)
