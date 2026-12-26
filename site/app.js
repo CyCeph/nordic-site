@@ -1046,11 +1046,14 @@ const pages = {
     const monthName = k => { const d = new Date(+k.slice(0, 4), +k.slice(5) - 1, 1); return [d.toLocaleDateString('en-GB', { month: 'long' }), d.getFullYear() !== today.getFullYear() && d.getFullYear()]; };
     // One row per month with an arrow; the open month's events go right under its row
     const monthRow = (k, inside) => { const c = counts[k] ?? 0, label = `${monthName(k).filter(Boolean).join(' ')}`;
-      if (!c) return `<li class="mrow none"><span>${label}</span><span class="count">Nothing</span></li>`;
+      if (!c) return `<li class="mrow none"><span>${label}</span><span class="count">${busy ? 'Loading…' : failed ? 'Didn’t load' : 'Nothing'}</span></li>`;
       const open = k === month;
       return `<li class="mrow${open ? ' open' : ''}"><a href="#/feed?${feedQuery({ show, pp, span, country, month: open ? null : k })}" aria-expanded="${open}"><span class="caret" aria-hidden="true"></span><b>${label}</b><span class="count">${n(c)}</span></a>${open ? `<div class="mbody">${inside}</div>` : ''}</li>`; };
     const line = (label, links) => `<div class="chips" role="group" aria-label="${label}">${links.join('')}</div>`;
-    const busy = ['firsts', 'players', ...pp ? ['plays'] : []].some(loading), failed = files.firsts === 'failed' && (show === 'global' || show === 'nordic');
+    // Only what this list is made of counts as missing. Newly ranked comes with the first file
+    const parts = { milestones: ['live'], ranked: [], plays: ['live', 'players'], global: ['firsts', 'players'], nordic: ['firsts', 'players'], all: ['live', 'firsts', 'players'] }[show].concat(pp && show !== 'milestones' && show !== 'ranked' ? 'plays' : []);
+    const stateOf = f => f !== 'live' ? files[f] : live.plays || liveTried && live.off ? 'ready' : liveTried ? 'failed' : 'loading';
+    const busy = parts.some(f => !['ready', 'failed'].includes(stateOf(f))), failed = !busy && parts.some(f => stateOf(f) === 'failed'), some = list.length || marks.length || Object.keys(counts).length;
     const blurb = { global: 'First places on osu!’s own leaderboards, checked a few times a day.', nordic: 'The highest pp on a map among the top plays we collect.', milestones: 'Milestones are kept for 30 days.' }[show];
     return {
       title: 'Feed',
@@ -1058,11 +1061,13 @@ const pages = {
         ${line('Show', feedKinds().map(([k, label]) => link(label, { show: k, ...['milestones', 'ranked'].includes(k) && { pp: 0 }, ...k === 'ranked' && { country: 'all' } }, k === show)))}
         <div class="picks">${['milestones', 'ranked'].includes(show) ? '' : pick('pp', pp ? `${n(pp)}+ pp` : 'Any pp', PPS.map(x => link(x ? `${n(x)}+ pp` : 'Any pp', { pp: x }, x === pp)), pp > 0)}
         ${pick('Time', SPANS[span][0], Object.entries(SPANS).map(([k, [label]]) => link(label, { span: k }, k === span)), span !== 'month')}
-        ${show === 'ranked' ? '' : pick('Country', country === 'all' ? 'All countries' : place(country), [link('All countries', { country: 'all' }, country === 'all'), ...lands().map(c => link(place(c), { country: c }, country === c))], country !== 'all')}</div></div>
+        ${show === 'ranked' ? '' : pick('Country', country === 'all' ? 'All countries' : place(country), [link('All countries', { country: 'all' }, country === 'all'), ...lands().map(c => link(place(c), { country: c }, country === c))], country !== 'all')}
+        ${pp || span !== 'month' || country !== 'all' ? `<a class="clear" href="#/feed?${feedQuery({ show, country: 'all' }) || 'show=all'}">Clear filters</a>` : ''}</div></div>
+        ${failed && (some || months.length) ? '<p class="soft partly" role="status">Some of the Feed didn’t load. Refresh the page to try again.</p>' : ''}
         ${months.length ? `<div role="group" aria-label="Months"><ul class="mlist">${months.map(k => monthRow(k, k === month ? body() : "")).join('')}</ul></div>` : body()}</div>`,
     };
     function body() { return `${marks.length ? `<section><h2>Milestones</h2><ul class="list">${marks.map(mark).join('')}</ul></section>` : ''}
-        ${list.length ? [...days].map(([d, l]) => `<section><h2>${d}</h2><ul class="list">${l.map(s => s.ranked ? stat(s) : s.many ? group(s) : item(s)).join('')}</ul></section>`).join('') : marks.length ? '' : `<p class="empty">${failed ? NOT_LOADED : busy ? 'Loading…' : `Nothing here${days30 ? ` in the ${SPANS[span][0].toLowerCase()}` : ' yet'}. Try another filter.`}</p>`}
+        ${list.length ? [...days].map(([d, l]) => `<section><h2>${d}</h2><ul class="list">${l.map(s => s.ranked ? stat(s) : s.many ? group(s) : item(s)).join('')}</ul></section>`).join('') : marks.length ? '' : `<p class="empty">${busy ? 'Loading…' : failed ? 'The Feed didn’t load. Refresh the page to try again.' : `Nothing here${days30 ? ` in the ${SPANS[span][0].toLowerCase()}` : ' yet'}. Try another filter.`}</p>`}
         ${more(list.length, size, 'Show older')}`; }
   },
 
@@ -1206,8 +1211,8 @@ async function setListed(b) {
 const PPS = [0, 300, 500, 700, 1000];
 const SPANS = { week: ['Past week', 7], month: ['Past month', 30], year: ['Past year', 365], all: ['All time', 0] };
 const feedKinds = () => Object.entries({ all: 'Everything', plays: 'Top plays', global: 'Global #1s', nordic: 'Nordic #1s', milestones: 'Milestones', ranked: 'Newly ranked' }).filter(([k]) => !site.feedOff.includes(k));
-function feedFilter() {
-  const q = new URLSearchParams(location.hash.split('?')[1]), pick = (v, all, first) => all.includes(v) ? v : first;
+function feedFilter(hash = location.hash) {
+  const q = new URLSearchParams(hash.split('?')[1]), pick = (v, all, first) => all.includes(v) ? v : first;
   return { show: pick(q.get('show'), feedKinds().map(([k]) => k), 'all'), pp: pick(+q.get('pp'), PPS, 0), span: pick(q.get('span'), Object.keys(SPANS), 'month'), month: /^20\d\d-(0[1-9]|1[0-2])$/.test(q.get('month')) ? q.get('month') : null, country: pick(q.get('country'), Object.keys(COUNTRY), 'all') };
 }
 const feedQuery = ({ show, pp, span = 'month', month, country }) => new URLSearchParams({ ...show !== 'all' && { show }, ...pp && { pp }, ...span !== 'month' && { span }, ...span === 'year' && month && { month }, ...country !== 'all' && { country } }).toString();
@@ -1270,11 +1275,8 @@ function render() {
   if (location.hash === '#/challenges?left') { toLeft = 'help'; history.replaceState(null, '', '#/challenges'); }
   else if (!/^#\/challenges(\?|$)/.test(location.hash)) toLeft = false;
   for (const [old, now] of [['community', 'feed'], ['tournaments', 'events/tournaments']]) if (location.hash.startsWith(`#/${old}`)) history.replaceState(null, '', location.hash.replace(old, now)); // the pages' old names
-  if (/^#\/feed(\?|$)/.test(location.hash)) {
-    if (location.hash === '#/feed' && !seen && store.get('feed')) history.replaceState(null, '', `#/feed?${store.get('feed')}`);
-    else if (location.hash !== '#/feed') store.set('feed', feedQuery({ ...feedFilter(), month: null }));
-  }
-  const [path, query] = location.hash.slice(2).split('?'), at = document.activeElement, link = main.contains(at) && at.getAttribute('href') && { group: at.closest('[role=group]')?.getAttribute('aria-label'), label: at.getAttribute('aria-label'), text: at.textContent };
+  if (location.hash === '#/feed' && !seen && store.get('feed')) history.replaceState(null, '', `#/feed?${store.get('feed')}`);
+  const [path, query] = location.hash.slice(2).split('?'), at = document.activeElement, link = main.contains(at) && at.getAttribute('href') && { group: at.closest('[role=group]')?.getAttribute('aria-label'), label: at.getAttribute('aria-label'), text: at.textContent, clear: at.matches('.clear') };
   const [name, ...args] = path.split('/');
   const first = lastPath === undefined, moved = path !== lastPath;
   if (here && seen !== here) places.set(here, { view: spot(), y: places.has(seen) ? null : scrollY }); // after Back or Forward the browser may have scrolled already, so that number can't be trusted
@@ -1297,7 +1299,7 @@ function render() {
   for (const a of document.querySelectorAll('nav a')) a.getAttribute('href') === `#/${part}` ? a.setAttribute('aria-current', part === name ? 'page' : 'true') : a.removeAttribute('aria-current');
   if (moved && !first) { scrollTo(0, 0); const h = main.querySelector('h1'); h.tabIndex = -1; h.focus({ preventScroll: true }); }
   else if (link) { // the same filter button as before, or the list it sits in
-    const a = link.group ? [...main.querySelectorAll(`[role=group][aria-label="${CSS.escape(link.group)}"] a`)].find(a => a.textContent === link.text) : link.label && main.querySelector(`a[aria-label="${CSS.escape(link.label)}"]`);
+    const a = link.group ? [...main.querySelectorAll(`[role=group][aria-label="${CSS.escape(link.group)}"] a`)].find(a => a.textContent === link.text) : link.clear ? main.querySelector('.filters [aria-current=page]') : link.label && main.querySelector(`a[aria-label="${CSS.escape(link.label)}"]`);
     (a?.closest('details.pick')?.querySelector('summary') ?? a)?.focus({ preventScroll: true });
   }
   for (const a of main.querySelectorAll('.chips > [aria-current=page], .chips > [aria-pressed=true]')) { const c = a.parentElement; if (c.scrollWidth > c.clientWidth && a.offsetLeft + a.offsetWidth > c.scrollLeft + c.clientWidth) c.scrollLeft = a.offsetLeft - c.offsetLeft - 16; }
@@ -1395,7 +1397,7 @@ async function getLive() {
   const l = await json('/api/live', { cache: 'no-store' }); // past the browser's copy; the host's shared one still spares the database
   if (l.ready && !l.plays) return;
   const first = !live.plays;
-  live = l;
+  live = { ...l, off: !l.ready }; // off: this host has no live feed, which is not an error
   if (!onFeed()) { if (first) { const refocus = holdFocus(); showAtlas(); showNewest(); refocus(); } } else if (first) again(); else slideIn();
 }
 const checkLive = () => { if (onFeed() && !document.hidden && Date.now() - asked >= EVERY - 1e3) getLive().catch(() => {}); };
@@ -1411,7 +1413,7 @@ function slideIn() {
   const fresh = added.filter(li => when(li) > had.get(isMark(li)).newest);
   if (!added.length) return;
   // Keep the rows already there, what has focus, and the reader's place on the page
-  const focus = document.activeElement, at = focus?.classList.contains('chip') ? `.chip[href="${focus.getAttribute('href')}"]` : 'more' in (focus?.dataset ?? {}) ? '[data-more]' : focus?.dataset?.diffs ? `[data-diffs="${focus.dataset.diffs}"]` : null;
+  const focus = document.activeElement, at = focus?.matches('.chip, .clear') ? `.${focus.matches('.clear') ? 'clear' : 'chip'}[href="${focus.getAttribute('href')}"]` : 'more' in (focus?.dataset ?? {}) ? '[data-more]' : focus?.dataset?.diffs ? `[data-diffs="${focus.dataset.diffs}"]` : null;
   const anchor = rows().find(li => li.getBoundingClientRect().top >= 0), top = anchor?.getBoundingClientRect().top;
   const inView = li => had.get(isMark(li)).top >= 0; // its list starts on screen; otherwise the reader has scrolled past it
   for (const li of next.content.querySelectorAll('li[data-key]')) if (old.has(li.dataset.key)) { const row = old.get(li.dataset.key); row.classList.remove('fresh'); li.replaceWith(row); } // or it would flash again
@@ -1431,6 +1433,8 @@ function slideIn() {
   if (fresh.length) document.getElementById('news').textContent = fresh.length === 1 ? `New ${isMark(fresh[0]) ? 'milestone' : 'score'}: ${fresh[0].querySelector('.map').innerText}` : `${fresh.length} new in the Feed`;
 }
 
+// The Feed remembers the filters someone picks, not the ones in a link they were sent
+main.addEventListener('click', e => { const a = e.target.closest('.filters a[href^="#/feed?"]'); if (a) store.set('feed', feedQuery({ ...feedFilter(a.hash), month: null })); });
 main.addEventListener('click', e => {
   const jump = e.target.closest('a[data-jump]:not([aria-current])');
   if (jump && !(e.ctrlKey || e.metaKey || e.shiftKey)) toLeft = jump.dataset.jump;
@@ -1543,7 +1547,7 @@ try {
   document.getElementById('feedback').hidden = !session.feedback;
   render();
   addEventListener('hashchange', render);
-  getLive().catch(() => {}).finally(() => { liveTried = true; if (view.by === 'gains' && document.getElementById('rows')) document.getElementById('rows').innerHTML = board(); });
+  getLive().catch(() => {}).finally(() => { liveTried = true; if (onFeed() && !live.plays) again(); if (view.by === 'gains' && document.getElementById('rows')) document.getElementById('rows').innerHTML = board(); });
   json('/api/site').then(s => { applySite(s); if (Object.keys(s.weeks).length && /^#?\/?(challenges)?$/.test(location.hash.replace('#/', '')) && !main.querySelector('input:focus')) again(); }).catch(() => {});
   if (session.user) askStaff().then(() => { if (looksAfter()) document.getElementById('account').insertAdjacentHTML('afterbegin', '<a class="icon" href="#/admin">Admin</a> '); });
   setInterval(checkLive, EVERY);

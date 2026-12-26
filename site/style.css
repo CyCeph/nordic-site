@@ -432,6 +432,11 @@ h4 { margin: 0; font-size: 1rem; font-weight: 700; }
 .filters .chips { flex: 0 1 auto; min-width: 0; }
 .picks { display: flex; flex-wrap: wrap; gap: .375rem; }
 .pick { position: relative; }
+.clear { display: inline-flex; align-items: center; min-height: 2.75rem; margin-left: .5rem; color: var(--soft); }
+@media (max-width: 760px) { .clear { margin-left: 0; } } /* it often starts a line there */
+.clear:hover { color: var(--ink); }
+.partly { margin-top: 1.25rem; }
+.partly + section { margin-top: 1.5rem; }
 .pick summary { list-style: none; white-space: nowrap; }
 .pick summary::-webkit-details-marker { display: none; }
 .pick summary.on { border-color: var(--action); box-shadow: inset 0 0 0 1px var(--action); }
