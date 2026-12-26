@@ -1039,7 +1039,10 @@ const pages = {
     let list = { global: global.map(s => ({ ...s, first: true })), nordic: nordic.map(s => ({ ...s, passed: s.from })) }[show] ?? [];
     if (all || show === 'plays') {
       // CatchLog's plays (top 100 per country, minutes old) win over our own refresh (a few times a day)
-      const feed = (live.plays ?? []).map(r => ({ uid: r.user_id, map: r.beatmap_id, pp: r.pp, acc: r.accuracy, miss: r.misses, mods: r.mods, date: new Date(r.set_at), nth: r.position, sr: r.stars,
+      // A play that beats the same player's earlier one on the map, oldest first
+      const before = new Set(), better = new Set();
+      for (const r of [...(live.plays ?? [])].reverse()) { const k = `${r.user_id}:${r.beatmap_id}`; if (before.has(k)) better.add(r.score_id); before.add(k); }
+      const feed = (live.plays ?? []).map(r => ({ better: better.has(r.score_id), uid: r.user_id, map: r.beatmap_id, pp: r.pp, acc: r.accuracy, miss: r.misses, mods: r.mods, date: new Date(r.set_at), nth: r.position, sr: r.stars,
         who: byId.get(r.user_id) ?? { id: r.user_id, name: r.username, country: r.country, away: true },
         m: data.maps[r.beatmap_id] ?? { set: r.beatmapset_id, title: r.title, artist: r.artist, diff: r.version, sr: r.stars ?? 0, away: true } }));
       const seen = new Set(feed.map(key)), at = new Map(global.map(s => [key(s), s])), took = new Map(nordic.map(s => [key(s), s]));
@@ -1072,7 +1075,7 @@ const pages = {
     const mapLink = s => s.m.away || !boards.has(s.map) && !s.nth && !s.passed ? osuMap(s.m.set, s.map) : `#/map/${s.map}`;
     const rating = s => { const r = s.sr ? s : starsOf(s); return r.sr ? `${stars(r)}, ` : ''; }; // the bot's own rating first
     const did = s => {
-      const parts = [s.nth && (s.nth === 1 ? 'set a new best play' : `set their #${s.nth} play`), s.first && 'took global #1', s.passed && `took Nordic #1 from ${byId.has(s.passed) ? who(byId.get(s.passed)) : 'someone'}`].filter(Boolean);
+      const parts = [s.nth && (s.better ? `improved their score to a ${s.nth === 1 ? 'new best' : `#${s.nth}`} play` : s.nth === 1 ? 'set a new best play' : `set their #${s.nth} play`), s.first && 'took global #1', s.passed && `took Nordic #1 from ${byId.has(s.passed) ? who(byId.get(s.passed)) : 'someone'}`].filter(Boolean);
       return [parts.slice(0, -1).join(', '), parts.at(-1)].filter(Boolean).join(' and ');
     };
     const item = s => `<li data-key="${s.uid}:${s.map}:${+s.date}">${cover(s.m)}<div class="map">${who(s.who)} ${did(s)}<p><a href="${mapLink(s)}">${esc(s.m.title)}</a> ${rating(s)}${scoreLine(s)}</p></div><div class="side">${s.pp ? `<span class="pp">${n(s.pp)} pp</span>` : ''}${time(s.date)}</div></li>`;
