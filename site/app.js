@@ -584,14 +584,26 @@ async function askPoll(body) {
     return d.error ?? '';
   } catch { return 'That didn’t go through. Check your connection and try again.'; }
 }
+// A ballot that isn't sent yet is kept in this tab, so a refresh doesn't empty it
+let restored;
+function restoreDraft(now) {
+  if (restored) return;
+  restored = true;
+  try { const d = JSON.parse(sessionStorage.getItem('ballot')); if (d?.user === myId() && d.year === now.year) ({ picks, best } = d); } catch { /* no storage, or nothing readable in it */ }
+}
+function keepDraft(now) {
+  try { sent(now) ? sessionStorage.removeItem('ballot') : sessionStorage.setItem('ballot', JSON.stringify({ user: myId(), year: now.year, picks, best })); } catch { /* then it lasts until the page is closed */ }
+}
+// Whether the list on screen is the one the site has
+const sent = now => sameAs(picks, now.mine) && Object.keys(specialists).every(k => (best[k] ?? '').trim() === (now.best[k]?.[1] ?? ''));
 let polling;
 const firstPoll = () => polling ??= askPoll().finally(() => { polling = null; });
-const untilWhen = iso => new Date(iso).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+const untilWhen = iso => new Date(iso).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });
 const pickRow = ([id, name], i) => `<li><span class="nth">${nth(i + 1)}</span>${who(byId.get(id) ?? { id, name, away: true }, APART.has(id) && byId.has(id) ? marked(byId.get(id)) : called(id, name))}<span class="soft small worth">${plural(PICKS - i, 'point')}</span><span class="moves">${[[-1, 'up', 'Move up', !i], [1, 'down', 'Move down', i === picks.length - 1]].map(([by, way, label, off]) => `<button class="fold ${way}" type="button" data-move="${i}" data-by="${by}" aria-label="${label}: ${esc(name)}"${off ? ' disabled' : ''}><span class="caret" aria-hidden="true"></span></button>`).join('')}<button class="plain" type="button" data-unpick="${i}"><span class="word">Remove</span><span class="sr"> ${esc(name)}</span></button></span></li>`;
 // How many specialists have a name so far
 const filled = () => { const some = Object.values(best).filter(x => x.trim()).length; return some ? `${some} of ${Object.keys(specialists).length} filled in` : ''; };
 function pollForm(now, miss) {
-  if (!session.user) return session.ready ? '<a class="btn main" href="/api/login">Sign in with osu! to vote</a>' + signNote() : '';
+  if (!session.user) return session.ready ? `<p>Anyone with an osu! account can vote, also from outside the Nordics. Rank up to ${PICKS} Nordic players, best first. Your picks are secret.</p><a class="btn main" href="/api/login" style="margin-top:.75rem">Sign in with osu! to vote</a>${signNote()}` : '';
   const left = PICKS - picks.length;
   return `<p class="soft small">Pick up to ${PICKS} players, best first. 1st place gives ${PICKS} points, 2nd gives ${PICKS - 1}, and so on. Think of how they played in ${now.year}. ${idle?.[now.year] ? 'Anyone who hasn’t played osu!catch that year can’t be picked. ' : ''}You can’t vote for yourself. Your picks are secret.</p>
     ${picks.length ? `<ol class="ballot">${picks.map(pickRow).join('')}</ol>` : ''}
@@ -600,8 +612,8 @@ function pollForm(now, miss) {
     <div class="cast">${castRow(now)}</div>`;
 }
 const castRow = now => {
-  const sent = now.mine.length, saved = sameAs(picks, now.mine) && Object.keys(specialists).every(k => (best[k] ?? '').trim() === (now.best[k]?.[1] ?? ''));
-  return `<button class="btn main" type="button" data-cast${saved ? ' disabled' : ''}>${!picks.length && sent ? 'Take back my vote' : sent ? 'Save changes' : 'Send my vote'}</button><span class="soft small" id="cast-said" tabindex="-1">${!saved ? !picks.length && sent ? 'This takes back your specialists too.' : sent ? 'You have changes that aren’t saved.' : 'Not sent yet.' : sent ? 'Your vote is in. You can change it until voting closes.' : ''}</span>`;
+  const voted = now.mine.length, saved = sent(now);
+  return `<button class="btn main" type="button" data-cast${saved ? ' disabled' : ''}>${!picks.length && voted ? 'Take back my vote' : voted ? 'Save changes' : 'Send my vote'}</button><span class="soft small" id="cast-said" tabindex="-1">${!saved ? !picks.length && voted ? 'This takes back your specialists too.' : voted ? 'You have changes that aren’t saved.' : 'Not sent yet.' : voted ? 'Your vote is in. You can change it until voting closes.' : ''}</span>`;
 };
 // Someone who isn't part of the vote any more: a few kind words instead of an error
 const missed = id => remembered[id]?.last < poll?.now?.year;
@@ -635,7 +647,8 @@ function drawPoll(error = '', said = '', focus, miss = '') {
   const box = document.getElementById('poll');
   if (!box) return;
   closeOptions(); // they belong to a text box that is about to be replaced
-  const typed = document.getElementById('pick')?.value ?? '', managing = document.getElementById('manage')?.open, special = document.getElementById('specialists')?.open, { now, admin } = poll ?? {};
+  const typed = document.getElementById('pick')?.value ?? '', managing = document.getElementById('manage')?.open, special = document.getElementById('specialists')?.open, { now, admin } = poll ?? {}, voting = now && session.user;
+  if (voting) { restoreDraft(now); keepDraft(now); }
   box.innerHTML = `${now ? `<section><h2>Top 10 Nordic players of ${now.year}</h2><p>Voting is open until ${untilWhen(now.closes)}. ${now.votes ? `${plural(now.votes, 'person has', 'people have')} voted.` : 'Nobody has voted yet.'} The results show here when it closes.</p><div class="next">${pollForm(now, miss)}<p class="${error ? 'miss' : 'soft small'}" role="status" id="poll-said" tabindex="-1">${said.html ?? esc(error || said)}</p>${admin ? pollAdmin(now) : ''}</div></section>`
     : admin ? `<section><h2>The yearly vote</h2><div class="next"><p>No vote is open right now.</p><p class="${error ? 'miss' : 'soft small'}" role="status">${esc(error || said)}</p>${pollAdmin()}</div></section>` : error ? '<section><h2>The yearly vote</h2><p class="empty" role="alert">The vote didn’t load. Refresh the page to try again.</p></section>' : ''}`;
   if (managing && document.getElementById('manage')) document.getElementById('manage').open = true;
@@ -1458,7 +1471,7 @@ main.addEventListener('input', e => {
   if (e.target.dataset.list && e.detail !== 'chosen') openOptions(e.target);
   if (e.target.form?.dataset.range) { e.target.setCustomValidity(''); return; }
   const { id, value } = e.target;
-  if (e.target.dataset.best) { best[e.target.dataset.best] = value; main.querySelector('.cast').innerHTML = castRow(poll.now); document.getElementById('filled').textContent = filled(); return; }
+  if (e.target.dataset.best) { best[e.target.dataset.best] = value; keepDraft(poll.now); main.querySelector('.cast').innerHTML = castRow(poll.now); document.getElementById('filled').textContent = filled(); return; }
   if (id === 'pick') { if (e.detail === 'chosen') addPick(value); return; }
   if (id === 'find') { view.find = value; view.pages = 1; document.getElementById('rows').innerHTML = board(); return; }
   if (SEARCH[id] && e.detail === 'chosen') findPlayer(id); // not while typing: one name can start with another
