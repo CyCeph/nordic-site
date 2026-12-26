@@ -211,7 +211,7 @@ export async function globalFirsts(id) {
 }
 
 const row = s => [s.user_id, s.beatmap_id ?? s.beatmap.id, Math.round((s.pp ?? 0) * 10) / 10, Math.round(s.accuracy * 1e4) / 100, s.max_combo, s.statistics.miss ?? 0, s.mods.map(m => m.acronym).filter(m => m !== 'CL').join(''), s.ended_at.slice(0, 16), s.rank];
-const mapOf = s => ({ set: s.beatmapset.id, title: s.beatmapset.title, artist: s.beatmapset.artist, diff: s.beatmap.version, mapper: s.beatmapset.creator, sr: Math.round(s.beatmap.difficulty_rating * 100) / 100, len: s.beatmap.total_length, bpm: Math.round(s.beatmap.bpm), convert: !!s.beatmap.convert });
+const mapOf = s => ({ set: s.beatmapset.id, title: s.beatmapset.title, artist: s.beatmapset.artist, diff: s.beatmap.version, mapper: s.beatmapset.creator, sr: Math.round(s.beatmap.difficulty_rating * 100) / 100, len: s.beatmap.total_length, bpm: Math.round(s.beatmap.bpm), ar: s.beatmap.ar, convert: !!s.beatmap.convert });
 // Every ranked osu!catch map, from the farm list (CyCeph/ctb-track)
 async function rankedMaps() {
   const res = await fetch('https://track.cyceph.xyz/api/maps', { signal: AbortSignal.timeout(120e3) });

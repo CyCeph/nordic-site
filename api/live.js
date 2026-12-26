@@ -1,6 +1,8 @@
 // Live top plays and milestones that CatchLog (the Discord bot) writes to the Turso database
 // "nordic-catch" (schema: db/schema.sql). Read-only token, kept on the host, never in the page.
 // TURSO_URL=libsql://nordic-catch-....turso.io   TURSO_READ_TOKEN=...
+import passed from './_passed.js';
+
 const DAYS = 30;
 
 const send = (res, status, data, cache) => {
@@ -26,6 +28,7 @@ async function query(statements) {
 }
 
 export default async function handler(req, res) {
+  if (new URL(req.url, 'http://x').searchParams.has('user')) return passed(req, res);
   if (!process.env.TURSO_URL || !process.env.TURSO_READ_TOKEN) return send(res, 200, { ready: false }, 'no-store');
   const since = new Date(Date.now() - DAYS * 864e5).toISOString();
   try {

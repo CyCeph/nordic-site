@@ -18,7 +18,7 @@ let byId, plays, boards; // player by id, scores by player, scores by map
 let extra = { plays: new Map(), boards: new Map() }; // the same for the players outside nordic.json, see need()
 const playsOf = id => plays.get(id) ?? extra.plays.get(id) ?? [];
 let live = { ready: false }; // CatchLog's live feed from /api/live, see db/schema.sql
-const view = { country: 'all', find: '', pages: 1, by: 'pp', place: null, left: 1, leftConv: 1, land: '', year: '', conv: '', convYear: '', sort: 'easy', maps: 'next', opened: new Set() };
+const view = { country: 'all', find: '', pages: 1, by: 'pp', place: null, left: 1, leftConv: 1, land: '', year: '', conv: '', convYear: '', sort: 'easy', maps: 'next', try: { type: 'all', mods: 'all', sr: 'all', len: 'all', ar: 'all' }, own: { sr: [null, null], len: [null, null], ar: [null, null] }, opened: new Set() };
 
 // ---------- helpers
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -63,20 +63,23 @@ const nordicModShare = () => {
   for (const m of all) for (const [g, x] of m) sum.set(g, (sum.get(g) ?? 0) + x / all.length);
   return nordicMods = sum;
 };
+// Each mod has its own colour (--hd and so on in style.css), and a combination is striped in the colours of its mods
+const paint = g => { if (g === 'Other') return 'var(--soft)'; if (g === 'No mods') return 'var(--action)'; const c = g.match(/../g).map(m => `var(--${m.toLowerCase()}, var(--soft))`); return c.length < 2 ? c[0] : `repeating-linear-gradient(120deg, ${c.map((x, i) => `${x} ${i * 4}px ${i * 4 + 4}px`).join(', ')})`; };
 const modsPart = list => {
-  const mine = [...modShare(list)].sort((a, b) => b[1] - a[1]), shown = mine.slice(0, mine.length > 4 ? 3 : 4), rest = mine.slice(shown.length).reduce((t, [, x]) => t + x, 0);
-  const parts = [...shown.map(([g, x], i) => ({ g, x, o: [1, .7, .5, .32][i] })), ...rest ? [{ g: 'Other', x: rest, other: true }] : []];
+  const mine = [...modShare(list)].sort((a, b) => b[1] - a[1]), big = mine.filter(([, x], i) => x >= 5 && i < 5).length, shown = mine.slice(0, mine.length - big === 1 ? mine.length : big), rest = mine.slice(shown.length).reduce((t, [, x]) => t + x, 0);
+  const parts = [...shown.map(([g, x]) => ({ g, x })), ...rest ? [{ g: 'Other', x: rest }] : []];
   const avg = g => nordicModShare().get(g), say = ({ g, x }) => `${g} ${percent(x)}${avg(g) != null && g !== 'Other' ? `, Nordic average ${percent(avg(g))}` : ''}`;
-  return `<dl class="mods"><dt>Mods</dt><dd class="split" role="img" aria-label="${parts.map(say).join('; ')}">${parts.map(x => `<b class="${x.other ? 'other' : ''}" style="flex:${x.x.toFixed(1)}" title="${say(x)}"></b>`).join('')}</dd>
-    <dd><ul>${parts.map(x => `<li class="${x.other ? 'other' : ''}" style="--o:${x.o ?? 1}" title="${say(x)}">${esc(x.g)} <span>${percent(x.x)}</span></li>`).join('')}</ul></dd></dl>`;
+  return `<dl class="mods"><dt>Mods</dt><dd class="split" role="img" aria-label="${parts.map(say).join('; ')}">${parts.map(x => `<b style="flex:${x.x.toFixed(1)};background:${paint(x.g)}" title="${say(x)}"></b>`).join('')}</dd>
+    <dd><ul>${parts.map(x => `<li title="${say(x)}"><i style="background:${paint(x.g)}"></i>${esc(x.g)} <span>${percent(x.x)}</span></li>`).join('')}</ul></dd></dl>`;
 };
-const playstyle = list => {
+const playstyle = (p, list) => {
   const makers = new Map();
   for (const s of list) { const name = data.maps[s.map].mapper; makers.set(name, (makers.get(name) ?? 0) + 1); }
   const [maker, made] = [...makers].sort((a, b) => b[1] - a[1])[0];
   const at = (x, { min, max }) => `${Math.min(100, Math.max(0, (x - min) / (max - min || 1) * 100)).toFixed(1)}%`;
   const mine = traitsOf(list.map(s => ({ mods: s.mods, miss: s.miss, len: data.maps[s.map].len, sr: starsOf(s).sr })));
-  return `<section><h2>Playstyle</h2><p>From the top ${list.length}. The line is the Nordic average.</p>
+  return `<section><h2>Playstyle</h2><p>From the top ${list.length}.</p>
+    <p class="key"><span><i></i>${p.id === myId() ? 'You' : esc(p.name)}</span><span><u></u>Nordic average</span></p>
     <dl class="style">${TRAITS.map(([label, show], i) => label === 'No mods' ? '' : (() => { const x = mine[i], scale = data.traits[i], avg = `Nordic average ${show(scale.avg)}`; return `<div><dt>${label}</dt><dd class="track" role="img" aria-label="${avg}" title="${avg}"><span><u style="left:${at(scale.avg, scale)}"></u><i style="left:${at(x, scale)}"></i></span></dd><dd>${show(x)}</dd></div>`; })()).join('')}</dl>${modsPart(list)}
     ${made > 1 ? `<p>Most played mapper: <b>${esc(maker)}</b>, ${plural(made, 'map')}</p>` : ''}</section>`;
 };
@@ -192,21 +195,97 @@ function youBar() {
   return `<div class="you"><span><b>${esc(p.name)}</b>, you’re #${n(p.nordic)} in the Nordics and #${n(p.rank)} in ${inCountry(p.country)}. ${next ? `${n(Math.max(1, next.pp - p.pp))} pp to pass ${esc(next.name)}.` : ''}</span><a href="#/player/${p.id}">${p.more || playsOf(p.id).length >= ENOUGH ? 'Maps to try, on your profile' : 'Your profile'}</a></div>`;
 }
 
-// Maps that the players nearest in pp have in their top 100 and this player doesn't
-function nextUp(me) {
-  const mine = playsOf(me.id), have = new Set(mine.map(s => s.map));
-  const floor = mine[Math.min(49, mine.length - 1)]?.pp ?? 0;
-  const near = data.players.filter(p => p !== me && playsOf(p.id).length && !APART.has(p.id)).sort((a, b) => Math.abs(a.pp - me.pp) - Math.abs(b.pp - me.pp)).slice(0, 12);
-  const found = new Map();
-  for (const p of near) for (const s of playsOf(p.id)) if (!have.has(s.map)) found.set(s.map, [...(found.get(s.map) ?? []), s.pp]);
-  // The 10 maps most of them share, one difficulty per song, shown best pp first
-  const songs = new Set();
-  const best = [...found].map(([map, pps]) => ({ map, count: pps.length, pp: pps.sort((a, b) => a - b)[pps.length >> 1] }))
-    .filter(x => x.pp >= floor).sort((a, b) => b.count - a.count || b.pp - a.pp)
-    .filter(x => !songs.has(data.maps[x.map].set) && songs.add(data.maps[x.map].set)).slice(0, 10).sort((a, b) => b.pp - a.pp);
-  const own = me.id === myId(), row = x => `<li>${cover(data.maps[x.map])}${mapText(x.map, data.maps[x.map], `, ${clock(data.maps[x.map].len)}`)}<div class="side"><span class="pp"><span class="opt">about </span>${n(x.pp)} pp</span>${x.count} of ${near.length} nearby</div></li>`;
-  return `<p>Maps the ${near.length} players nearest ${own ? 'your' : `${esc(me.name)}’s`} pp have in their top plays, and ${own ? 'you don’t' : `${esc(me.name)} doesn’t`}.</p>
-    ${best.length ? `${fiveMore(best.map(row), 'next')}` : `<p class="empty">${own ? 'You already have' : `${esc(me.name)} already has`} everything the players nearby have.</p>`}`;
+// The filters on Maps to try. Farm picks count stars, length and AR with their mods, and Next up does when a mod is picked
+const split = mods => mods.match(/../g) ?? [];
+const TRY = {
+  type: ['Maps', { all: ['All maps'], catch: ['Specifics', m => !m.convert], convert: ['Converts', m => m.convert] }],
+  mods: ['Mods', { all: ['Any mods'], none: ['No mods', m => noMod(m.mods)], ...Object.fromEntries(['HD', 'HR', 'DT', 'EZ', 'HDHR', 'HDDT', 'EZDT'].map(x => [x, [x, m => plainMods(m.mods) === x]])) }],
+  sr: ['Stars', { all: ['Any stars'], low: ['Under 4 stars', m => m.sr < 4], mid: ['4 to 6 stars', m => m.sr >= 4 && m.sr <= 6], high: ['6 to 8 stars', m => m.sr >= 6 && m.sr <= 8], top: ['Over 8 stars', m => m.sr > 8] }],
+  len: ['Length', { all: ['Any length'], short: ['Under 1:30', m => m.len < 90], mid: ['1:30 to 3:00', m => m.len >= 90 && m.len <= 180], long: ['Over 3:00', m => m.len > 180] }],
+  ar: ['AR', { all: ['Any AR'], low: ['Under AR 9', m => m.ar < 9], mid: ['AR 9 to 9.5', m => m.ar >= 9 && m.ar <= 9.5], high: ['Over AR 9.5', m => m.ar > 9.5] }],
+};
+// "Custom" under stars, length and AR: what people type, 6.5 or 1:30, compared with the numbers the rows show
+const decimal = (s, most, places) => { const x = parseFloat(s.replace(',', '.')); return /^\d{1,2}([.,]\d+)?$/.test(s) && x <= most ? +x.toFixed(places) : null; };
+const OWN = {
+  sr: { hints: ['5.5', '6.5'], read: s => decimal(s, 20, 2), show: String, of: m => +(+m.sr).toFixed(2), unit: '', end: ' stars' },
+  len: { hints: ['1:30', '3:00'], read: s => { const m = s.match(/^(\d{1,2})[:.,]([0-5]\d)$/); return m ? m[1] * 60 + +m[2] : /^\d$/.test(s) ? s * 60 : null; }, show: clock, of: m => Math.round(m.len), unit: '', end: '' },
+  ar: { hints: ['9', '9.5'], read: s => decimal(s, 11, 1), show: String, of: m => m.ar == null ? NaN : +m.ar.toFixed(1), unit: 'AR ', end: '' },
+};
+const ownRange = k => { const [from, to] = view.own[k], { show, of, unit, end } = OWN[k];
+  return [`${from == null ? `Up to ${unit}${show(to)}` : to == null ? `From ${unit}${show(from)}` : `${unit}${show(from)}${from === to ? '' : ` to ${show(to)}`}`}${end}`, m => of(m) >= (from ?? 0) && of(m) <= (to ?? Infinity)]; };
+const tryNow = k => view.try[k] === 'own' ? ownRange(k) : TRY[k][1][view.try[k]];
+const ownForm = k => { const on = view.try[k] === 'own', { hints, show } = OWN[k], box = (name, x, hint) => `<label>${name}<input name="${name.toLowerCase()}" value="${on && x != null ? show(x) : ''}" placeholder="${hint}" autocomplete="off"${k === 'len' ? '' : ' inputmode="decimal"'}></label>`;
+  return `<button class="chip" type="button" data-own="${k}" aria-pressed="${on}" aria-expanded="${on}">Custom</button><form class="own" data-range="${k}"${on ? '' : ' hidden'}>${box('From', view.own[k][0], hints[0])}${box('To', view.own[k][1], hints[1])}<button class="btn">Use</button></form>`; };
+const tryPicks = keys => `<div class="picks">${keys.map(k => { const [label, options] = TRY[k], now = view.try[k]; return pick(label, tryNow(k)[0], [...Object.entries(options).map(([v, [text]]) => `<button class="chip" type="button" data-try="${k}" data-value="${v}" aria-pressed="${v === now}">${text}</button>`), ...OWN[k] ? [ownForm(k)] : []], now !== 'all'); }).join('')}</div>`;
+const fits = (keys, m) => keys.every(k => { const test = tryNow(k)[1]; return !test || test(m); });
+const filtered = keys => keys.some(k => view.try[k] !== 'all');
+const setTry = (k, value) => {
+  view.try[k] = value; view.opened.delete('next'); view.opened.delete('farm');
+  const p = byId.get(+location.hash.split('/')[2]);
+  main.querySelector('#m-next').innerHTML = nextUp(p); showNextUp(p); main.querySelector('#farm-picks').innerHTML = tryPicks(Object.keys(TRY)); showFarmPicks(p);
+  main.querySelector(`#m-${view.maps} summary[aria-label^="${TRY[k][0]}:"]`)?.focus({ preventScroll: true });
+};
+const arText = ar => ar == null ? '' : `, AR ${+ar.toFixed(1)}`;
+// A map with mods on: the plain ones (NF, SD, PF and so on) change nothing here
+const plainMods = mods => modLine(split(mods).map(x => x === 'NC' ? 'DT' : x).filter(x => ['EZ', 'HD', 'HR', 'DT', 'HT', 'FL'].includes(x)).join(''));
+const modded = (map, mods) => {
+  const m = data.maps[map], has = x => mods.includes(x), speed = has('DT') ? 1.5 : has('HT') ? .75 : 1, ar = has('EZ') ? m.ar / 2 : has('HR') ? Math.min(10, m.ar * 1.4) : m.ar;
+  const ms = (ar < 5 ? 1800 - 120 * ar : 1950 - 150 * ar) / speed; // how long a fruit is on screen
+  return { ...m, mods, sr: starsOf({ map, mods }).sr, len: Math.round(m.len / speed), ar: m.ar == null ? undefined : ms > 1200 ? (1800 - ms) / 120 : (1950 - ms) / 150 };
+};
+// The first maps in a list ({ map, set }) that a player hasn't passed. We only have top 100s, so osu! is asked, 50 mapsets at a time
+const passes = new Map();
+async function unplayed(me, list, want, songs) {
+  const known = passes.get(me.id) ?? passes.set(me.id, { sets: new Set(), maps: new Set() }).get(me.id), out = [];
+  let asks = 0;
+  for (const [i, x] of list.entries()) {
+    if (out.length >= want) break;
+    if (songs?.has(x.set)) continue;
+    if (!known.sets.has(x.set)) {
+      if (asks++ === 10) break; // someone who has passed nearly everything
+      const sets = [...new Set(list.slice(i).map(y => y.set))].filter(s => !known.sets.has(s)).slice(0, 50);
+      const r = await fetch(`/api/live?user=${me.id}&sets=${sets.sort((a, b) => a - b)}`);
+      if (!r.ok) throw new Error(`passed ${r.status}`);
+      for (const id of (await r.json()).passed) known.maps.add(id);
+      for (const s of sets) known.sets.add(s);
+    }
+    if (known.maps.has(x.map)) continue;
+    songs?.add(x.set); // one difficulty per song
+    out.push(x);
+  }
+  return out;
+}
+
+const nextKeys = () => ['type', 'mods', 'sr', 'len', ...Object.values(data.maps).some(m => m.ar != null) ? ['ar'] : []]; // maps get their AR at the next refresh
+const nextUp = me => `<p>Maps other Nordic players have in their top plays, and ${me.id === myId() ? 'you don’t' : `${esc(me.name)} doesn’t`}. Not all of them would give pp.</p>${tryPicks(nextKeys())}<div id="next" role="status"></div>`;
+async function showNextUp(me) {
+  const el = main.querySelector('#next');
+  if (!el) return;
+  const mine = playsOf(me.id), have = new Set(mine.map(s => s.map)), keys = nextKeys(), own = me.id === myId();
+  const nearest = data.players.filter(p => p !== me && playsOf(p.id).length && !APART.has(p.id)).sort((a, b) => Math.abs(a.pp - me.pp) - Math.abs(b.pp - me.pp));
+  const nth = i => mine[Math.min(i, mine.length) - 1]?.pp ?? 0, near = nearest.slice(0, 30), off = x => Math.abs(x.pp - nth(100));
+  const byCount = (a, b) => b.count - a.count || b.pp - a.pp;
+  const byMods = view.try.mods !== 'all'; // then every map and mod combo stands on its own, else all scores on a map count together
+  const from = (players, ok, order) => {
+    const found = new Map();
+    for (const p of players) for (const s of playsOf(p.id)) if (!have.has(s.map)) {
+      const m = byMods ? modded(s.map, plainMods(s.mods)) : data.maps[s.map], key = `${s.map}:${m.mods ?? ''}`;
+      if (fits(keys, m)) found.set(key, { map: s.map, m, pps: [...(found.get(key)?.pps ?? []), s.pp] });
+    }
+    return [...found.values()].map(({ map, m, pps }) => ({ map, m, set: m.set, count: pps.length, pp: pps.sort((a, b) => a - b)[pps.length >> 1], near: players !== nearest })).filter(ok).sort(order);
+  };
+  const row = x => `<li>${cover(x.m)}${mapText(x.map, x.m, `${x.m.mods ? `, +${x.m.mods}` : ''}, ${clock(x.m.len)}${arText(x.m.ar)}`)}<div class="side"><span class="pp"><span class="opt">about </span>${n(x.pp)} pp</span>${x.near ? `${x.count} nearby` : plural(x.count, 'player')}</div></li>`;
+  const best = [], songs = new Set(), turn = el.turn = {};
+  // Up to 7 that would give pp, one difficulty per song. Already passed is fine here: a better score still counts
+  for (const x of [...from(near.slice(0, 12), x => x.pp >= nth(50), byCount), ...from(near, x => x.pp >= nth(100), byCount)]) if (best.length < 7 && !songs.has(x.set)) { songs.add(x.set); best.push(x); }
+  const rows = () => best.sort((a, b) => b.pp - a.pp).map(row);
+  el.innerHTML = best.length ? `<ul class="list">${rows().slice(0, 5).join('')}</ul>` : '<p class="empty">Looking for maps…</p>';
+  // Then others they haven't passed: what players nearby have, or else what's closest to the player's level
+  let failed = false;
+  try { best.push(...await unplayed(me, [...from(near, x => x.pp < nth(100), byCount), ...from(nearest, () => true, (a, b) => off(a) - off(b))], 10 - best.length, songs)); }
+  catch (e) { console.error(e); failed = true; }
+  if (el.turn !== turn) return; // another filter was picked meanwhile
+  el.innerHTML = best.length ? fiveMore(rows(), 'next') : `<p class="empty">${failed ? `osu! didn’t say which maps ${own ? 'you have' : `${esc(me.name)} has`} passed. Try again in a minute.` : filtered(keys) ? 'Nothing fits those filters.' : 'Nothing left to suggest.'}</p>`;
 }
 
 // ---------- CyCeph's farm list (track.cyceph.xyz): scores how often a map + mod gets FC'd for its pp
@@ -224,18 +303,32 @@ const farmGet = path => {
 
 async function showFarmPicks(me) {
   const el = main.querySelector('#farm');
-  if (!el) return;
+  if (!el || view.maps !== 'farm') return; // it asks the farm list only once someone opens it
   const mine = playsOf(me.id);
   // Aim a little above what already counts most in your top plays
-  const top = mine[0]?.pp ?? me.pp / 20, low = Math.round(mine[Math.min(14, mine.length - 1)]?.pp ?? top * .85);
+  const top = mine[0]?.pp ?? me.pp / 20, nth = i => mine[Math.min(i, mine.length) - 1]?.pp, low = Math.round(nth(15) ?? top * .85), least = nth(100) ?? low;
   const have = new Set(mine.map(s => s.map));
+  const keys = Object.keys(TRY), type = { all: 'all', catch: 'native', convert: 'converts' }[view.try.type], narrow = filtered(keys), high = Math.round(top * 1.05), most = least < 25 ? 10 : 7; // the newest players have nothing below
+  // Up to 7 picks that would give pp, then others from just below. Filters look further down until the list is full
+  const bands = [[most, low, high, 400], ...narrow ? [[most, least, low, 4000]] : [], [10, least * .85, least, narrow ? 4000 : 400, true], ...narrow ? [[10, least / 2, least * .85, 4000, true], [10, least / 4, least / 2, 4000, true]] : []];
+  const turn = el.turn = {}; // so an answer that comes after another filter was picked is left out
+  el.innerHTML = '<p class="empty">Loading farm picks…</p>';
   try {
-    const { data } = await farmGet(`/api/farm-picks?minPp=${low}&maxPp=${Math.round(top * 1.05)}&limit=400`);
-    const picks = data.filter(d => !have.has(d.beatmapId) && d.fcPp >= low).sort((a, b) => b.farmScoreV4 - a.farmScoreV4).slice(0, 10);
-    const row = d => `<li><img class="cover" src="https://assets.ppy.sh/beatmaps/${+d.beatmapsetId}/covers/list.jpg" alt="" loading="lazy"><div class="map"><a href="${osuMap(d.beatmapsetId, d.beatmapId)}">${esc(d.artist)} – ${esc(d.title)}</a><p><span class="stars"><svg aria-label="Stars"><use href="#star"/></svg>${(+d.stars).toFixed(2)}</span> ${esc(d.version)}, ${noMod(d.modKey) ? '' : `+${esc(modLine(d.modKey))}, `}${clock(Math.round(d.length))}</p></div><div class="side"><span class="pp">${n(d.fcPp)} pp</span>${plural(d.fcCount, 'FC')}</div></li>`;
-    el.innerHTML = picks.length ? `${fiveMore(picks.map(row), 'farm')}${farmCredit}` : `<p class="empty">No farm picks found between ${n(low)} and ${n(top * 1.05)} pp.</p>`;
+    const picks = [];
+    for (const [upTo, a, b, limit, extra] of bands) {
+      const from = Math.round(a), to = Math.round(b);
+      if (picks.length >= upTo || from >= to) continue;
+      const { data } = await farmGet(`/api/farm-picks?minPp=${from}&maxPp=${to}&type=${type}&limit=${limit}`);
+      if (el.turn !== turn) return;
+      const fit = data.filter(d => !have.has(d.beatmapId) && d.fcPp >= from && (d.fcPp < to || to === high) && fits(keys, { convert: d.isConvert, mods: d.modKey, sr: d.stars, len: d.length, ar: d.ar })).sort((x, y) => y.farmScoreV4 - x.farmScoreV4), want = upTo - picks.length;
+      const more = extra ? await unplayed(me, fit.map(d => ({ ...d, map: d.beatmapId, set: d.beatmapsetId })), want).catch(e => (console.error(e), [])) : fit.slice(0, want); // extra: these wouldn't give pp, so only maps not passed yet
+      if (el.turn !== turn) return;
+      picks.push(...more);
+    }
+    const row = d => `<li><img class="cover" src="https://assets.ppy.sh/beatmaps/${+d.beatmapsetId}/covers/list.jpg" alt="" loading="lazy"><div class="map"><a href="${osuMap(d.beatmapsetId, d.beatmapId)}">${esc(d.artist)} – ${esc(d.title)}</a><p><span class="stars"><svg aria-label="Stars"><use href="#star"/></svg>${(+d.stars).toFixed(2)}</span> ${esc(d.version)}, ${noMod(d.modKey) ? '' : `+${esc(modLine(d.modKey))}, `}${clock(Math.round(d.length))}${arText(d.ar)}</p></div><div class="side"><span class="pp">${n(d.fcPp)} pp</span>${plural(d.fcCount, 'FC')}</div></li>`;
+    el.innerHTML = picks.length ? `${fiveMore(picks.map(row), 'farm')}${farmCredit}` : `<p class="empty">${filtered(keys) ? 'Nothing fits those filters.' : `No farm picks found between ${n(low)} and ${n(top * 1.05)} pp.`}</p>`;
   } catch {
-    el.innerHTML = `<p class="empty">The farm list didn’t answer. <a href="${FARM}/list">Open it directly</a>.</p>`;
+    if (el.turn === turn) el.innerHTML = `<p class="empty">The farm list didn’t answer. <a href="${FARM}/list">Open it directly</a>.</p>`;
   }
 }
 
@@ -995,14 +1088,14 @@ const pages = {
         <div class="actions"><a class="btn" href="https://osu.ppy.sh/users/${p.id}/fruits">osu! profile</a>${list.length ? '<label class="sr" for="versus">Compare with…</label><input id="versus" data-list="players" placeholder="Compare with…" autocomplete="off">' : ''}</div>
         ${ABOUT[p.id] ? `<p class="about">${ABOUT[p.id]}</p>` : ''}
         <dl class="facts">${Object.entries(facts).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
-        ${list.length >= ENOUGH ? playstyle(list) + whenSet(list) : ''}
+        ${list.length >= ENOUGH ? playstyle(p, list) + whenSet(list) : ''}
       </aside><div class="main-col">
         <section><h2>Top plays</h2>${list.length ? `<ul class="list">${list.slice(0, size).map(s => `<li>${cover(data.maps[s.map])}${mapText(s.map, data.maps[s.map], `, ${scoreLine(s)}`, starsOf(s))}<div class="side"><span class="pp">${n(s.pp)} pp</span><span class="opt">${localDay(s.date)}</span></div></li>`).join('')}</ul>${more(list.length, size, 'Show more plays')}` : noPlays(p)}${listing(p)}</section>
         ${list.length >= ENOUGH ? `<section><h2>Maps to try</h2><div class="seg" role="group" aria-label="Maps to try">${[['next', 'Next up'], ['farm', 'Farm picks']].map(([k, label]) => `<button class="chip" type="button" data-maps="${k}" aria-pressed="${view.maps === k}">${label}</button>`).join('')}</div>
           <div id="m-next"${view.maps === 'next' ? '' : ' hidden'}>${nextUp(p)}</div>
-          <div id="m-farm"${view.maps === 'farm' ? '' : ' hidden'}><p>Map and mod combos around ${mine ? 'your' : 'their'} top plays that players FC far more often than others worth the same pp.</p><div id="farm" role="status"><p class="empty">Loading farm picks…</p></div></div></section>` : ''}
+          <div id="m-farm"${view.maps === 'farm' ? '' : ' hidden'}><p>Map and mod combos around ${mine ? 'your' : 'their'} top plays that players FC far more often than others worth the same pp. Not all of them would give pp.</p><div id="farm-picks">${tryPicks(Object.keys(TRY))}</div><div id="farm" role="status"><p class="empty">Loading farm picks…</p></div></div></section>` : ''}
       </div></div></div>`,
-      after: list.length >= ENOUGH && (() => showFarmPicks(p)),
+      after: list.length >= ENOUGH && (() => { showNextUp(p); showFarmPicks(p); }),
     };
   },
 
@@ -1309,12 +1402,15 @@ main.addEventListener('click', e => {
   else if ('listed' in b.dataset) setListed(b);
   else if (b.dataset.reveal) { view.opened.add(b.dataset.reveal); const list = b.previousElementSibling, first = list.querySelector('[hidden]'); for (const row of list.querySelectorAll('[hidden]')) row.hidden = false; b.remove(); first?.querySelector('a')?.focus({ preventScroll: true }); }
   else if ('more' in b.dataset) { view.pages++; render(); main.querySelector('[data-more]')?.focus({ preventScroll: true }); }
-  else if (b.dataset.maps) { view.maps = b.dataset.maps; for (const x of main.querySelectorAll('[data-maps]')) { x.setAttribute('aria-pressed', x === b); main.querySelector(`#m-${x.dataset.maps}`).hidden = x !== b; } }
+  else if (b.dataset.try) setTry(b.dataset.try, b.dataset.value);
+  else if (b.dataset.own) { const f = b.nextElementSibling; f.hidden = !f.hidden; b.setAttribute('aria-expanded', !f.hidden); if (!f.hidden) f.elements.from.focus(); }
+  else if (b.dataset.maps) { view.maps = b.dataset.maps; for (const x of main.querySelectorAll('[data-maps]')) { x.setAttribute('aria-pressed', x === b); main.querySelector(`#m-${x.dataset.maps}`).hidden = x !== b; } showFarmPicks(byId.get(+location.hash.split('/')[2])); }
 });
 // Pointing just beside a country lights it up, like pointing at it
 main.addEventListener('pointerover', e => { const c = e.target.closest('.hit')?.dataset.place; for (const a of main.querySelectorAll('.atlas a[data-place]')) a.classList.toggle('near', a.dataset.place === c); });
 main.addEventListener('input', e => {
   if (e.target.dataset.list && e.detail !== 'chosen') openOptions(e.target);
+  if (e.target.form?.dataset.range) { e.target.setCustomValidity(''); return; }
   const { id, value } = e.target;
   if (e.target.dataset.best) { best[e.target.dataset.best] = value; main.querySelector('.cast').innerHTML = castRow(poll.now); document.getElementById('filled').textContent = filled(); return; }
   if (id === 'pick') { if (e.detail === 'chosen') addPick(value); return; }
@@ -1326,6 +1422,18 @@ main.addEventListener('input', e => {
   if (id === 'versus' && String(p.id) !== self) location.hash = `#/compare/${self}/${p.id}`;
 });
 main.addEventListener('submit', e => {
+  if (e.target.dataset.range) {
+    e.preventDefault();
+    const k = e.target.dataset.range, range = [];
+    for (const box of [e.target.elements.from, e.target.elements.to]) {
+      const text = box.value.trim(), x = text ? OWN[k].read(text) : null;
+      if (text && x == null) { box.setCustomValidity(`Write it like ${OWN[k].hints[1]}`); box.reportValidity(); return; }
+      range.push(x);
+    }
+    if (range[0] != null && range[1] != null && range[0] > range[1]) range.reverse();
+    view.own[k] = range; setTry(k, range.some(x => x != null) ? 'own' : 'all');
+    return;
+  }
   if (e.target.id === 'feedback-form') { e.preventDefault(); sendFeedback(e.target); return; }
   if (e.target.id === 'pick-form') { e.preventDefault(); addPick(e.target.elements.pick.value); return; }
   if (e.target.id === 'poll-form') { e.preventDefault(); const f = e.target.elements, year = poll.now?.year ?? +f.year.value; changePoll({ do: 'open', year, closes: new Date(f.closes.value).toISOString() }, `Saved. Voting for ${year} is open.`, '#manage summary'); return; }
@@ -1367,7 +1475,7 @@ try {
   plays = new Map(); boards = new Map();
   collect(data.scores, plays, boards);
   document.getElementById('updated').textContent = `Updated ${new Date(data.updated).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.`;
-  document.getElementById('account').innerHTML = session.user ? `<a class="me-name icon" ${guest() ? `href="https://osu.ppy.sh/users/${+session.user.id}/fruits" title="Your osu! profile"` : `href="#/player/${session.user.id}" title="Your profile"`}><img src="https://a.ppy.sh/${+session.user.id}" alt="" width="28" height="28"><span>${esc(session.user.name)}</span></a> <form action="/api/logout" method="post"><button class="icon">Sign out</button></form>` : session.ready ? '<a class="icon" href="/api/login">Sign in</a>' : '';
+  document.getElementById('account').innerHTML = session.user ? `<a class="me-name icon" ${guest() ? `href="https://osu.ppy.sh/users/${+session.user.id}/fruits" title="Your osu! profile"` : `href="#/player/${session.user.id}" title="Your profile"`}><img src="https://a.ppy.sh/${+session.user.id}" alt="" width="28" height="28"><span>${esc(session.user.name)}</span></a> <form action="/api/login" method="post"><button class="icon">Sign out</button></form>` : session.ready ? '<a class="icon" href="/api/login">Sign in</a>' : '';
   document.getElementById('feedback').hidden = !session.feedback;
   render();
   addEventListener('hashchange', render);

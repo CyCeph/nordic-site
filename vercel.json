@@ -1,1 +1,1 @@
-{ "outputDirectory": "site", "framework": null, "installCommand": "", "buildCommand": "" }
+{ "outputDirectory": "site", "framework": null, "installCommand": "", "buildCommand": "", "rewrites": [{ "source": "/api/logout", "destination": "/api/login" }] }

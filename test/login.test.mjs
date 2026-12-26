@@ -26,6 +26,13 @@ test.before(async () => {
 });
 test.after(() => { osu.close(); site.close(); });
 
+test('posting to login signs out, and only that', async () => {
+  const out = await fetch(`${base}/api/login`, { method: 'POST', redirect: 'manual' });
+  assert.equal(out.status, 302);
+  assert.equal(out.headers.get('location'), '/');
+  assert.match(out.headers.get('set-cookie'), /^session=;.*Max-Age=0/);
+  assert.doesNotMatch((await go('/api/login')).headers.get('set-cookie'), /session=/);
+});
 test('invites are refused without a session', async () => {
   const r = await go('/api/invites');
   assert.equal(r.status, 401);
