@@ -24,7 +24,7 @@ export default async function handler(req, res) {
     if (!u.ok) throw new Error(`me ${u.status}`);
     const { id, username, country_code } = await u.json();
     const listed = await join({ id, country: country_code });
-    redirect(res, back, [clear, setCookie(req, 'session', seal({ id, name: username, country: country_code, ...listed !== null && { listed } }, MONTH), MONTH)]);
+    redirect(res, back, [clear, setCookie(req, 'session', seal({ id, name: username, country: country_code, listed }, MONTH), MONTH)]);
   } catch (e) {
     console.error('osu! login failed:', e.message);
     fail('failed');

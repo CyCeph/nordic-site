@@ -79,6 +79,12 @@ CREATE TABLE members (
   updated_at  TEXT    NOT NULL                 -- ISO 8601 UTC
 );
 
+-- Players from other countries who signed in, only to count them (api/members.js, which also makes this table)
+CREATE TABLE IF NOT EXISTS visitors (
+  who         TEXT PRIMARY KEY,                -- a scrambled code instead of the osu! id
+  country     TEXT    NOT NULL
+);
+
 -- The yearly vote for the top Nordic players: one list each per year (api/ballot.js, which also makes this table). The website never shows who voted for whom.
 -- When a vote closes is in settings: 'topvote:2026'
 CREATE TABLE IF NOT EXISTS ballots (

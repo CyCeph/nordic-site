@@ -547,6 +547,14 @@ section:has(> .matches) > h2 + h3 { margin-top: .75rem; }
 .can { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1rem; margin-top: 1.5rem; max-width: 40rem; font-size: .9375rem; }
 .can dt { font-weight: 600; }
 .can dd { margin: 0; color: var(--soft); }
+.pie { display: flex; flex-wrap: wrap; align-items: center; gap: 1.5rem 2.5rem; margin-top: 1.25rem; }
+.pie > svg { width: 15rem; max-width: 100%; }
+.pie g > path { fill: none; stroke: var(--bg); stroke-width: 1; stroke-linejoin: round; }
+.pie title + path { fill: var(--soft); }
+.pie ul { list-style: none; padding: 0; margin: 0; flex: 0 1 17rem; }
+.pie li { display: flex; flex-wrap: wrap; justify-content: space-between; padding: .3rem 0; }
+.pie li > .soft { flex-basis: 100%; }
+.pie i { display: inline-block; width: 1.5em; height: 1.1em; border-radius: .15em; vertical-align: -.2em; margin-right: .1em; background: var(--soft); }
 .fields.wide { grid-template-columns: minmax(0, 1fr); }
 .invites form { flex: 1; display: flex; align-items: end; gap: .6rem; }
 .invites label { flex: 1; min-width: 0; }

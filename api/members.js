@@ -1,4 +1,4 @@
-// Nordic players who signed in get their top plays on the site, also below the top 100 of their country.
+// Nordic players who signed in get their top plays on the site, also below the top 100 of their country. Everyone else is only counted, per country.
 // GET, signed with the osu! secret: the osu! ids, for tools/update.mjs. POST { on: true|false }: join or leave, for yourself.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { cookie, json, open, seal, setCookie } from './_session.js';
@@ -6,13 +6,18 @@ import { NORDIC, body, on, query } from './_events.js';
 
 const SAVE = 'INSERT INTO members (user_id, country, listed, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id) DO';
 
-// Adds someone the first time they sign in, and never changes what they chose later. True or false: are they in? null: not Nordic, or no answer
+export const make = ['CREATE TABLE IF NOT EXISTS visitors (who TEXT PRIMARY KEY, country TEXT NOT NULL)']; // so there is nothing to set up by hand
+// The same person always gives the same code, so they count once, but the code can't be turned back into an osu! id without SESSION_SECRET
+const code = id => createHmac('sha256', process.env.SESSION_SECRET).update(`visitor ${id}`).digest('base64url');
+
+// Adds someone the first time they sign in, and never changes what they chose later. True or false: are they in? null: not Nordic, only counted. undefined: no answer
 export async function join({ id, country }) {
-  if (!on() || !NORDIC.includes(country)) return null;
+  if (!on() || !country) return;
   try {
+    if (!NORDIC.includes(country)) { await query([make, ['INSERT INTO visitors (who, country) VALUES (?, ?) ON CONFLICT (who) DO NOTHING', code(id), country]]); return null; }
     const [, rows] = await query([[`${SAVE} NOTHING`, id, country, 1, new Date().toISOString()], ['SELECT listed FROM members WHERE user_id = ?', id]]);
     return !!rows[0].listed;
-  } catch (e) { console.error('Could not save the sign-in:', e.message); return null; }
+  } catch (e) { console.error('Could not save the sign-in:', e.message); }
 }
 
 const signed = req => {

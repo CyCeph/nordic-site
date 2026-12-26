@@ -28,7 +28,9 @@ test('only the update script can read who signed in', async () => {
 test('Nordic players join once by signing in, others do not', async () => {
   const first = await visit(user(5));
   assert.equal(first.user.listed, true);
-  assert.equal((await visit(user(6, 'DE'))).user.listed, null);
+  const away = await visit(user(6, 'DE'));
+  assert.equal(away.user.listed, null);
+  assert.equal((await visit(away.cookie)).cookie, undefined); // counted once, then the cookie remembers
   assert.equal((await visit('')).user, null);
   assert.deepEqual(await list(), [5]);
   const again = await visit(first.cookie); // the cookie remembers, no new one needed
@@ -51,6 +53,6 @@ test('leaving sticks, also after signing in again', async () => {
 
 test('signing in still works when the database is down', async () => {
   const url = process.env.EVENTS_URL; process.env.EVENTS_URL = 'http://127.0.0.1:1';
-  assert.equal((await visit(user(7))).user.id, 7);
+  for (const c of ['NO', 'DE']) { const v = await visit(user(7, c)); assert.deepEqual([v.user.id, v.cookie], [7, undefined]); } // asked again next time
   process.env.EVENTS_URL = url;
 });

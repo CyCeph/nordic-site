@@ -7,12 +7,13 @@
 import { askOsu, cookie, json, open } from './_session.js';
 import { FEED, PLACES, ROLES, body, invites, looksAfter, manages, on, query, roleOf, settings, site, text, toVote } from './_events.js';
 import { owners } from '../site/events.js';
+import { make } from './members.js';
 
 const lists = [
   ['SELECT user_id AS id, username AS name, role FROM roles ORDER BY role, username COLLATE NOCASE'],
   ['SELECT id, name, url, date, note FROM tournaments ORDER BY date, id'],
   settings,
-  ['SELECT COUNT(*) AS n FROM members'], // Nordic players who ever signed in, also those who took their plays off; nobody else is saved
+  ['SELECT country, COUNT(*) AS n FROM (SELECT country FROM members UNION ALL SELECT country FROM visitors) GROUP BY country ORDER BY n DESC, country'], // everyone who ever signed in, also those who took their plays off
 ];
 const BANDS = { easy: [0, 4.5], medium: [4.5, 6.2], hard: [6.2, 99] }; // stars, as in tools/update.mjs
 
@@ -119,8 +120,8 @@ export default async function handler(req, res) {
       if (Array.isArray(c)) return json(res, c[0], { error: c[1] });
       sql = [c.sql]; did = c.did;
     } else if (!looksAfter(role)) return json(res, 200, { ready: true, role });
-    const [people, tournaments, saved, [members]] = (await query([...sql, ...lists])).slice(-lists.length);
-    json(res, 200, { ready: true, role, did, tournaments, members: members.n, site: site(saved), ...manages(role) && { owners, people, servers: invites(saved), blocked: saved.filter(r => r.value && r.key.startsWith('block:')).map(r => ({ id: +r.key.slice(6), name: r.value })) } });
+    const [people, tournaments, saved, members] = (await query([...sql, make, ...lists])).slice(-lists.length);
+    json(res, 200, { ready: true, role, did, tournaments, members, site: site(saved), ...manages(role) && { owners, people, servers: invites(saved), blocked: saved.filter(r => r.value && r.key.startsWith('block:')).map(r => ({ id: +r.key.slice(6), name: r.value })) } });
   } catch (e) {
     console.error(e);
     json(res, 502, { ready: true, error: 'That didn’t go through. Try again in a minute.' });

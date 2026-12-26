@@ -100,7 +100,7 @@ const missing = text => ({ title: 'Not found', html: `${head('Nothing here', tex
 const myId = () => session.user?.id ?? null;
 
 // Under the sign-in buttons: what we see, and what signing in puts on the site (api/members.js)
-const signNote = (first = '') => `<p class="soft small" style="margin-top:.6rem">${first}We only see your osu! name, id and country. If you’re Nordic, signing in also puts your top plays on your profile here. Outside your country’s top 100 you can take them off again.</p>`;
+const signNote = (first = '') => `<p class="soft small" style="margin-top:.6rem">${first}We only see your osu! name, id and country. If you’re not from the Nordics, signing in only adds one to the count for your country. If you are, signing in also puts your top plays on your profile here. Outside your country’s top 100 you can take them off again.</p>`;
 
 // ---------- leaderboard
 const PRINT = `<svg class="print" viewBox="0 0 540 192" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
@@ -708,6 +708,22 @@ function drawVoters() {
   box.innerHTML = !year ? '' : !list.length ? `<p class="soft small">Nobody has voted for ${year} yet.</p>`
     : `<details${open ? ' open' : ''}><summary>Who has voted for ${year} (${n(list.length)})</summary><p class="soft small">Newest first. Who they picked is secret, also for admins.</p><ul class="list staff">${list.map(v => `<li><span class="who"><img src="https://a.ppy.sh/${+v.id}" alt="" loading="lazy" width="36" height="36"><span>${userLink(v.id, v.name ?? `osu! player ${v.id}`)}<br><span class="soft small">${homeOf(v.country)}</span></span></span><span class="soft small">${stamp(v.at)}</span></li>`).join('')}</ul></details>`;
 }
+// Who has signed in, per country: a pie where every Nordic slice is its flag, and everyone else shares the last one
+function signIns(all) {
+  const sum = list => list.reduce((s, x) => s + x.n, 0), home = all.filter(x => COUNTRY[x.country]), away = all.filter(x => !COUNTRY[x.country]);
+  const total = sum(all), others = sum(away), slices = [...home, ...others ? [{ n: others }] : []];
+  const at = t => [50 + 48 * Math.sin(2 * Math.PI * t), 50 - 48 * Math.cos(2 * Math.PI * t)];
+  let from = 0;
+  const pie = slices.map(({ country: c, n: k }) => {
+    const a = from / total, b = (from += k) / total;
+    const path = k === total ? 'M50 2a48 48 0 1 1 0 96a48 48 0 1 1 0-96' : `M50 50L${at(a)}A48 48 0 ${+(b - a > .5)} 1 ${at(b)}Z`;
+    const edge = [[50, 50], at(a), at(b), ...[0, .25, .5, .75].filter(t => t > a && t < b).map(at)], xs = edge.map(p => p[0]), ys = edge.map(p => p[1]);
+    const x = Math.min(...xs), y = Math.min(...ys), box = `x="${x}" y="${y}" width="${Math.max(...xs) - x}" height="${Math.max(...ys) - y}"`;
+    return `<g><title>${c ? COUNTRY[c] : 'Other countries'}: ${k}</title>${c ? `<clipPath id="slice-${c}"><path d="${path}"/></clipPath><g clip-path="url(#slice-${c})"><svg ${box} viewBox="1.3 6.3 33.4 23.4" preserveAspectRatio="xMidYMid slice"><image href="flags/${c}.svg" width="36" height="36"/></svg></g>` : ''}<path d="${path}"/></g>`;
+  }).join('');
+  return `<section><h2>Signed in</h2><p>${total ? `${plural(total, 'player')}, each counted once. ${others ? `${n(others)} from outside the Nordics.` : 'Nobody from outside the Nordics yet.'}` : 'Nobody yet.'}</p>
+    ${total ? `<div class="pie"><svg viewBox="0 0 100 100" aria-hidden="true">${pie}</svg><ul>${home.map(x => `<li><span>${place(x.country)}</span><b>${n(x.n)}</b></li>`).join('')}${others ? `<li><span><i></i> Other countries</span><b>${n(others)}</b><span class="soft small">${away.map(x => `${homeOf(x.country)}&nbsp;${n(x.n)}`).join(', ')}</span></li>` : ''}</ul></div>` : ''}</section>`;
+}
 function drawStaff(where = '', error = '') {
   const box = document.getElementById('staff');
   if (!box) return;
@@ -728,8 +744,8 @@ function drawStaff(where = '', error = '') {
       <section><h2>What the Feed shows</h2><form id="feed-form">${Object.entries(FEED_PARTS).map(([k, label]) => `<label class="check"><input name="${k}" type="checkbox" ${site.feedOff.includes(k) ? '' : 'checked'}> ${label}</label>`).join('')}<button class="btn main">Save</button></form>${said('feed')}</section>` : ''}
       <section><h2>How the site is doing</h2><dl class="can">
         <dt>Leaderboard</dt><dd>${n(data.listed)} players, updated ${stamp(data.updated)}.${Date.now() - new Date(data.updated) > 864e5 ? ' That’s over a day old: new data is waiting for the next push.' : ''}</dd>
-        <dt>Live scores</dt><dd>${live.plays ? live.plays.length ? `Working. The newest was set ${stamp(live.plays[0].set_at)}.` : 'Working, but nothing in the last 30 days.' : 'Not answering right now. The Feed shows the leaderboard’s own data.'}</dd>
-        <dt>Signed in</dt><dd>${plural(staff.members, 'Nordic player')} so far, each counted once. People from other countries can sign in too, but the site only saves who they are if they vote.</dd></dl></section>`,
+        <dt>Live scores</dt><dd>${live.plays ? live.plays.length ? `Working. The newest was set ${stamp(live.plays[0].set_at)}.` : 'Working, but nothing in the last 30 days.' : 'Not answering right now. The Feed shows the leaderboard’s own data.'}</dd></dl></section>
+      ${signIns(staff.members)}`,
     roles: () => `<section><h2>Roles</h2>
       <ul class="list staff">${staff.owners.map(id => `<li>${face(id, byId.get(id)?.name ?? 'Owner')}<span class="soft">Owner</span></li>`).join('')}${staff.people.map(p => `<li>${face(p.id, p.name)}${p.role === 'admin' && !owner ? '<span class="soft">Admin</span>' : `<span class="chips" role="group" aria-label="Role for ${esc(p.name)}">${roles.map(r => `<button class="chip" data-give="${r}" data-user="${p.id}" aria-pressed="${r === p.role}">${ROLE[r]}</button>`).join('')}</span><button class="plain" data-unrole="${p.id}" data-name="${esc(p.name)}">Remove<span class="sr"> ${esc(p.name)}</span></button>`}</li>`).join('')}</ul>
       ${said('role')}
