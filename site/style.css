@@ -205,6 +205,7 @@ tbody tr.me { background: var(--you); }
 .week img:not(.who img) { width: 100%; aspect-ratio: 16/7; object-fit: cover; border-radius: 10px; background: var(--line); }
 .week .map { flex: none; }
 .week ol { padding: 0; list-style: none; border-top: 1px solid var(--line); margin-top: .5rem; }
+main .week article > p.small { display: flex; align-items: center; align-self: start; width: 100%; max-width: none; min-height: 3.9375rem; margin-top: .5rem; border-block: 1px solid var(--line); } /* No passes yet: as high as a row with a player */
 .week ol li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .5rem 0; border-bottom: 1px solid var(--line); }
 
 .about { max-width: 65ch; margin: 0; }
@@ -623,6 +624,16 @@ section:has(> .matches) > h2 + h3 { margin-top: .75rem; }
 .inside ul li { padding: 0 0 .75rem; }
 .inside ul li p { margin: .1rem 0 0; }
 .inside ul a:not(:hover) { text-decoration: none; }
+.past { display: grid; gap: 1.5rem; }
+.past li:has(> h4) { padding: 0; min-width: 0; }
+.past h4 { color: var(--soft); font-size: .875rem; font-weight: 400; }
+.past ol { margin: .5rem 0 0; }
+.past ol li { padding: .2rem 0; }
+.past ol .small { display: block; } /* always under the name, so the places line up across the maps */
+.inside .past li > p { margin-top: .8rem; }
+.inside .past ol + p { margin-top: .4rem; }
+@media (min-width: 861px) { .log:has(.past) summary { grid-template-columns: 3rem minmax(0, 1fr) calc((100% - 6.75rem) / 3 - 1.35rem) .6rem; } /* the winners start where the third map does */
+  .past { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 0; } .past li:has(> h4) { display: grid; grid-row: span 4; grid-template-rows: subgrid; align-content: start; } }
 @media (max-width: 760px) { .log summary { grid-template-columns: 3rem minmax(0, 1fr) .6rem; } .log .won { grid-column: 2; grid-row: 2; color: var(--soft); } .log summary::after { grid-column: 3; grid-row: 1 / 3; } }
 
 @media (max-width: 350px) { .card { padding: 1rem; } .podium li, .podium .who { gap: .4rem; } .podium .pos { width: 1rem; } .podium .who > img { width: 1.75rem; height: 1.75rem; } }

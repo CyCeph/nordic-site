@@ -429,6 +429,14 @@ function showNewest() {
 }
 // This week's maps with who leads: cards on a computer, pictures with the text on top on a phone (style.css)
 const passesOn = (week, map) => week.scores.filter(s => s[1] === map && byId.has(s[0])).sort(byPp).map(score);
+// The weeks before this one, newest first: who won each map, and who else passed it. Weeks without a pass are left out
+function pastWeeks(now) {
+  const list = Object.keys(weekly.weeks).filter(k => k < now).sort().reverse().map(k => [k, weekly.weeks[k].picks.map(p => ({ ...p, m: weekly.weeks[k].maps[p.map], passed: passesOn(weekly.weeks[k], p.map) }))]).filter(([, maps]) => maps.some(p => p.passed.length)), size = view.pages * 8;
+  const side = s => ` <span class="soft small">${n(s.pp)} pp${s.mods ? `, +${modLine(s.mods)}` : ''}, ${s.acc.toFixed(2)}%</span>`;
+  return list.length ? `<section><h2>Past weeks</h2><ul class="log">${list.slice(0, size).map(([k, maps]) => openRow(k.slice(0, 4), `Week ${+k.slice(6)} <span class="soft">${weekSpan(k)}</span>`,
+    `<span class="mark gold">1st</span> ${[...new Set(maps.flatMap(p => p.passed.slice(0, 1).map(s => s.uid)))].map(id => named(byId.get(id))).join(', ')}`,
+    `<ul class="past">${maps.map(p => `<li><h4>${levelName(k, p.level)}</h4>${mapText(p.map, p.m)}${p.passed.length ? `<ol>${p.passed.slice(0, 5).map((s, i) => `<li><span class="nth">${nth(i + 1)}</span><span>${userLink(s.uid, byId.get(s.uid).name)}${side(s)}</span></li>`).join('')}</ol>${p.passed.length > 5 ? `<p class="soft small">${plural(p.passed.length - 5, 'more player', 'more players')} passed it.</p>` : ''}` : '<p class="soft small">Nobody passed it.</p>'}</li>`).join('')}</ul>`)).join('')}</ul>${more(list.length, size, 'Show older')}</section>` : '';
+}
 function weeklyCards() {
   const week = latestWeek();
   return `<section class="weekly"><div class="heading"><h2>This week’s maps</h2><a href="#/challenges">Challenges</a></div><ul>${week.picks.map(({ map }) => {
@@ -921,6 +929,7 @@ function drawStaff(where = '', error = '') {
 const STAFF = { '': 'Site', roles: 'Roles', challenges: 'Challenges', events: 'Events', discords: 'Discords' };
 const FEED_PARTS = { global: 'Global #1s, also on profiles', converts: 'Converts among the global #1s', nordic: 'Nordic #1s', milestones: 'Milestones', ranked: 'Newly ranked maps' };
 const stamp = d => new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+const stampToday = d => new Date(d).toDateString() === new Date().toDateString() ? `today at ${new Date(d).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : stamp(d);
 // "2026-W52" -> its Monday, in UTC (ISO weeks start on the Monday of the week with 4 January in it)
 const weekMonday = key => { const [y, w] = key.split('-W').map(Number), jan4 = Date.UTC(y, 0, 4), day = (new Date(jan4).getUTCDay() + 6) % 7; return new Date(jan4 + ((w - 1) * 7 - day) * 864e5); };
 const weekSpan = key => {
@@ -1011,7 +1020,8 @@ const pages = {
     return {
       title: 'Challenges',
       html: `${head('Challenges', '', 2)}<div class="wrap">
-        <section><h2>Maps of week ${+key.slice(6)} <span class="soft">· ${weekSpan(key)}</span></h2><p>Pass without NoFail to get on the list. Most pp wins, and if it’s a tie, whoever got it first. Passes count for the top 25 in each country, and for Nordic players who ${session.ready && !session.user ? '<a href="/api/login">sign in here</a>' : 'sign in here'}. New maps on ${longDay(new Date(+weekMonday(key) + 7 * 864e5))}.</p><div class="week">${week.picks.map(card).join('')}</div></section>
+        <section><h2>Maps of week ${+key.slice(6)} <span class="soft">· ${weekSpan(key)}</span></h2><p>Pass without NoFail to get on the list. Only passes set this week count, also if you’ve passed the map before. Most pp wins, and if it’s a tie, whoever got it first. Passes count for the top 25 in each country, and for Nordic players who ${session.ready && !session.user ? '<a href="/api/login">sign in here</a>' : 'sign in here'}. New maps on ${longDay(new Date(+weekMonday(key) + 7 * 864e5))}.</p><div class="week">${week.picks.map(card).join('')}</div><p class="soft small gap">Last checked ${stampToday(data.updated)}. New passes can take up to 12 hours to show.</p></section>
+        ${pastWeeks(key)}
         <div id="done">${done ? completion() : '<section><h2>Clearing every ranked map</h2><p class="soft">Loading…</p></section>'}</div>
 </div>`,
       after: () => { if (!done || (view.land && !clears) || (view.convYear && !convertMaps[view.convYear])) showCompletion(); jumpToLeft(); },
