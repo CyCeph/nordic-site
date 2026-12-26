@@ -6,7 +6,7 @@ import { createHmac } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { snapshotRows, writeSnapshot } from './snapshot.mjs';
-import { byPp, countries } from '../site/events.js';
+import { byPp, countries, weekLevels } from '../site/events.js';
 import { starKey } from '../site/mods.js';
 import { traitScales } from '../site/traits.js';
 
@@ -146,10 +146,9 @@ export function isoWeek(d) {
 // play here: 3 tickets for a map in nobody's top plays, 2 for one or two players, 1 for the rest. played: map id -> players
 export function pickWeekly(maps, week, used = [], played = {}) {
   const tickets = id => !played[id] ? 3 : played[id] <= 2 ? 2 : 1;
-  const bands = [['easy', 3, 4.5], ['medium', 4.5, 6.2], ['hard', 6.2, 8]];
   let seed = [...week].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
-  return bands.flatMap(([level, lo, hi]) => {
-    const pool = Object.entries(maps).filter(([id, m]) => !m.convert && m.len <= 240 && m.sr >= lo && m.sr < hi && !used.includes(+id)).sort((a, b) => a[0] - b[0]);
+  return Object.entries(weekLevels(week)).flatMap(([level, [lo, hi]]) => {
+    const pool = Object.entries(maps).filter(([id, m]) => !m.convert && m.len <= 240 && m.sr >= lo && m.sr < Math.min(hi, 8) && !used.includes(+id)).sort((a, b) => a[0] - b[0]);
     seed = Math.imul(seed ^ (seed >>> 13), 1274126177) >>> 0;
     let ticket = seed % pool.reduce((sum, [id]) => sum + tickets(id), 0);
     const won = pool.find(([id]) => (ticket -= tickets(id)) < 0);

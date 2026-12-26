@@ -7,7 +7,7 @@ import callback from '../api/callback.js';
 import invites from '../api/invites.js';
 import me from '../api/me.js';
 import { seal } from '../api/_session.js';
-import { byPp } from '../site/events.js';
+import { byPp, levelName } from '../site/events.js';
 import { addPasses, goneQuiet, isoWeek, keepLower, keepPlayer, keepScores, idleIn, looksBroken, pickWeekly, yearStarts } from '../tools/update.mjs';
 
 const routes = { login, callback, invites, me };
@@ -100,6 +100,10 @@ test('weeks and weekly picks', () => {
   assert.deepEqual(a, pickWeekly(maps, '2026-W51'));
   assert.deepEqual(a.map(p => p.level), ['easy', 'medium', 'hard']);
   assert.ok(!pickWeekly(maps, '2026-W52', a.map(p => p.map)).some(p => a.some(q => q.map === p.map)));
+  // from week 53 of 2026: under 3 stars, 3 to 6, and 6 up to 8. The weeks before keep their own levels
+  const edges = { 1: 2.99, 2: 3, 3: 5.99, 4: 6, 5: 8 }, all = Object.fromEntries(Object.entries(edges).map(([id, sr]) => [id, { sr, len: 90 }]));
+  for (const week of ['2026-W53', '2027-W01', '2027-W30']) { const [easy, medium, hard] = pickWeekly(all, week).map(p => p.map); assert.equal(easy, 1); assert.ok([2, 3].includes(medium)); assert.equal(hard, 4); }
+  assert.deepEqual(['2026-W52', '2026-W53', '2027-W01'].map(w => ['easy', 'medium', 'hard'].map(l => levelName(w, l)).join(', ')), ['Under 4.5 stars, 4.5 to 6.2 stars, 6.2 stars and up', ...Array(2).fill('Under 3 stars, 3 to 6 stars, 6 stars and up')]);
   // a map nobody here plays gets three tickets against one for a popular one: often, but not always
   const two = { 1: { sr: 7, len: 90 }, 2: { sr: 7, len: 90 } }, draws = Array.from({ length: 400 }, (_, i) => pickWeekly(two, `${2100 + (i >> 5)}-W${10 + i % 32}`, [], { 1: 20 })[0].map);
   const share = draws.filter(id => id === 2).length / 400;

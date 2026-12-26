@@ -16,6 +16,10 @@ export const next = {
 // One without osu!catch players, like Svalbard and Bouvet Island in December 2026, shows up by itself once it gets one.
 export const countries = { NO: 'Norway', SE: 'Sweden', FI: 'Finland', DK: 'Denmark', IS: 'Iceland', FO: 'Faroe Islands', GL: 'Greenland', AX: 'Åland', SJ: 'Svalbard', BV: 'Bouvet Island' };
 
+// The three weekly maps, by stars: from the first number up to the second. week: '2026-W53'. The page, the Admin page and the draw use these.
+export const weekLevels = week => week < '2026-W53' ? { easy: [0, 4.5], medium: [4.5, 6.2], hard: [6.2, 99] } : { easy: [0, 3], medium: [3, 6], hard: [6, 99] };
+export const levelName = (week, level) => { const [lo, hi] = weekLevels(week)[level]; return !lo ? `Under ${hi} stars` : hi === 99 ? `${lo} stars and up` : `${lo} to ${hi} stars`; };
+
 // osu! ids. The owner can do everything, and gives admins, organizers and moderators their roles on the Admin page. CyCeph
 export const owners = [4586304];
 

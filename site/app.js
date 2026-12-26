@@ -1,10 +1,9 @@
 import { plain, starKey } from './mods.js';
 import { ENOUGH, traitsOf } from './traits.js';
-import { byPp, countries as COUNTRY, cupSlug, cupStatus, next, past, remembered, specialists, topLists, tournamentsPast } from './events.js';
+import { byPp, countries as COUNTRY, cupSlug, cupStatus, levelName, next, past, remembered, specialists, topLists, tournamentsPast } from './events.js';
 import { cupNames, worldCups } from './world-cups.js';
 const lands = () => Object.keys(COUNTRY).filter(c => data.counts[c]); // the ones with players, for menus and lists
 const inCountry = c => (c === 'FO' ? 'the ' : '') + COUNTRY[c];
-const LEVEL = { easy: 'Under 4.5 stars', medium: '4.5 to 6.2 stars', hard: '6.2 stars and up' };
 // Stays on the leaderboard with profile and scores, but left out of line-ups, "pp to pass" and suggestions
 const APART = new Set([7297777]);
 const main = document.getElementById('main');
@@ -885,9 +884,9 @@ function drawStaff(where = '', error = '') {
       <form id="role-form" class="fields"><h3>Give someone a role</h3>${field('osu! name or profile link', 'name="who" required maxlength="100" data-list="players"')}${choice('Role', 'role', roles.map(r => [r, ROLE[r]]), 'moderator')}<button class="btn main">Give role</button></form>
       <dl class="can"><dt>Admin</dt><dd>Everything, including roles and Discord links. Only the owner can add or remove admins.</dd><dt>Event organizer</dt><dd>Runs the speedmapping round: date, sign-ups, songs, voting, who takes part and finishing it.</dd><dt>Moderator</dt><dd>Looks after the site: the notice, weekly maps, upcoming tournaments, song suggestions and who takes part in the round.</dd></dl></section>`,
     challenges: () => `<section><h2>Maps of week ${+week.key.slice(6)}</h2><p>Swap a map if this week’s pick is a bad one. Passes on the old map stop counting.</p>
-      <ul class="list">${week.picks.map(p => { const m = week.maps[p.map]; return `<li>${cover(m)}${mapText(p.map, m, `. ${LEVEL[p.level]}`)}${p.map !== p.auto ? `<button class="plain" data-unmap="${p.level}">Undo<span class="sr"> the swap of ${esc(m.title)}</span></button>` : ''}</li>`; }).join('')}</ul>
+      <ul class="list">${week.picks.map(p => { const m = week.maps[p.map]; return `<li>${cover(m)}${mapText(p.map, m, `. ${levelName(week.key, p.level)}`)}${p.map !== p.auto ? `<button class="plain" data-unmap="${p.level}">Undo<span class="sr"> the swap of ${esc(m.title)}</span></button>` : ''}</li>`; }).join('')}</ul>
       ${said('map')}
-      <form id="map-form" class="fields"><h3>Swap a map</h3>${choice('Level', 'level', week.picks.map(p => [p.level, LEVEL[p.level]]), week.picks[0].level)}${field('Link to the new map', 'name="map" type="url" required placeholder="https://osu.ppy.sh/beatmapsets/…"')}<button class="btn main">Swap map</button></form></section>`,
+      <form id="map-form" class="fields"><h3>Swap a map</h3>${choice('Level', 'level', week.picks.map(p => [p.level, levelName(week.key, p.level)]), week.picks[0].level)}${field('Link to the new map', 'name="map" type="url" required placeholder="https://osu.ppy.sh/beatmapsets/…"')}<button class="btn main">Swap map</button></form></section>`,
     events: () => `<section><h2>Speedmapping round ${roundNo()}</h2><p id="round-state">${roundState()}</p><a class="btn" href="#/events/speedmapping?manage">Manage the round</a></section>
     ${staff.owners ? '<section><h2>Top players by vote</h2><p>Open or close the yearly vote for the top Nordic players.</p><a class="btn" href="#/events/votes?manage">Manage the vote</a><div id="voters"></div></section>' : ''}
     <section><h2>Tournaments coming up</h2>
@@ -988,7 +987,7 @@ const pages = {
     const key = Object.keys(weekly.weeks).sort().pop(), week = weekly.weeks[key];
     const card = ({ level, map }) => {
       const m = week.maps[map], s = passesOn(week, map);
-      return `<article><a href="#/map/${map}" tabindex="-1" aria-hidden="true"><img src="https://assets.ppy.sh/beatmaps/${m.set}/covers/card.jpg" alt=""></a><h3>${LEVEL[level]}</h3>${mapText(map, m, `, ${clock(m.len)}`)}
+      return `<article><a href="#/map/${map}" tabindex="-1" aria-hidden="true"><img src="https://assets.ppy.sh/beatmaps/${m.set}/covers/card.jpg" alt=""></a><h3>${levelName(key, level)}</h3>${mapText(map, m, `, ${clock(m.len)}`)}
         ${s.length ? `<ol>${s.slice(0, 5).map(s => `<li>${who(byId.get(s.uid))}<span class="side"><span class="pp">${n(s.pp)} pp</span>${s.mods ? `+${modLine(s.mods)}, ` : ''}${s.acc.toFixed(2)}%</span></li>`).join('')}</ol>` : '<p class="soft small">No passes yet.</p>'}</article>`;
     };
     return {

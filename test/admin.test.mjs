@@ -12,7 +12,7 @@ import { turso } from './turso.mjs';
 
 const listen = s => new Promise(r => s.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${s.address().port}`)));
 const known = { 11: 'Eleven', 12: 'Twelve', 13: '0115', 4586304: 'CyCeph' };
-const maps = { 50: ['fruits', 1, 5.31], 51: ['osu', 1, 5.3], 52: ['fruits', 4, 5.3] };
+const maps = { 53: ['fruits', 1, 6.1], 50: ['fruits', 1, 5.31], 51: ['osu', 1, 5.3], 52: ['fruits', 4, 5.3] };
 const osu = createServer((req, res) => {
   const map = maps[req.url.match(/^\/api\/v2\/beatmaps\/(\d+)$/)?.[1]];
   if (map) return res.end(JSON.stringify({ id: 50, mode: map[0], ranked: map[1], difficulty_rating: map[2], version: 'Rain', total_length: 90, bpm: 180, beatmapset: { id: 5, title: 'Song', artist: 'A', creator: 'M' } }));
@@ -115,7 +115,10 @@ test('the notice, Discord invites and weekly maps can be changed, and everyone b
   await post(owner, { do: 'server', place: 'SE', url: '' });
   assert.deepEqual(await get(99, '/invites'), { NO: 'https://discord.gg/new', SE: '' });
   assert.equal((await fetch(base + '/invites')).status, 401);
-  const swap = (map, level = 'medium') => post(owner, { do: 'map', week: '2026-W52', level, map });
+  const swap = (map, level = 'medium', week = '2026-W52') => post(owner, { do: 'map', week, level, map });
+  // 6.1 stars is the middle level in week 52, and the top one from week 53
+  for (const [level, week, status] of [['hard', '2026-W52', 400], ['medium', '2026-W53', 400], ['hard', '2026-W53', 200]]) assert.equal((await swap('https://osu.ppy.sh/beatmaps/53', level, week)).status, status, `${week} ${level}`);
+  await swap('', 'hard', '2026-W53');
   for (const [map, level] of [['https://osu.ppy.sh/beatmapsets/5'], ['https://osu.ppy.sh/beatmaps/51'], ['https://osu.ppy.sh/beatmaps/52'], ['https://osu.ppy.sh/beatmaps/50', 'hard'], ['https://osu.ppy.sh/beatmaps/50', 'constructor']]) assert.equal((await swap(map, level)).status, 400, map);
   assert.equal((await swap('https://osu.ppy.sh/beatmaps/404')).status, 404);
   assert.equal((await swap('https://osu.ppy.sh/beatmapsets/5#fruits/50')).site.weeks['2026-W52'].medium.map, 50);

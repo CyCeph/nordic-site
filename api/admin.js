@@ -6,7 +6,7 @@
 // Only the owner (site/events.js) can make, change or remove admins, and the owner's own role can't be changed here.
 import { askOsu, cookie, json, open } from './_session.js';
 import { FEED, PLACES, ROLES, body, invites, looksAfter, manages, on, query, roleOf, settings, site, text, toVote } from './_events.js';
-import { owners } from '../site/events.js';
+import { owners, weekLevels } from '../site/events.js';
 import { make } from './members.js';
 
 const lists = [
@@ -15,7 +15,6 @@ const lists = [
   settings,
   ['SELECT country, COUNT(*) AS n FROM (SELECT country FROM members UNION ALL SELECT country FROM guests) GROUP BY country ORDER BY n DESC, country'], // everyone who ever signed in, also those who took their plays off
 ];
-const BANDS = { easy: [0, 4.5], medium: [4.5, 6.2], hard: [6.2, 99] }; // stars, as in tools/update.mjs
 
 // osu! knows the name and id for sure, so a typo can't give a role to the wrong person unseen
 async function player(who) {
@@ -88,12 +87,12 @@ async function change(b, me, role) {
     return set(`server:${b.place}`, url, url ? 'Saved. Signed-in visitors see it now.' : 'The link is gone.');
   }
   if (b.do === 'map') {
-    if (!/^20\d\d-W\d\d$/.test(b.week) || !Object.hasOwn(BANDS, b.level)) return [400, 'Something is missing. Reload the page and try again.'];
+    if (!/^20\d\d-W\d\d$/.test(b.week) || !Object.hasOwn(weekLevels(b.week), b.level)) return [400, 'Something is missing. Reload the page and try again.'];
     const link = text(b.map), key = `week:${b.week}:${b.level}`;
     if (!link) return set(key, '', 'Back to the automatic pick.');
     const id = link.match(/^https:\/\/osu\.ppy\.sh\/(?:beatmapsets\/\d+#\w+\/|beatmaps\/|b\/)(\d+)/)?.[1];
     if (!id) return [400, 'Paste the link to one difficulty, like https://osu.ppy.sh/beatmapsets/…#fruits/…'];
-    const m = await askOsu(`beatmaps/${id}`), [lo, hi] = BANDS[b.level];
+    const m = await askOsu(`beatmaps/${id}`), [lo, hi] = weekLevels(b.week)[b.level];
     if (!m) return [404, 'osu! doesn’t have that map.'];
     if (m.mode !== 'fruits' || ![1, 2].includes(m.ranked)) return [400, 'Pick a ranked osu!catch map, not a convert.'];
     const sr = Math.round(m.difficulty_rating * 100) / 100, s = m.beatmapset;
