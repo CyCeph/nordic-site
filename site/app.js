@@ -699,7 +699,9 @@ async function showVoters() {
   try { voters = await json('/api/ballot?voters'); } catch { voters ??= { failed: true }; }
   drawVoters();
 }
-const homeOf = c => COUNTRY[c] ? place(c) : c ? esc(new Intl.DisplayNames(['en'], { type: 'region', fallback: 'code' }).of(c)) : '';
+// Flags outside the Nordics come from osu!, which draws them in the same style (Twemoji) and names each file after its emoji
+const farFlag = c => /^[A-Z]{2}$/.test(c) ? `<img class="flag" src="https://osu.ppy.sh/assets/images/flags/${[...c].map(x => (x.charCodeAt() + 0x1f1a5).toString(16)).join('-')}.svg" alt="" loading="lazy"> ` : '';
+const homeOf = c => COUNTRY[c] ? place(c) : c ? farFlag(c) + esc(new Intl.DisplayNames(['en'], { type: 'region', fallback: 'code' }).of(c)) : '';
 function drawVoters() {
   const box = document.getElementById('voters');
   if (!box) return;
@@ -722,7 +724,7 @@ function signIns(all) {
     return `<g><title>${c ? COUNTRY[c] : 'Other countries'}: ${k}</title>${c ? `<clipPath id="slice-${c}"><path d="${path}"/></clipPath><g clip-path="url(#slice-${c})"><svg ${box} viewBox="1.3 6.3 33.4 23.4" preserveAspectRatio="xMidYMid slice"><image href="flags/${c}.svg" width="36" height="36"/></svg></g>` : ''}<path d="${path}"/></g>`;
   }).join('');
   return `<section><h2>Signed in</h2><p>${total ? `${plural(total, 'player')}, each counted once. ${others ? `${n(others)} from outside the Nordics.` : 'Nobody from outside the Nordics yet.'}` : 'Nobody yet.'}</p>
-    ${total ? `<div class="pie"><svg viewBox="0 0 100 100" aria-hidden="true">${pie}</svg><ul>${home.map(x => `<li><span>${place(x.country)}</span><b>${n(x.n)}</b></li>`).join('')}${others ? `<li><span><i></i> Other countries</span><b>${n(others)}</b><span class="soft small">${away.map(x => `${homeOf(x.country)}&nbsp;${n(x.n)}`).join(', ')}</span></li>` : ''}</ul></div>` : ''}</section>`;
+    ${total ? `<div class="pie"><svg viewBox="0 0 100 100" aria-hidden="true">${pie}</svg><ul>${home.map(x => `<li><span>${place(x.country)}</span><b>${n(x.n)}</b></li>`).join('')}${others ? `<li class="rest"><span><i></i> Other countries</span></li>${away.map(x => `<li><span>${homeOf(x.country)}</span><b>${n(x.n)}</b></li>`).join('')}` : ''}</ul></div>` : ''}</section>`;
 }
 function drawStaff(where = '', error = '') {
   const box = document.getElementById('staff');

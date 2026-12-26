@@ -552,8 +552,8 @@ section:has(> .matches) > h2 + h3 { margin-top: .75rem; }
 .pie g > path { fill: none; stroke: var(--bg); stroke-width: 1; stroke-linejoin: round; }
 .pie title + path { fill: var(--soft); }
 .pie ul { list-style: none; padding: 0; margin: 0; flex: 0 1 17rem; }
-.pie li { display: flex; flex-wrap: wrap; justify-content: space-between; padding: .3rem 0; }
-.pie li > .soft { flex-basis: 100%; }
+.pie li { display: flex; justify-content: space-between; gap: 1rem; padding: .3rem 0; }
+.pie .rest { margin-top: .6rem; font-weight: 600; }
 .pie i { display: inline-block; width: 1.5em; height: 1.1em; border-radius: .15em; vertical-align: -.2em; margin-right: .1em; background: var(--soft); }
 .fields.wide { grid-template-columns: minmax(0, 1fr); }
 .invites form { flex: 1; display: flex; align-items: end; gap: .6rem; }
