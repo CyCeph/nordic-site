@@ -929,7 +929,7 @@ function drawStaff(where = '', error = '') {
 const STAFF = { '': 'Site', roles: 'Roles', challenges: 'Challenges', events: 'Events', discords: 'Discords' };
 const FEED_PARTS = { global: 'Global #1s, also on profiles', converts: 'Converts among the global #1s', nordic: 'Nordic #1s', milestones: 'Milestones', ranked: 'Newly ranked maps' };
 const stamp = d => new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-const stampToday = d => new Date(d).toDateString() === new Date().toDateString() ? `today at ${new Date(d).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : stamp(d);
+const stampToday = d => `${new Date(d).toDateString() === new Date().toDateString() ? 'today' : new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })} at ${new Date(d).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })}`;
 // "2026-W52" -> its Monday, in UTC (ISO weeks start on the Monday of the week with 4 January in it)
 const weekMonday = key => { const [y, w] = key.split('-W').map(Number), jan4 = Date.UTC(y, 0, 4), day = (new Date(jan4).getUTCDay() + 6) % 7; return new Date(jan4 + ((w - 1) * 7 - day) * 864e5); };
 const weekSpan = key => {
@@ -1020,7 +1020,7 @@ const pages = {
     return {
       title: 'Challenges',
       html: `${head('Challenges', '', 2)}<div class="wrap">
-        <section><h2>Maps of week ${+key.slice(6)} <span class="soft">· ${weekSpan(key)}</span></h2><p>Pass without NoFail to get on the list. Only passes set this week count, also if you’ve passed the map before. Most pp wins, and if it’s a tie, whoever got it first. Passes count for the top 25 in each country, and for Nordic players who ${session.ready && !session.user ? '<a href="/api/login">sign in here</a>' : 'sign in here'}. New maps on ${longDay(new Date(+weekMonday(key) + 7 * 864e5))}.</p><div class="week">${week.picks.map(card).join('')}</div><p class="soft small gap">Last checked ${stampToday(data.updated)}. New passes can take up to 12 hours to show.</p></section>
+        <section><h2>Maps of week ${+key.slice(6)} <span class="soft">· ${weekSpan(key)}</span></h2><p>Pass without NoFail to get on the list. Only passes set this week count, also if you’ve passed the map before. Most pp wins, and if it’s a tie, whoever got it first. Passes count for the top 25 in each country, and for Nordic players who ${session.ready && !session.user ? '<a href="/api/login">sign in here</a>' : 'sign in here'}. New maps on ${longDay(new Date(+weekMonday(key) + 7 * 864e5))}.</p><div class="week">${week.picks.map(card).join('')}</div><p class="soft small gap">Last checked ${stampToday(data.updated)}. New passes can take up to 12 hours.</p></section>
         ${pastWeeks(key)}
         <div id="done">${done ? completion() : '<section><h2>Clearing every ranked map</h2><p class="soft">Loading…</p></section>'}</div>
 </div>`,
