@@ -13,7 +13,7 @@ const lists = [
   ['SELECT user_id AS id, username AS name, role FROM roles ORDER BY role, username COLLATE NOCASE'],
   ['SELECT id, name, url, date, note FROM tournaments ORDER BY date, id'],
   settings,
-  ['SELECT country, COUNT(*) AS n FROM (SELECT country FROM members UNION ALL SELECT country FROM visitors) GROUP BY country ORDER BY n DESC, country'], // everyone who ever signed in, also those who took their plays off
+  ['SELECT country, COUNT(*) AS n FROM (SELECT country FROM members UNION ALL SELECT country FROM guests) GROUP BY country ORDER BY n DESC, country'], // everyone who ever signed in, also those who took their plays off
 ];
 const BANDS = { easy: [0, 4.5], medium: [4.5, 6.2], hard: [6.2, 99] }; // stars, as in tools/update.mjs
 

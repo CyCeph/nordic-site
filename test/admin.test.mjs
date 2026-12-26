@@ -49,12 +49,13 @@ test('moderators look after the site, admins also change roles and invites, and 
 });
 
 test('counts everyone who signed in once per country, also after they take their plays off', async () => {
-  await query([['DROP TABLE visitors']]); // as on the live database before the first one
+  await query([['DROP TABLE guests']]); // as on the live database before the first one
   assert.deepEqual((await get(owner)).members, []);
-  for (const p of [{ id: 21, country: 'NO' }, { id: 22, country: 'SE' }, { id: 21, country: 'NO' }, { id: 23, country: 'DE' }, { id: 24, country: 'DE' }, { id: 23, country: 'DE' }]) await join(p);
+  for (const p of [{ id: 21, country: 'NO' }, { id: 22, country: 'SE' }, { id: 21, country: 'NO' }, { id: 23, name: 'Hans', country: 'DE' }, { id: 24, name: 'Uwe', country: 'DE' }, { id: 23, name: 'Hans', country: 'DE' }]) await join(p);
   await query([['UPDATE members SET listed = 0 WHERE user_id = ?', 22]]);
   assert.deepEqual((await get(owner)).members, [{ country: 'DE', n: 2 }, { country: 'NO', n: 1 }, { country: 'SE', n: 1 }]);
-  for (const { who } of (await query([['SELECT who FROM visitors']]))[0]) assert.match(who, /^[\w-]{43}$/); // never the osu! id
+  assert.deepEqual((await query([['SELECT user_id, username FROM guests']]))[0], [{ user_id: 23, username: 'Hans' }, { user_id: 24, username: 'Uwe' }]);
+  assert.ok(!JSON.stringify(await get(owner)).includes('Hans')); // the page only gets the numbers
   assert.equal((await get(12)).members, undefined); // organizers don't see the page
 });
 

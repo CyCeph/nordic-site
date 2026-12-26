@@ -100,7 +100,7 @@ const missing = text => ({ title: 'Not found', html: `${head('Nothing here', tex
 const myId = () => session.user?.id ?? null;
 
 // Under the sign-in buttons: what we see, and what signing in puts on the site (api/members.js)
-const signNote = (first = '') => `<p class="soft small" style="margin-top:.6rem">${first}We only see your osu! name, id and country. If you’re not from the Nordics, signing in only adds one to the count for your country. If you are, signing in also puts your top plays on your profile here. Outside your country’s top 100 you can take them off again.</p>`;
+const signNote = (first = '') => `<p class="soft small" style="margin-top:.6rem">${first}We only see your osu! name, id and country, and save them to see who uses the site. If you’re Nordic, signing in also puts your top plays on your profile here. Outside your country’s top 100 you can take them off again.</p>`;
 
 // ---------- leaderboard
 const PRINT = `<svg class="print" viewBox="0 0 540 192" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">

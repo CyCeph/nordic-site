@@ -23,7 +23,7 @@ export default async function handler(req, res) {
     const u = await fetch(`${osu()}/api/v2/me`, { headers: { Authorization: `Bearer ${access_token}`, Accept: 'application/json' } });
     if (!u.ok) throw new Error(`me ${u.status}`);
     const { id, username, country_code } = await u.json();
-    const listed = await join({ id, country: country_code });
+    const listed = await join({ id, name: username, country: country_code });
     redirect(res, back, [clear, setCookie(req, 'session', seal({ id, name: username, country: country_code, listed }, MONTH), MONTH)]);
   } catch (e) {
     console.error('osu! login failed:', e.message);
