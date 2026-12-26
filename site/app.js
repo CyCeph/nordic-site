@@ -18,7 +18,9 @@ let byId, plays, boards; // player by id, scores by player, scores by map
 let extra = { plays: new Map(), boards: new Map() }; // the same for the players outside nordic.json, see need()
 const playsOf = id => plays.get(id) ?? extra.plays.get(id) ?? [];
 let live = { ready: false }; // CatchLog's live feed from /api/live, see db/schema.sql
-const view = { country: 'all', find: '', pages: 1, by: 'pp', place: null, left: 1, leftConv: 1, land: '', year: '', conv: '', convYear: '', sort: 'easy', maps: 'next', try: { type: 'all', mods: 'all', sr: 'all', len: 'all', ar: 'all' }, own: { sr: [null, null], len: [null, null], ar: [null, null] }, opened: new Set() };
+// Maps to try without any filters
+const noTry = () => ({ try: { type: 'all', mods: 'all', sr: 'all', len: 'all', ar: 'all' }, own: { sr: [null, null], len: [null, null], ar: [null, null] } });
+const view = { country: 'all', find: '', pages: 1, by: 'pp', place: null, left: 1, leftConv: 1, land: '', year: '', conv: '', convYear: '', sort: 'easy', stars: '', maps: 'next', ...noTry(), opened: new Set() };
 
 // ---------- helpers
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -69,8 +71,10 @@ const modsPart = list => {
   const mine = [...modShare(list)].sort((a, b) => b[1] - a[1]), big = mine.filter(([, x], i) => x >= 5 && i < 5).length, shown = mine.slice(0, mine.length - big === 1 ? mine.length : big), rest = mine.slice(shown.length).reduce((t, [, x]) => t + x, 0);
   const parts = [...shown.map(([g, x]) => ({ g, x })), ...rest ? [{ g: 'Other', x: rest }] : []];
   const avg = g => nordicModShare().get(g), say = ({ g, x }) => `${g} ${percent(x)}${avg(g) != null && g !== 'Other' ? `, Nordic average ${percent(avg(g))}` : ''}`;
+  // Three columns of names, or two when long combos wouldn't fit
+  const long = [0, 1, 2].reduce((t, c) => t + Math.max(0, ...parts.filter((_, i) => i % 3 === c).map(x => x.g.length)), 0) > 13;
   return `<dl class="mods"><dt>Mods</dt><dd class="split" role="img" aria-label="${parts.map(say).join('; ')}">${parts.map(x => `<b style="flex:${x.x.toFixed(1)};background:${paint(x.g)}" title="${say(x)}"></b>`).join('')}</dd>
-    <dd><ul>${parts.map(x => `<li title="${say(x)}"><i style="background:${paint(x.g)}"></i>${esc(x.g)} <span>${percent(x.x)}</span></li>`).join('')}</ul></dd></dl>`;
+    <dd><ul${long ? ' class="pairs"' : ''}>${parts.map(x => `<li title="${say(x)}"><i style="background:${paint(x.g)}"></i>${esc(x.g)} <span>${percent(x.x)}</span></li>`).join('')}</ul></dd></dl>`;
 };
 const playstyle = (p, list) => {
   const makers = new Map();
@@ -132,7 +136,7 @@ function rows() {
   // only the top 50 per country have that history, so the others get a dash instead of a 0
   const change = p => moved ? `<td class="r opt ${p.change > 0 ? 'up' : 'soft'}">${p.change == null ? '–' : `${p.change > 0 ? '+' : ''}${n(p.change)}`}</td>` : '';
   return `<table><thead><tr><th>#</th><th>Player</th>${view.country === 'all' ? '<th class="opt">Country</th>' : ''}<th class="r">pp</th>${moved ? '<th class="r opt">This week</th>' : ''}<th class="r opt">Accuracy</th><th class="r opt">Plays</th></tr></thead><tbody>
-    ${list.slice(0, size).map(({ p, i }) => `<tr class="${rowClass(p, me)}"><td class="pos">${i}</td><td>${who(p, marked(p) + phoneFlag(p))}</td>${view.country === 'all' ? `<td class="opt">${place(p.country)}</td>` : ''}<td class="r pp">${n(p.pp)}</td>${change(p)}<td class="r pct opt">${p.acc.toFixed(2)}%</td><td class="r opt">${n(p.plays)}</td></tr>`).join('')}
+    ${list.slice(0, size).map(({ p, i }) => `<tr class="${rowClass(p, me)}"><td class="pos">${i}</td><td>${who(p, marked(p) + phoneFlag(p))}</td>${view.country === 'all' ? `<td class="opt land">${place(p.country)}</td>` : ''}<td class="r pp">${n(p.pp)}</td>${change(p)}<td class="r pct opt">${p.acc.toFixed(2)}%</td><td class="r opt">${n(p.plays)}</td></tr>`).join('')}
     </tbody></table>${more(list.length, size, 'Show more players')}`;
 }
 
@@ -145,7 +149,7 @@ function scoreRows() {
   if (!list.length) return nobody(data.byScore, 'This list covers the top 50 by ranked score in each country.');
   const link = p => byId.has(p.id) ? `#/player/${p.id}` : `https://osu.ppy.sh/users/${p.id}/fruits`;
   return `<p class="soft small">Covers the top 50 by ranked score in each country.</p><table><thead><tr><th>#</th><th>Player</th>${view.country === 'all' ? '<th class="opt">Country</th>' : ''}<th class="r"><span class="opt">Ranked score</span><span class="ph">Score</span></th><th class="r opt">pp</th><th class="r opt">Accuracy</th><th class="r opt">Plays</th></tr></thead><tbody>
-    ${list.slice(0, size).map(({ p, i }) => `<tr class="${rowClass(p, me)}"><td class="pos">${i}</td><td><span class="who"><img src="https://a.ppy.sh/${p.id}" alt="" loading="lazy" width="36" height="36"><a href="${link(p)}">${named(p)}${phoneFlag(p)}</a></span></td>${view.country === 'all' ? `<td class="opt">${place(p.country)}</td>` : ''}<td class="r pp"><span class="opt">${n(p.score)}</span><span class="ph">${short(p.score)}</span></td><td class="r opt">${n(p.pp)}</td><td class="r pct opt">${p.acc.toFixed(2)}%</td><td class="r opt">${n(p.plays)}</td></tr>`).join('')}
+    ${list.slice(0, size).map(({ p, i }) => `<tr class="${rowClass(p, me)}"><td class="pos">${i}</td><td><span class="who"><img src="https://a.ppy.sh/${p.id}" alt="" loading="lazy" width="36" height="36"><a href="${link(p)}">${named(p)}${phoneFlag(p)}</a></span></td>${view.country === 'all' ? `<td class="opt land">${place(p.country)}</td>` : ''}<td class="r pp"><span class="opt">${n(p.score)}</span><span class="ph">${short(p.score)}</span></td><td class="r opt">${n(p.pp)}</td><td class="r pct opt">${p.acc.toFixed(2)}%</td><td class="r opt">${n(p.plays)}</td></tr>`).join('')}
     </tbody></table>${more(list.length, size, 'Show more players')}`;
 }
 const phoneFlag = p => view.country === 'all' ? `<span class="ph">${flag(p.country)}</span>` : '';
@@ -179,7 +183,7 @@ function sortedRows() {
   if (!list.length) return q ? nobody(all.map(r => r.p), note) : `<p class="empty">Nobody ${every ? 'here' : `in ${inCountry(view.country)}`} ${none}.</p>`;
   const map = s => `<a href="#/map/${s.map}">${esc(data.maps[s.map].title)}</a>${s.mods ? ` <span class="soft">+${modLine(s.mods)}</span>` : ''}`;
   return `<p class="soft small">${note}</p><table><thead><tr><th>#</th><th>Player</th>${every ? '<th class="opt">Country</th>' : ''}${best ? '<th class="opt">Map</th>' : ''}<th class="r">${SORTS[view.by]}</th><th class="r opt">${best ? 'Total pp' : 'pp'}</th>${best ? '' : '<th class="r opt">Accuracy</th>'}${best || view.by === 'plays' ? '' : '<th class="r opt">Plays</th>'}</tr></thead><tbody>
-    ${list.slice(0, size).map(r => { const { p } = r; return `<tr class="${rowClass(p, me)}"><td class="pos">${r.i}</td><td>${who(p, marked(p) + phoneFlag(p))}${best ? `<p class="ph small">${map(r.s)}</p>` : ''}</td>${every ? `<td class="opt">${place(p.country)}</td>` : ''}${best ? `<td class="opt">${map(r.s)}</td>` : ''}<td class="r pp">${value(r)}</td><td class="r opt">${p.pp == null ? '–' : n(p.pp)}</td>${best ? '' : `<td class="r pct opt">${p.acc == null ? '–' : `${p.acc.toFixed(2)}%`}</td>`}${best || view.by === 'plays' ? '' : `<td class="r opt">${p.plays == null ? '–' : n(p.plays)}</td>`}</tr>`; }).join('')}
+    ${list.slice(0, size).map(r => { const { p } = r; return `<tr class="${rowClass(p, me)}"><td class="pos">${r.i}</td><td>${who(p, marked(p) + phoneFlag(p))}${best ? `<p class="ph small">${map(r.s)}</p>` : ''}</td>${every ? `<td class="opt land">${place(p.country)}</td>` : ''}${best ? `<td class="opt">${map(r.s)}</td>` : ''}<td class="r pp">${value(r)}</td><td class="r opt">${p.pp == null ? '–' : n(p.pp)}</td>${best ? '' : `<td class="r pct opt">${p.acc == null ? '–' : `${p.acc.toFixed(2)}%`}</td>`}${best || view.by === 'plays' ? '' : `<td class="r opt">${p.plays == null ? '–' : n(p.plays)}</td>`}</tr>`; }).join('')}
     </tbody></table>${more(list.length, size, 'Show more players')}`;
 }
 const board = () => view.by === 'pp' ? rows() : view.by === 'score' ? scoreRows() : sortedRows();
@@ -220,15 +224,16 @@ const ownForm = k => { const on = view.try[k] === 'own', { hints, show } = OWN[k
 const MODS = { NM: 'No mods', HD: 'Hidden', HR: 'Hard Rock', DT: 'Double Time', FL: 'Flashlight', EZ: 'Easy', HT: 'Half Time' }, CLASH = { HR: 'EZ', EZ: 'HR', DT: 'HT', HT: 'DT' };
 const modsOn = () => view.try.mods === 'all' ? [] : split(view.try.mods);
 const flipMod = x => { const on = modsOn(); return (on.includes(x) ? on.filter(y => y !== x) : x === 'NM' ? ['NM'] : [...on.filter(y => y !== 'NM' && y !== CLASH[x]), x]).join(''); };
-const modBar = () => `<div class="modbar" role="group" aria-label="Mods">${Object.entries(MODS).map(([x, name]) => `<button class="chip" type="button" data-mod="${x}" aria-pressed="${modsOn().includes(x)}" aria-label="${name}" title="${name}"><i style="background:${paint(x === 'NM' ? 'No mods' : x)}"></i>${x}</button>`).join('')}</div>`;
-const tryPicks = keys => `${modBar()}<div class="picks">${keys.filter(k => k !== 'mods').map(k => { const [label, options] = TRY[k], now = view.try[k]; return pick(label, tryNow(k)[0], [...Object.entries(options).map(([v, [text]]) => `<button class="chip" type="button" data-try="${k}" data-value="${v}" aria-pressed="${v === now}">${text}</button>`), ...OWN[k] ? [ownForm(k)] : []], now !== 'all'); }).join('')}</div>`;
+const modBar = () => `<div class="modbar" role="group" aria-label="Mods"><button class="chip" type="button" data-mod="any" aria-pressed="${view.try.mods === 'all'}" aria-label="Any mods" title="Any mods"><i class="any"></i>Any</button>${Object.entries(MODS).map(([x, name]) => `<button class="chip" type="button" data-mod="${x}" aria-pressed="${modsOn().includes(x)}" aria-label="${name}" title="${name}"><i style="background:${paint(x === 'NM' ? 'No mods' : x)}"></i>${x}</button>`).join('')}</div>`;
+const tryPicks = keys => `${modBar()}<div class="picks">${keys.filter(k => k !== 'mods').map(k => { const [label, options] = TRY[k], now = view.try[k]; return pick(label, tryNow(k)[0], [...Object.entries(options).map(([v, [text]]) => `<button class="chip" type="button" data-try="${k}" data-value="${v}" aria-pressed="${v === now}">${text}</button>`), ...OWN[k] ? [ownForm(k)] : []], now !== 'all'); }).join('')}${filtered(keys) ? '<button class="clear" type="button" data-untry>Clear filters</button>' : ''}</div>`;
 const fits = (keys, m) => keys.every(k => { const test = tryNow(k)[1]; return !test || test(m); });
 const filtered = keys => keys.some(k => view.try[k] !== 'all');
 const setTry = (k, value, mod) => {
-  view.try[k] = value; view.opened.delete('next'); view.opened.delete('farm');
+  if (k) view.try[k] = value; else Object.assign(view, noTry()); // no k: clear them all
+  view.opened.delete('next'); view.opened.delete('farm');
   const p = byId.get(+location.hash.split('/')[2]);
   main.querySelector('#m-next').innerHTML = nextUp(p); showNextUp(p); main.querySelector('#farm-picks').innerHTML = tryPicks(Object.keys(TRY)); showFarmPicks(p);
-  main.querySelector(k === 'mods' ? `#m-${view.maps} [data-mod="${mod}"]` : `#m-${view.maps} summary[aria-label^="${TRY[k][0]}:"]`)?.focus({ preventScroll: true });
+  main.querySelector(!k ? `#m-${view.maps} summary` : k === 'mods' ? `#m-${view.maps} [data-mod="${mod}"]` : `#m-${view.maps} summary[aria-label^="${TRY[k][0]}:"]`)?.focus({ preventScroll: true });
 };
 const arText = ar => ar == null ? '' : `, AR ${+ar.toFixed(1)}`;
 // A map with mods on: the plain ones (NF, SD, PF and so on) change nothing here
@@ -449,7 +454,7 @@ function showCompletion() {
   const box = document.getElementById('done');
   if (!box) return;
   if (!done) { json('data/completion.json').then(d => { done = d; showCompletion(); jumpToLeft(); }, () => { box.innerHTML = '<p class="empty">The numbers didn’t load. Refresh the page to try again.</p>'; }); return; }
-  if (view.land && !clears) json('data/clears.json').then(d => { clears = unpackClears(d); showCompletion(); jumpToLeft(); }, () => { const list = document.getElementById('land-load'); if (list) list.textContent = 'The maps didn’t load. Refresh the page to try again.'; });
+  if (view.land && !clears) clearsComing ??= json('data/clears.json').then(d => { clears = unpackClears(d); showCompletion(); jumpToLeft(); }, () => { clearsComing = null; const list = document.getElementById('land-load'); if (list) { list.textContent = 'The maps didn’t load. Refresh the page to try again.'; list.id = ''; } });
   const y = view.convYear;
   if (y && done.converts?.lists?.includes(y) && !convertMaps[y]) json(`data/converts/${y}.json`).then(d => { convertMaps[y] = unpackClears(d); showCompletion(); jumpToLeft(); }, () => { const list = document.getElementById('conv-load'); if (list) list.textContent = 'The maps didn’t load. Refresh the page to try again.'; });
   const refocus = holdFocus();
@@ -457,7 +462,10 @@ function showCompletion() {
   refocus();
 }
 // data/clears.json: every ranked map and which countries cleared it, loaded the first time someone picks a country. Its format is in tools/completion.mjs
-let clears;
+let clears, clearsComing; // clearsComing: while it's on its way, so it isn't fetched twice
+// The star filter, as it's written in the address
+const LEFT_STARS = { '0-4': TRY.sr[1].low, '4-6': TRY.sr[1].mid, '6-8': TRY.sr[1].high, '8-up': TRY.sr[1].top };
+const starFit = m => !view.stars || LEFT_STARS[view.stars][1](m);
 const convertMaps = {}; // the same for converts, by year: data/converts/2024.json
 const unpackClears = ({ countries, sets }) => sets.flatMap(([set, artist, title, ranked, diffs]) => diffs.map(([map, diff, sr, len, mask, plays]) => ({ map, set, artist, title, diff, sr, len, ranked, plays, year: ranked.slice(0, 4), by: countries.filter((_, i) => mask & 1 << i) })));
 const LEFT_SORTS = {
@@ -465,7 +473,7 @@ const LEFT_SORTS = {
   new: ['Newest ranked', (a, b) => (b.ranked ?? b.year).localeCompare(a.ranked ?? a.year)], short: ['Shortest first', (a, b) => a.len - b.len], long: ['Longest first', (a, b) => b.len - a.len],
 };
 // All in the address, so a list can be shared: #/challenges?country=NO&year=2026&sort=hard, and for converts converts=NO-2024 or converts=all-2024
-const leftLink = ({ land = view.land, year = view.year, sort = view.sort, conv = view.conv, convYear = view.convYear }) => `#/challenges${new URLSearchParams({ ...land && { country: land }, ...year && { year }, ...(conv || convYear) && { converts: [conv || 'all', convYear].filter(Boolean).join('-') }, ...sort !== 'easy' && { sort } }).toString().replace(/^./, '?$&')}`;
+const leftLink = ({ land = view.land, year = view.year, sort = view.sort, stars = view.stars, conv = view.conv, convYear = view.convYear }) => `#/challenges${new URLSearchParams({ ...land && { country: land }, ...year && { year }, ...(conv || convYear) && { converts: [conv || 'all', convYear].filter(Boolean).join('-') }, ...stars && { stars }, ...sort !== 'easy' && { sort } }).toString().replace(/^./, '?$&')}`;
 function completion() {
   const fresh = done.left.filter(m => clearedBy(m).size);
   const nordicLeft = done.left.filter(m => !fresh.includes(m)), { total } = done, cleared = done.cleared + fresh.length, countries = { ...done.countries };
@@ -485,16 +493,16 @@ function completion() {
   // The finished years say the same thing, so they fold away behind the ones still open
   const folded = (list, pickYear) => { const last = list.filter(([, [c, t]]) => c < t)[0]?.[0], doneYears = last ? list.filter(([y]) => y < last) : []; return doneYears.length > 1 ? `${byYear(list.filter(([y]) => y >= last), pickYear)}<details class="rest"><summary>Show ${esc(doneYears[0][0])}–${esc(doneYears.at(-1)[0])}</summary>${byYear(doneYears)}</details>` : byYear(list, pickYear); };
   const per = matchMedia('(max-width: 620px)').matches ? 5 : 10;
-  const tools = (sorts, back) => { const now = sorts.includes(view.sort) ? view.sort : 'easy'; return `<div class="tools"><div class="picks">${pick('Sort by', `Sort by: ${LEFT_SORTS[now][0]}`, sorts.map(sort => `<a class="chip" href="${leftLink({ sort })}" aria-current="${sort === now ? 'page' : 'false'}">${LEFT_SORTS[sort][0]}</a>`), now !== 'easy')}${back.map(([to, label, jump]) => `<a class="chip"${jump ? ` data-jump="${jump}"` : ''} href="${leftLink(to)}">${label}</a>`).join('')}</div></div>`; };
+  const tools = (sorts, back) => { const now = sorts.includes(view.sort) ? view.sort : 'easy'; return `<div class="tools"><div class="picks">${pick('Sort by', `Sort by: ${LEFT_SORTS[now][0]}`, sorts.map(sort => `<a class="chip" href="${leftLink({ sort })}" aria-current="${sort === now ? 'page' : 'false'}">${LEFT_SORTS[sort][0]}</a>`), now !== 'easy')}${pick('Stars', view.stars ? LEFT_STARS[view.stars][0] : 'Any stars', [['', 'Any stars'], ...Object.entries(LEFT_STARS).map(([k, [label]]) => [k, label])].map(([k, label]) => `<a class="chip" href="${leftLink({ stars: k })}" aria-current="${k === view.stars ? 'page' : 'false'}">${label}</a>`), !!view.stars)}${back.map(([to, label, jump]) => `<a class="chip"${jump ? ` data-jump="${jump}"` : ''} href="${leftLink(to)}">${label}</a>`).join('')}</div></div>`; };
   const row = m => `<li>${cover(m)}<div class="map"><a href="${osuMap(m.set, m.map)}">${esc(m.artist)} – ${esc(m.title)}</a><p>${stars(m)} <b class="diff">${esc(m.diff)}</b>, ${clock(m.len)}</p><p>Ranked ${m.ranked ? shortDay(new Date(m.ranked)) : m.year}${m.plays == null ? '' : ` · ${plural(m.plays, 'play')} on osu!`}</p></div></li>`;
   const rows = (id, maps, pages) => `<ul class="list" id="${id}">${maps.slice(0, pages * per).map(row).join('')}</ul>${maps.length > pages * per ? `<button class="btn more" data-left="${id}">Show more maps</button>` : ''}`;
-  const list = left.filter(m => !year || m.year === year).sort(LEFT_SORTS[view.sort][1]);
+  const inYear = left.filter(m => !year || m.year === year), list = inYear.filter(starFit).sort(LEFT_SORTS[view.sort][1]);
   const c = done.converts;
   return `<section><h2>Clearing every ranked map</h2><div class="whole">${meter('ranked maps', cleared, total, (land || year) && leftLink({ land: '', year: '' }))}</div>
     <div class="done-grid"><div><h3>By country</h3><p class="soft small">Pick a country to see the maps it has left.</p>${byCountry(countries, total, c => chosen({ land: c === land ? '' : c }, c === land, place(c), `Maps left for ${COUNTRY[c]}`, 'help'))}</div>
     <div><h3>By year ranked${land ? `: ${COUNTRY[land]}` : ''}</h3>${waiting ? '' : `<p class="soft small">${open ? `${upTo ? `Every map ranked up to ${esc(upTo)} is done. ` : ''}Pick a year to see its maps.` : 'Every ranked map is done.'}</p>${folded(years, y => chosen({ year: y === year ? '' : y }, y === year, y, `Maps left from ${y}`, 'help'))}`}</div></div>
-    <h3 id="help" tabindex="-1">${land ? `Maps left for ${COUNTRY[land]}${year ? `, ${year}` : ''}` : `Help us finish${year ? ` ${year}` : ''}`}</h3>${waiting ? '<p class="soft small" id="land-load">Loading…</p>' : left.length ? `${list.length ? `<p class="soft small">${land ? 'Nobody there has cleared these yet.' : 'Nobody in the Nordics has cleared these yet.'} ${year ? `${n(list.length)} of the ${n(left.length)} left` : `${n(left.length)} left`}.${land ? ` This list follows osu!’s monthly data dump, so new clears can take until the next one to count.` : ''}</p>` : ''}${tools(Object.keys(LEFT_SORTS), [...year ? [[{ year: '' }, 'Show every year', 'help']] : [], ...land ? [[{ land: '' }, 'Show all Nordics', 'help']] : []])}
-    ${list.length ? rows('left', list, view.left) : `<p class="empty">Every map ranked in ${year} has been cleared.</p>`}` : '<p class="empty">Every ranked map has been cleared. Well done!</p>'}</section>
+    <h3 id="help" tabindex="-1">${land ? `Maps left for ${COUNTRY[land]}${year ? `, ${year}` : ''}` : `Help us finish${year ? ` ${year}` : ''}`}</h3>${waiting ? '<p class="soft small" id="land-load">Loading…</p>' : left.length ? `${list.length ? `<p class="soft small">${land ? 'Nobody there has cleared these yet.' : 'Nobody in the Nordics has cleared these yet.'} ${year || view.stars ? `${n(list.length)} of the ${n(left.length)} left` : `${n(left.length)} left`}.${land ? ` This list follows osu!’s monthly data dump, so new clears can take until the next one to count.` : ''}</p>` : ''}${tools(Object.keys(LEFT_SORTS), [...year ? [[{ year: '' }, 'Show every year', 'help']] : [], ...land ? [[{ land: '' }, 'Show all Nordics', 'help']] : []])}
+    ${list.length ? rows('left', list, view.left) : `<p class="empty">${inYear.length ? `None of the ${plural(inYear.length, 'map')} left has those stars.` : `Every map ranked in ${year} has been cleared.`}</p>`}` : '<p class="empty">Every ranked map has been cleared. Well done!</p>'}</section>
     ${c ? convertsPart(c, { meter, byCountry, folded, chosen, tools, rows }) : ''}
     <p class="soft small note">Counts come from osu!’s monthly data dump of ${shortDay(new Date(done.day))}, plus Nordic top plays on this site and the osu! leaderboards of the maps still left, checked a few times a day. Passes with NoFail don’t count. The dump covers the top ${n(10000)} players and not scores set in lazer, so the real number may be higher.</p>`;
 }
@@ -502,14 +510,14 @@ function completion() {
 function convertsPart(c, { meter, byCountry, folded, chosen, tools, rows }) {
   const land = c.lands?.[view.conv] ? view.conv : '', lists = c.lists ?? [], year = lists.includes(view.convYear) ? view.convYear : '';
   const years = Object.entries(c.years).sort(([a], [b]) => a - b).map(([y, [k, t]]) => [y, [land ? c.lands[land][y] ?? 0 : k, t]]);
-  const maps = convertMaps[year]?.filter(m => land ? !m.by.includes(land) : !m.by.length), sorts = Object.keys(LEFT_SORTS).filter(s => s !== 'popular');
+  const all = convertMaps[year]?.filter(m => land ? !m.by.includes(land) : !m.by.length), maps = all?.filter(starFit), sorts = Object.keys(LEFT_SORTS).filter(s => s !== 'popular');
   maps?.sort(LEFT_SORTS[sorts.includes(view.sort) ? view.sort : 'easy'][1]);
   const pickYear = y => lists.includes(y) ? chosen({ convYear: y === year ? '' : y }, y === year, y, `Converts left from ${y}`, 'conv-left') : y;
   const open = land || year || document.querySelector('#converts details')?.open;
   return `<section id="converts"><h2>Converts</h2><div class="whole">${meter('converts', c.cleared, c.total, (land || year) && leftLink({ conv: '', convYear: '' }))}</div>
     <details${open ? ' open' : ''}><summary>By country and year</summary><div class="done-grid"><div><h3>By country</h3>${c.lands ? '<p class="soft small">Pick a country to see its years.</p>' : ''}${byCountry(c.countries, c.total, c.lands && (x => chosen({ conv: x === land ? '' : x }, x === land, place(x), `Converts by year for ${COUNTRY[x]}`)))}</div>
-    <div><h3>By year ranked${land ? `: ${COUNTRY[land]}` : ''}</h3>${lists.length ? '<p class="soft small">Pick a year to see the converts left.</p>' : ''}${folded(years, pickYear)}</div></div></details>
-    ${year ? `<h3 id="conv-left" tabindex="-1">Converts left${land ? ` for ${COUNTRY[land]}` : ''}, ${year}</h3>${!maps ? '<p class="soft small" id="conv-load">Loading…</p>' : `<p class="soft small">${land ? 'Nobody there has cleared these yet.' : 'Nobody in the Nordics has cleared these yet.'} ${n(maps.length)} left.</p>${tools(sorts, [[{ convYear: '' }, 'Close the list'], ...land ? [[{ conv: '' }, 'Show all Nordics', 'conv-left']] : []])}${rows('converts-list', maps, view.leftConv)}`}` : ''}</section>`;
+    <div><h3>By year ranked${land ? `: ${COUNTRY[land]}` : ''}</h3><p class="soft small">${lists.length ? 'Pick a year to see the converts left.' : ''}</p>${folded(years, pickYear)}</div></div></details>
+    ${year ? `<h3 id="conv-left" tabindex="-1">Converts left${land ? ` for ${COUNTRY[land]}` : ''}, ${year}</h3>${!maps ? '<p class="soft small" id="conv-load">Loading…</p>' : `<p class="soft small">${land ? 'Nobody there has cleared these yet.' : 'Nobody in the Nordics has cleared these yet.'} ${view.stars ? `${n(maps.length)} of the ${n(all.length)}` : n(maps.length)} left.</p>${tools(sorts, [[{ convYear: '' }, 'Close the list'], ...land ? [[{ conv: '' }, 'Show all Nordics', 'conv-left']] : []])}${maps.length || !all.length ? rows('converts-list', maps, view.leftConv) : `<p class="empty">None of the ${plural(all.length, 'map')} left has those stars.</p>`}`}` : ''}</section>`;
 }
 
 // ---------- speedmapping: the round, songs, votes and newly finished rounds from /api/event, older rounds in events.js
@@ -906,7 +914,7 @@ const latestWeek = () => { const key = Object.keys(weekly.weeks).sort().pop(); r
 // the notice and swapped weekly maps, from /api/site
 let site = { notice: null, weeks: {}, feedOff: [], signups: {} };
 function applySite(s) {
-  const redraw = onFeed() && String(site.feedOff) !== String(s.feedOff ?? []);
+  const redraw = lastPath !== undefined && (onFeed() && String(site.feedOff) !== String(s.feedOff ?? []) || lastPath === 'discords' && String(site.servers) !== String(s.servers));
   site = { feedOff: [], signups: {}, ...s };
   const coming = document.getElementById('coming');
   if (coming) coming.innerHTML = comingUp();
@@ -916,9 +924,12 @@ function applySite(s) {
     p.map = swap?.map ?? p.auto;
     if (swap) w.maps[swap.map] = swap.info;
   }
+  drawNotice(s);
+  if (redraw) again();
+}
+function drawNotice(s) {
   const box = document.getElementById('notice'), said = s.notice && esc(s.notice.text);
   box.hidden = !said;
-  if (redraw) again();
   box.innerHTML = said ? `<p class="wrap">${/^https:\/\//.test(s.notice.url) ? `<a href="${esc(s.notice.url)}" rel="noopener">${said}<svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><circle cx="14" cy="14" r="14"/><path d="M8 14h12M15 9l5 5-5 5"/></svg></a>` : said}</p>` : '';
 }
 const roundState = () => vote?.ready ? `${vote.now.date ? `Starts ${new Date(vote.now.date).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })}` : 'No date yet'}. Sign-ups are ${vote.now.signups ? 'open' : 'closed'}, suggestions are ${vote.now.suggestions ? 'open' : 'closed'}, voting is ${vote.now.voting ? 'open' : 'closed'}, ${plural(vote.people.filter(p => !p.removed).length, 'person', 'people')} taking part${askingNow().length ? `, ${askingNow().length} asking to join` : ''}.` : '';
@@ -928,6 +939,7 @@ async function showStaff() {
   drawStaff('', error);
   showVoters();
 }
+const sureAdmin = name => confirm(`Make ${name} an admin? Admins can give others roles and change the Discord invites.`);
 async function changeStaff(body, focus) {
   const where = body.do.replace(/^un/, ''), sent = { role: '#role-form', tournament: '#cup-form', map: '#map-form', notice: '#notice-form', feed: '#feed-form', block: '#block-form', server: `[data-server="${body.place}"]` }[body.do];
   for (const b of main.querySelectorAll('#staff button')) b.disabled = true;
@@ -972,6 +984,7 @@ const pages = {
     [, view.conv, view.convYear = ''] = /^(all|[A-Z]{2})(?:-(\d{4}))?$/.exec(q.get('converts') ?? '') ?? ['', ''];
     if (view.conv === 'all') view.conv = '';
     view.sort = Object.hasOwn(LEFT_SORTS, q.get('sort') ?? '') ? q.get('sort') : 'easy';
+    view.stars = Object.hasOwn(LEFT_STARS, q.get('stars') ?? '') ? q.get('stars') : '';
     const key = Object.keys(weekly.weeks).sort().pop(), week = weekly.weeks[key];
     const card = ({ level, map }) => {
       const m = week.maps[map], s = passesOn(week, map);
@@ -1107,7 +1120,7 @@ const pages = {
       html: `${head('Discords', signedIn ? '' : session.ready ? 'Sign in to see the invites.' : 'Invites show here once sign-in opens.', 1)}<div class="wrap">
         ${why && !signedIn ? `<p class="you" role="alert">${why}</p>` : ''}
         ${signedIn ? '' : session.ready ? '<a class="btn main" href="/api/login">Sign in with osu!</a>' + signNote() : ''}
-        <ul class="list" style="margin-top:1.5rem">${servers().map(([c, name]) => `<li class="server">${serverIcon(c)}<b>${c === 'NORDIC' ? `${name} <span class="soft small">all countries</span>` : name}</b>${signedIn ? `<span data-invite="${c}" class="soft">Loading…</span>` : ''}</li>`).join('')}</ul></div>`,
+        <ul class="list"${signedIn || !session.ready ? '' : ' style="margin-top:1.5rem"'}>${servers().map(([c, name]) => `<li class="server">${serverIcon(c)}<b>${c === 'NORDIC' ? `${name} <span class="soft small">all countries</span>` : name}</b>${signedIn ? `<span data-invite="${c}" class="soft">Loading…</span>` : site.servers ? `<span class="soft">${site.servers.includes(c) ? 'Has a server' : 'No server listed yet'}</span>` : ''}</li>`).join('')}</ul></div>`,
       after: signedIn && showInvites,
     };
   },
@@ -1126,7 +1139,7 @@ const pages = {
         ${list.length >= ENOUGH ? playstyle(p, list) + whenSet(list) : ''}
       </aside><div class="main-col">
         <section><h2>Top plays</h2>${list.length ? `<ul class="list">${list.slice(0, size).map(s => `<li>${cover(data.maps[s.map])}${mapText(s.map, data.maps[s.map], `, ${scoreLine(s)}`, starsOf(s))}<div class="side"><span class="pp">${n(s.pp)} pp</span><span class="opt">${localDay(s.date)}</span></div></li>`).join('')}</ul>${more(list.length, size, 'Show more plays')}` : noPlays(p)}${listing(p)}</section>
-        ${list.length >= ENOUGH ? `<section><h2>Maps to try</h2><div class="seg" role="group" aria-label="Maps to try">${[['next', 'Next up'], ['farm', 'Farm picks']].map(([k, label]) => `<button class="chip" type="button" data-maps="${k}" aria-pressed="${view.maps === k}">${label}</button>`).join('')}</div>
+        ${list.length >= ENOUGH ? `<section><h2>Maps to try</h2><div class="seg try" role="group" aria-label="Maps to try">${[['next', 'Next up'], ['farm', 'Farm picks']].map(([k, label]) => `<button class="chip" type="button" data-maps="${k}" aria-pressed="${view.maps === k}">${label}</button>`).join('')}</div>
           <div id="m-next"${view.maps === 'next' ? '' : ' hidden'}>${nextUp(p)}</div>
           <div id="m-farm"${view.maps === 'farm' ? '' : ' hidden'}><p>Map and mod combos around ${mine ? 'your' : 'their'} top plays that players FC far more often than others worth the same pp. Not all of them would give pp.</p><div id="farm-picks">${tryPicks(Object.keys(TRY))}</div><div id="farm" role="status"><p class="empty">Loading farm picks…</p></div></div></section>` : ''}
       </div></div></div>`,
@@ -1150,14 +1163,16 @@ const pages = {
       return `<section><h2>Only in ${named(x)}’s top plays</h2><p>${list.length ? `${plural(list.length, 'map')} ${esc(y.name)} doesn’t have in theirs.` : `${esc(y.name)} has all of them too.`}</p>
         ${sorted.length ? firstFew(sorted.map(row), `only-${x.id}`, 10, table) : ''}</section>`;
     };
-    const cells = (x, y) => `<td class="r ${x >= y ? 'pp' : 'soft'}">${n(x)}</td><td class="r ${y >= x ? 'pp' : 'soft'}">${n(y)}</td>`;
-    const shared = l => `<table><thead><tr><th>Map</th><th class="r">${named(p)}</th><th class="r">${named(r)}</th></tr></thead><tbody>${l}</tbody></table>`;
-    const rows = both.sort(([a], [b]) => b.pp - a.pp).map(([x, y]) => `<tr><td>${mapText(x.map, data.maps[x.map])}</td>${cells(x.pp, y.pp)}</tr>`);
+    // a and b: each one's score on that map, for the mods under the pp
+    const cell = (x, y, s) => `<td class="r"><span class="${x >= y ? 'pp' : 'soft'}">${n(x)}</span>${s ? `<p class="soft small">${s.mods ? `+${modLine(s.mods)}` : 'No mods'}</p>` : ''}</td>`, cells = (x, y, a, b) => cell(x, y, a) + cell(y, x, b);
+    const page = x => `<a href="#/player/${x.id}">${named(x)}</a>`;
+    const shared = l => `<table><thead><tr><th>Map</th><th class="r">${page(p)}</th><th class="r">${page(r)}</th></tr></thead><tbody>${l}</tbody></table>`;
+    const rows = both.sort(([a], [b]) => b.pp - a.pp).map(([x, y]) => `<tr><td>${mapText(x.map, data.maps[x.map])}</td>${cells(x.pp, y.pp, x, y)}</tr>`);
     return {
       title: `${p.name} vs ${r.name}`,
       html: `${head(`${named(p)} vs ${named(r)}`, none.length ? `We don’t have ${and(none.map(x => esc(x.name)))}’s top plays, so only the totals can be compared.` : both.length ? `${plural(both.length, 'map')} in both top 100s. ${esc(p.name)} is ahead on ${won}, ${esc(r.name)} on ${lost}${tied ? `, tied on ${tied}` : ''}.` : 'They have no maps in common in the top plays we collect.', [p.country, r.country])}<div class="wrap">
         ${firstFew([`<tr><td><b>Total pp</b></td>${cells(p.pp, r.pp)}</tr>`, ...rows], 'both', 11, shared)}
-        ${playsOf(p.id).length && playsOf(r.id).length ? only(p, r, playsOf(p.id).filter(s => !theirs.has(s.map))) + only(r, p, playsOf(r.id).filter(s => !mine.has(s.map))) : ''}<a class="back" href="#/player/${p.id}">Back to ${esc(p.name)}</a></div>`,
+        ${playsOf(p.id).length && playsOf(r.id).length ? only(p, r, playsOf(p.id).filter(s => !theirs.has(s.map))) + only(r, p, playsOf(r.id).filter(s => !mine.has(s.map))) : ''}<a class="back" href="#/player/${p.id}">Back to ${esc(p.name)}</a><a class="back" href="#/player/${r.id}">Go to ${esc(r.name)}</a></div>`,
     };
   },
 
@@ -1268,7 +1283,7 @@ let toLeft = false; // the id of a list to go to: "Maps left" on the home page a
 // Each place in the browser's history keeps how far its lists were opened, so Back returns to the same rows. history.state says which place this is.
 const places = new Map();
 let here;
-const spot = () => ({ pages: view.pages, find: view.find, left: view.left, leftConv: view.leftConv, opened: new Set(view.opened) });
+const spot = () => ({ pages: view.pages, find: view.find, left: view.left, leftConv: view.leftConv, try: { ...view.try }, own: { ...view.own }, opened: new Set(view.opened) });
 function render() {
   const seen = history.state?.at; // set when they have been here before
   if (!seen && /^#\/challenges\?(?!left$)./.test(location.hash) && lastPath === undefined) toLeft = /[?&]converts=\w+-\d/.test(location.hash) ? 'conv-left' : 'help'; // a shared list opens at the list
@@ -1281,9 +1296,9 @@ function render() {
   const first = lastPath === undefined, moved = path !== lastPath;
   if (here && seen !== here) places.set(here, { view: spot(), y: places.has(seen) ? null : scrollY }); // after Back or Forward the browser may have scrolled already, so that number can't be trusted
   if (moved || query !== lastQuery) { view.pages = view.left = view.leftConv = 1; view.opened.clear(); }
-  if (moved) view.find = '';
+  if (moved) Object.assign(view, { find: '' }, noTry());
   const back = seen !== here ? places.get(seen) : null;
-  if (back) Object.assign(view, back.view, { opened: new Set(back.view.opened) });
+  if (back) Object.assign(view, back.view, { try: { ...back.view.try }, own: { ...back.view.own }, opened: new Set(back.view.opened) });
   if (seen && (back || seen === here)) here = seen;
   else { here = Date.now() + Math.random(); history.replaceState({ at: here }, ''); }
   lastQuery = query;
@@ -1442,7 +1457,7 @@ main.addEventListener('click', e => {
   if (a) { e.preventDefault(); view.place = a.dataset.place; showAtlas(); main.querySelector(`a[data-place="${view.place}"]`)?.focus(); return; }
   const row = e.target.closest('.folds'), b = e.target.closest('button') ?? (row && !e.target.closest('a, .diffs') && !String(getSelection()) ? row.querySelector('.fold') : null);
   if (!b) return;
-  if (b.dataset.give) { if (b.getAttribute('aria-pressed') !== 'true') changeStaff({ do: 'role', who: `https://osu.ppy.sh/users/${b.dataset.user}`, role: b.dataset.give }, `[data-user="${b.dataset.user}"][data-give="${b.dataset.give}"]`); }
+  if (b.dataset.give) { if (b.getAttribute('aria-pressed') !== 'true' && (b.dataset.give !== 'admin' || sureAdmin(b.closest('li').querySelector('[data-unrole]').dataset.name))) changeStaff({ do: 'role', who: `https://osu.ppy.sh/users/${b.dataset.user}`, role: b.dataset.give }, `[data-user="${b.dataset.user}"][data-give="${b.dataset.give}"]`); }
   else if (b.dataset.vote) changeSongs({ do: 'vote', song: +b.dataset.vote, on: b.getAttribute('aria-pressed') !== 'true' }, `[data-vote="${b.dataset.vote}"]`);
   else if ('join' in b.dataset) { if (b.dataset.join || 'asking' in b.dataset || confirm('Leave the round? Your votes won’t count any more.')) changeSongs({ do: 'join', on: !!b.dataset.join }, '[data-join]'); }
   else if (b.dataset.let) changeSongs({ do: 'let', user: +b.dataset.let, on: !!b.dataset.on }, `[data-let="${b.dataset.let}"]`);
@@ -1450,7 +1465,7 @@ main.addEventListener('click', e => {
   else if (b.dataset.reopen) { if (confirm(`Reopen round ${b.dataset.reopen}? It leaves Earlier rounds until you finish it again.`)) changeSongs({ do: 'reopen', round: roundNo() }, '#look-form input'); }
   else if (b.dataset.unrole) { if (confirm(`Take the role away from ${b.dataset.name}?`)) changeStaff({ do: 'unrole', user: +b.dataset.unrole }, '#role-form input'); }
   else if (b.dataset.unblock) changeStaff({ do: 'unblock', user: +b.dataset.unblock }, '#block-form input');
-  else if ('unnotice' in b.dataset) changeStaff({ do: 'notice', text: '', url: '' }, '#notice-form input');
+  else if ('unnotice' in b.dataset) { if (confirm('Take the notice down for everyone?')) changeStaff({ do: 'notice', text: '', url: '' }, '#notice-form input'); }
   else if ('cast' in b.dataset) castVote();
   else if (b.dataset.unpick) { picks = picks.filter((_, i) => i !== +b.dataset.unpick); drawPoll('', '', '#pick'); }
   else if (b.dataset.move) { const i = +b.dataset.move, to = i + +b.dataset.by, list = [...picks]; [list[i], list[to]] = [list[to], list[i]]; picks = list; const at = by => `[data-move="${to}"][data-by="${by}"]:not(:disabled)`; drawPoll('', '', at(b.dataset.by)); if (document.activeElement === document.body) main.querySelector(at(-b.dataset.by))?.focus({ preventScroll: true }); }
@@ -1464,7 +1479,8 @@ main.addEventListener('click', e => {
   else if ('listed' in b.dataset) setListed(b);
   else if (b.dataset.reveal) { view.opened.add(b.dataset.reveal); const list = b.previousElementSibling, first = list.querySelector('[hidden]'); for (const row of list.querySelectorAll('[hidden]')) row.hidden = false; b.remove(); first?.querySelector('a')?.focus({ preventScroll: true }); }
   else if ('more' in b.dataset) { view.pages++; render(); main.querySelector('[data-more]')?.focus({ preventScroll: true }); }
-  else if (b.dataset.mod) setTry('mods', modLine(flipMod(b.dataset.mod)) || 'all', b.dataset.mod);
+  else if (b.dataset.mod) setTry('mods', b.dataset.mod !== 'any' && modLine(flipMod(b.dataset.mod)) || 'all', b.dataset.mod);
+  else if ('untry' in b.dataset) setTry();
   else if (b.dataset.try) setTry(b.dataset.try, b.dataset.value);
   else if (b.dataset.own) { const f = b.nextElementSibling; f.hidden = !f.hidden; b.setAttribute('aria-expanded', !f.hidden); if (!f.hidden) f.elements.from.focus(); }
   else if (b.dataset.maps) { view.maps = b.dataset.maps; for (const x of main.querySelectorAll('[data-maps]')) { x.setAttribute('aria-pressed', x === b); main.querySelector(`#m-${x.dataset.maps}`).hidden = x !== b; } showFarmPicks(byId.get(+location.hash.split('/')[2])); }
@@ -1519,7 +1535,7 @@ main.addEventListener('submit', e => {
   if (e.target.id === 'round-form') { e.preventDefault(); const f = e.target.elements; changeSongs({ do: 'round', round: roundNo(), date: f.date.value ? new Date(f.date.value).toISOString() : '', signups: f.signups.checked, suggestions: f.suggestions.checked, voting: f.voting.checked, song: f.song.value, file: f.file.value }, '#round-form button'); return; }
   if (e.target.id === 'look-form') { e.preventDefault(); changeSongs({ do: 'look', round: roundNo(), set: e.target.elements.set.value }, '#look-form input').then(() => main.querySelector('#finish-form select')?.focus({ preventScroll: true })); return; }
   if (e.target.id === 'finish-form') { e.preventDefault(); changeSongs({ do: 'finish', round: roundNo(), set: `https://osu.ppy.sh/beatmapsets/${found.set}`, mappers: Object.fromEntries([...new FormData(e.target)].map(([k, v]) => [k, +v])) }, '#round-form button'); return; }
-  if (e.target.id === 'role-form') { e.preventDefault(); changeStaff({ do: 'role', ...Object.fromEntries(new FormData(e.target)) }, '#role-form input'); return; }
+  if (e.target.id === 'role-form') { e.preventDefault(); const to = Object.fromEntries(new FormData(e.target)); if (to.role !== 'admin' || sureAdmin(to.who.trim())) changeStaff({ do: 'role', ...to }, '#role-form input'); return; }
   if (e.target.id === 'block-form') { e.preventDefault(); changeStaff({ do: 'block', ...Object.fromEntries(new FormData(e.target)) }, '#block-form input'); return; }
   if (e.target.id === 'feed-form') { e.preventDefault(); changeStaff({ do: 'feed', off: Object.keys(FEED_PARTS).filter(k => !e.target.elements[k].checked) }, '#feed-form button'); return; }
   if (e.target.id === 'notice-form') { e.preventDefault(); changeStaff({ do: 'notice', ...Object.fromEntries(new FormData(e.target)) }, '#notice-form input'); return; }
@@ -1537,6 +1553,10 @@ document.getElementById('theme').addEventListener('click', () => {
 document.querySelector('.skip').addEventListener('click', e => { e.preventDefault(); main.focus(); });
 
 try {
+  // The settings are small and usually here long before the rest, so the notice doesn't push the page down later
+  const settings = json('/api/site').catch(() => null);
+  settings.then(s => { if (s) drawNotice(s); });
+  if (/^#?\/?$/.test(location.hash)) json('data/nordic-map.json').then(m => { atlas = m; }, () => {}); // so the map is drawn with the rest of the home page
   [data, weekly, session] = await Promise.all([json('data/nordic.json'), json('data/weekly.json'), json('/api/me').catch(() => session),
     Promise.race([firstPoll(), new Promise(r => setTimeout(r, /^#\/events\b/.test(location.hash) ? 2000 : 0))])]); // Events needs it for the order of its tabs
   byId = new Map(data.players.map(p => [p.id, p]));
@@ -1545,10 +1565,12 @@ try {
   document.getElementById('updated').textContent = `Updated ${new Date(data.updated).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.`;
   document.getElementById('account').innerHTML = session.user ? `<a class="me-name icon" ${guest() ? `href="https://osu.ppy.sh/users/${+session.user.id}/fruits" title="Your osu! profile"` : `href="#/player/${session.user.id}" title="Your profile"`}><img src="https://a.ppy.sh/${+session.user.id}" alt="" width="28" height="28"><span>${esc(session.user.name)}</span></a> <form action="/api/login" method="post"><button class="icon">Sign out</button></form>` : session.ready ? '<a class="icon" href="/api/login">Sign in</a>' : '';
   document.getElementById('feedback').hidden = !session.feedback;
+  const early = await Promise.race([settings, new Promise(r => setTimeout(r, 0))]);
+  if (early) applySite(early);
   render();
   addEventListener('hashchange', render);
   getLive().catch(() => {}).finally(() => { liveTried = true; if (onFeed() && !live.plays) again(); if (view.by === 'gains' && document.getElementById('rows')) document.getElementById('rows').innerHTML = board(); });
-  json('/api/site').then(s => { applySite(s); if (Object.keys(s.weeks).length && /^#?\/?(challenges)?$/.test(location.hash.replace('#/', '')) && !main.querySelector('input:focus')) again(); }).catch(() => {});
+  if (!early) settings.then(s => { if (!s) return; applySite(s); if (Object.keys(s.weeks).length && /^#?\/?(challenges)?$/.test(location.hash.replace('#/', '')) && !main.querySelector('input:focus')) again(); });
   if (session.user) askStaff().then(() => { if (looksAfter()) document.getElementById('account').insertAdjacentHTML('afterbegin', '<a class="icon" href="#/admin">Admin</a> '); });
   setInterval(checkLive, EVERY);
   addEventListener('hashchange', checkLive);

@@ -59,10 +59,14 @@ const over = (rows, now) => {
   const said = rows.find(r => r.key === 'notice');
   return toVote(JSON.parse(said.value).url) && rows.some(r => r.key.startsWith('topvote:') && r.value > said.updated_at && r.value <= now);
 };
+// Which places have a server, without the links
+function servers(rows) {
+  try { const links = invites(rows); return PLACES.filter(p => /^https:\/\//.test(links[p] ?? '')); } catch (e) { console.error(e); return []; } // a typo in INVITES shouldn't take the notice down too
+}
 // The part everyone may see, so never the invites
 export function site(rows, now = new Date().toISOString()) {
   const at = Object.fromEntries(rows.filter(r => r.value).map(r => [r.key, r.value])), weeks = {};
   for (const key of Object.keys(at)) if (key.startsWith('week:')) { const [, week, level] = key.split(':'); (weeks[week] ??= {})[level] = JSON.parse(at[key]); }
   const signups = Object.fromEntries(Object.entries(at).filter(([k]) => k.startsWith('signup:')).map(([k, v]) => [k.slice(7), v]));
-  return { notice: at.notice && !over(rows, now) ? JSON.parse(at.notice) : null, weeks, feedOff: at.feed ? JSON.parse(at.feed) : [], signups };
+  return { notice: at.notice && !over(rows, now) ? JSON.parse(at.notice) : null, weeks, feedOff: at.feed ? JSON.parse(at.feed) : [], signups, servers: servers(rows) };
 }
