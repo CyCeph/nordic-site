@@ -32,12 +32,31 @@ export const json = (res, status, data) => { res.writeHead(status, { 'Content-Ty
 export const nonce = () => randomBytes(24).toString('base64url');
 export const ready = () => !!(process.env.OSU_CLIENT_ID && process.env.OSU_CLIENT_SECRET && process.env.SESSION_SECRET?.length >= 32);
 export const osu = () => process.env.OSU_URL ?? 'https://osu.ppy.sh'; // OSU_URL is only for the tests
+// The site's own osu! login, for public data only. osu! gives it for a day, so it's kept in memory and shared by everything this server asks.
+// Someone signing in gets a token of their own in api/callback.js, which is never kept.
+let login = null; // { token: a promise, until: when to get a new one }
+function siteLogin() {
+  if (login?.until > Date.now()) return login;
+  const mine = login = { until: Infinity }; // so requests at the same moment wait for the same one
+  mine.token = fetch(`${osu()}/oauth/token`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, signal: AbortSignal.timeout(8000),
+    body: JSON.stringify({ client_id: process.env.OSU_CLIENT_ID, client_secret: process.env.OSU_CLIENT_SECRET, grant_type: 'client_credentials', scope: 'public' }),
+  }).then(async t => {
+    if (!t.ok) throw new Error(`osu! token ${t.status}`);
+    const { access_token, expires_in = 0 } = await t.json();
+    mine.until = Date.now() + (expires_in - 300) * 1000; // five minutes early
+    return access_token;
+  });
+  mine.token.catch(() => forget(mine)); // the next request tries again
+  return mine;
+}
+const forget = old => { if (login === old) login = null; };
 // null when osu! doesn't have it
 export async function askOsu(path) {
-  const headers = { 'Content-Type': 'application/json', Accept: 'application/json' }, signal = AbortSignal.timeout(8000);
-  const t = await fetch(`${osu()}/oauth/token`, { method: 'POST', headers, signal, body: JSON.stringify({ client_id: process.env.OSU_CLIENT_ID, client_secret: process.env.OSU_CLIENT_SECRET, grant_type: 'client_credentials', scope: 'public' }) });
-  if (!t.ok) throw new Error(`osu! token ${t.status}`);
-  const u = await fetch(`${osu()}/api/v2/${path}`, { headers: { ...headers, Authorization: `Bearer ${(await t.json()).access_token}` }, signal });
+  const signal = AbortSignal.timeout(8000), ask = async ({ token }) => fetch(`${osu()}/api/v2/${path}`, { headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${await token}` }, signal });
+  const mine = siteLogin();
+  let u = await ask(mine);
+  if (u.status === 401) { forget(mine); u = await ask(siteLogin()); } // osu! ended it early: once more with a new one
   if (u.status === 404) return null;
   if (!u.ok) throw new Error(`osu! ${path} ${u.status}`);
   return u.json();
