@@ -158,15 +158,17 @@ const SORTS = { pp: 'pp', gains: 'pp gained', best: 'Best play', firsts: 'Global
 const until = (...names) => names.some(loading) ? 'Loading…' : names.some(f => files[f] === 'failed') ? NOT_LOADED : '';
 const COLLECTED = 'Covers the top 100 in each country, and players who have added their top plays.';
 const dayMonth = (d, month) => date(new Date(d), { day: 'numeric', month });
-const gainsSince = () => live.gains?.map(g => g.since).sort()[0];
-const gainSpan = since => Math.round((Date.now() - new Date(since)) / 864e5 - 30.5) === 0 ? 'in the last 30 days' : `since ${dayMonth(since, 'long')}`;
+// data.gains: worked out by each refresh from the daily stats (tools/snapshot.mjs)
+const gained = () => (data.gains ?? []).map(([id, name, country, x, from]) => ({ p: byId.get(id) ?? { id, name, country, away: true }, x, from }));
+const gainsSince = () => gained().map(g => g.from).sort()[0];
+const gainSpan = since => Math.round((new Date(data.updated) - new Date(since)) / 864e5 - 30.5) === 0 ? 'in the last 30 days' : `since ${dayMonth(since, 'long')}`;
 let liveTried = false; // the first answer from the live feed is in, good or bad
 const sorts = {
   gains: () => {
-    if (!live.gains) return { wait: liveTried ? 'The pp gains didn’t load. Refresh the page to try again.' : 'Loading…' };
+    if (!data.gains) return { wait: 'The pp gains fill in at the next data refresh.' };
     const since = gainsSince();
     return { note: `How much their profile pp has gone up ${since ? gainSpan(since) : 'lately'}. Covers the top 50 in each country.`, none: 'has gained a whole pp yet',
-      all: live.gains.map(g => ({ p: byId.get(g.user_id) ?? { id: g.user_id, name: g.username, country: g.country, away: true }, x: g.pp, from: g.since })),
+      all: gained(),
       value: r => `+${n(r.x)}${r.from > since ? `<br><span class="soft small">since ${dayMonth(r.from, 'short')}</span>` : ''}` };
   },
   best: () => ({ wait: until('players', 'plays'), note: `The most pp anyone has on a single map. ${COLLECTED}`, none: 'has a top play here yet',
@@ -387,9 +389,9 @@ function recentPlays() {
 function placeCard(c, recent) {
   if (c && !data.counts[c]) return `<article class="card" aria-live="polite"><h3>${place(c)}</h3><p>Nobody from ${COUNTRY[c]} plays osu!catch yet. The first one who does shows up here.</p></article>`;
   const here = x => !c || x.country === c, people = data.players.filter(here), fair = p => !APART.has(p.id);
-  // Who gained most pp lately; without the live feed, the highest total instead
+  // Who gained most pp lately; before the first saved days, the highest total instead
   const since = gainsSince();
-  const top = (since ? live.gains.filter(here).map(g => ({ ...(byId.get(g.user_id) ?? { id: g.user_id, name: g.username, country: g.country, away: true }), pp: g.pp, from: g.since })) : people).filter(fair).slice(0, 3);
+  const top = (since ? gained().map(g => ({ ...g.p, pp: g.x, from: g.from })).filter(here) : people).filter(fair).slice(0, 3);
   const mine = recent.filter(s => !c || s.c === c), newest = mine.reduce((a, s) => !a || s.date > a.date ? s : a, null);
   const player = (id, name) => byId.has(id) ? `<a href="#/player/${id}">${esc(name)}</a>` : `<a href="https://osu.ppy.sh/users/${id}/fruits">${esc(name)}</a>`;
   const map = s => `<a href="${s.away ? osuMap(s.set, s.map) : `#/map/${s.map}`}">${esc(s.title)}</a>`;
@@ -1607,7 +1609,7 @@ try {
   if (early) applySite(early);
   render();
   addEventListener('hashchange', render);
-  getLive().catch(() => {}).finally(() => { liveTried = true; if (onFeed() && !live.plays) again(); if (view.by === 'gains' && document.getElementById('rows')) document.getElementById('rows').innerHTML = board(); });
+  getLive().catch(() => {}).finally(() => { liveTried = true; if (onFeed() && !live.plays) again(); });
   if (!early) settings.then(s => { if (!s) return; applySite(s); if (Object.keys(s.weeks).length && /^#?\/?(challenges)?$/.test(location.hash.replace('#/', '')) && !main.querySelector('input:focus')) again(); });
   if (session.user) askStaff().then(() => { if (looksAfter()) document.getElementById('account').insertAdjacentHTML('afterbegin', '<a class="icon" href="#/admin">Admin</a> '); });
   setInterval(checkLive, EVERY);

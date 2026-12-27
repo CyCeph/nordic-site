@@ -5,7 +5,7 @@
 import { createHmac } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { snapshotRows, writeSnapshot } from './snapshot.mjs';
+import { readGains, snapshotRows, writeSnapshot } from './snapshot.mjs';
 import { byPp, countries, weekLevels } from '../site/events.js';
 import { starKey } from '../site/mods.js';
 import { traitScales } from '../site/traits.js';
@@ -403,7 +403,18 @@ async function main() {
   }
   const allMaps = { ...moreMaps, ...maps }, allStars = { ...moreStars, ...stars };
   const traits = traitScales([...Map.groupBy([...best, ...moreBest], s => s[0]).values()].map(list => list.map(([, id, , , , miss, mods]) => ({ mods, miss, len: allMaps[id].len, sr: allStars[`${id}:${starKey(mods)}`]?.[0] ?? allMaps[id].sr }))));
-  await save('nordic.json', { updated: now.toISOString(), listed: listed.length, counts: { ...seen }, traits, players, byScore, ranked, recent: lastWeek(best, maps, now), known: mapSteps(maps) });
+  // A full refresh through the API also records today's stats per player (for the year summary), and from those who gained most pp lately
+  let gains = old.gains;
+  if (!only.length && token) {
+    try {
+      if (await writeSnapshot(snapshotRows([...players, ...byScore.filter(s => !players.some(p => p.id === s.id))], extra, today))) { gains = await readGains(today); console.log('saved stats for', today); }
+    } catch (e) {
+      console.error('Could not save the daily stats and pp gains:', e.message);
+      process.exitCode = 1; // the data below is saved and committed anyway, with the pp gains we had
+    }
+  }
+
+  await save('nordic.json', { updated: now.toISOString(), listed: listed.length, counts: { ...seen }, traits, players, gains, byScore, ranked, recent: lastWeek(best, maps, now), known: mapSteps(maps) });
   await save('best.json', { scores: best, maps, stars });
   await save('players.json', { players: rest.map(pack) });
   await save('plays.json', { scores: moreBest, maps: Object.fromEntries(Object.entries(moreMaps).filter(([id]) => !maps[id])), stars: Object.fromEntries(Object.entries(moreStars).filter(([k]) => !stars[k])) });
@@ -414,16 +425,6 @@ async function main() {
   await save('year-starts.json', starts);
   await save('idle.json', idleIn(starts, [...players, ...rest]));
   console.log(players.length, 'players,', best.length, 'top plays,', Object.keys(maps).length, 'maps, and', rest.length, 'more players with', moreBest.length, 'top plays');
-
-  // A full refresh through the API also records today's stats per player (for the year summary)
-  if (!only.length && token) {
-    try {
-      if (await writeSnapshot(snapshotRows([...players, ...byScore.filter(s => !players.some(p => p.id === s.id))], extra, today))) console.log('saved stats for', today);
-    } catch (e) {
-      console.error('Could not save the daily stats:', e.message);
-      process.exitCode = 1; // the data above is saved and committed anyway
-    }
-  }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) await main();

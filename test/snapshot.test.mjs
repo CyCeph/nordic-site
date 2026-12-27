@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { snapshotRows, writeSnapshot } from '../tools/snapshot.mjs';
+import { readGains, snapshotRows, writeSnapshot } from '../tools/snapshot.mjs';
+import { turso } from './turso.mjs';
 
 const players = [
   { id: 1, name: 'Active', country: 'NO', pp: 9000, acc: 99.1, plays: 50 },
@@ -45,5 +46,19 @@ test('writes in batches with the write token, typed values, and fails loudly', a
     assert.deepEqual(args[5], { type: 'null' });
     fail = true;
     await assert.rejects(writeSnapshot(rows.slice(0, 1), env), /no such table/);
+  } finally { server.close(); }
+});
+
+test('pp gains: from 30 days back, or else the first saved day, most first', async () => {
+  const server = turso('schema.sql');
+  await new Promise(r => server.listen(0, r));
+  const env = { TURSO_URL: `http://localhost:${server.address().port}`, TURSO_WRITE_TOKEN: 'w' };
+  const save = (day, ...list) => writeSnapshot(list.map(([id, pp]) => snapshotRows([{ id, name: `p${id}`, country: 'NO', pp }], new Map(), day)[0]), env);
+  try {
+    await save('2026-11-25', [1, 1000], [2, 500]); // 1 has older days: the newest of those at least 30 days back counts
+    await save('2026-12-01', [1, 1100.25], [2, 505]);
+    await save('2026-12-20', [1, 1200], [3, 300], [4, 50], [5, 900]);
+    await save('2026-12-31', [1, 1300.75], [2, 505.4], [3, 900], [4, 40]); // 2 and 4 gained nothing, 5 is off the list
+    assert.deepEqual(await readGains('2026-12-31', env), [[3, 'p3', 'NO', 600, '2026-12-20'], [1, 'p1', 'NO', 200.5, '2026-12-01']]);
   } finally { server.close(); }
 });
