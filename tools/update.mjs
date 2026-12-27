@@ -12,7 +12,7 @@ import { traitScales } from '../site/traits.js';
 
 const COUNTRIES = Object.keys(countries);
 const DATA = new URL('../site/data/', import.meta.url);
-// Per country. nordic.json is loaded on every visit, so it holds the first two; the rest is in players.json and plays.json
+// Per country. nordic.json is loaded on every visit, so it only holds the first of these. best.json has the second, and the rest is in players.json and plays.json
 const CORE = 50; // players
 const WITH_SCORES = 25; // of them with top plays
 const LISTED = 1000; // players on the leaderboard
@@ -238,6 +238,11 @@ const unpack = ([id, name, country, rank, nordic, pp, acc, plays, , , inactive])
 const load = async (name, fallback) => { try { return JSON.parse(await readFile(new URL(name, DATA), 'utf8')); } catch (e) { if (e.code === 'ENOENT') return fallback; throw e; } };
 const save = (name, data) => writeFile(new URL(name, DATA), JSON.stringify(data));
 
+// What the home page shows of the top plays, so it doesn't need best.json: the last 7 days, as [player, map, pp, date, title]
+export const lastWeek = (best, maps, now) => { const since = new Date(now - 7 * 864e5).toISOString(); return best.filter(s => s[7] >= since.slice(0, 16)).map(([uid, map, pp, , , , , date]) => [uid, map, pp, date, maps[map].title]); };
+// The ids of the maps in best.json, so a link knows whether a map has a page here. Each is saved as the step up from the one before, a third of the size
+export const mapSteps = maps => Object.keys(maps).map((id, i, all) => id - (all[i - 1] ?? 0)); // number keys come in order
+
 export async function signIn() {
   const res = await fetch('https://osu.ppy.sh/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ client_id: cid, client_secret: secret, grant_type: 'client_credentials', scope: 'public' }) });
   if (!res.ok) throw new Error(`osu! refused the API key (${res.status}). Check OSU_CLIENT_ID and OSU_CLIENT_SECRET.`);
@@ -263,12 +268,12 @@ async function main() {
   if (cid && secret) await signIn();
   const now = new Date();
   const only = process.argv.slice(2), refresh = only.length ? COUNTRIES.filter(c => only.includes(c)) : COUNTRIES;
-  const old = await load('nordic.json', { players: [], maps: {}, scores: [] });
+  const old = await load('nordic.json', { players: [] }), oldBest = await load('best.json', { scores: [], maps: {}, stars: {} });
   const oldList = await load('players.json', { players: [] }), oldPlays = await load('plays.json', { scores: [], maps: {}, stars: {} }), oldFirsts = await load('firsts.json', { global: [], maps: {}, stars: {}, counts: {} });
   const rest = oldList.players.map(unpack).filter(p => !refresh.includes(p.country)), toFetch = [];
   let byScore = (old.byScore ?? []).filter(p => !refresh.includes(p.country));
   const players = old.players.filter(p => !refresh.includes(p.country)), kept = new Set(players.map(p => p.id));
-  const best = old.scores.filter(s => kept.has(s[0])), maps = {}, recent = [], quiet = [], quietLower = [], lower = oldList.players.map(unpack).filter(p => !p.below);
+  const best = oldBest.scores.filter(s => kept.has(s[0])), maps = {}, recent = [], quiet = [], quietLower = [], lower = oldList.players.map(unpack).filter(p => !p.below);
   for (const c of refresh) {
     const list = await ranking(c);
     if (looksBroken(list, [...old.players, ...lower].filter(p => p.country === c).length)) throw new Error(`No players found for ${c}; keeping the old data.`);
@@ -290,7 +295,7 @@ async function main() {
     if (!stays) { console.log('dropped', p.name); continue; }
     players.push(stays);
     if (now?.length) for (const s of now) { best.push(row(s)); maps[s.beatmap.id] = mapOf(s); }
-    else best.push(...old.scores.filter(s => s[0] === p.id));
+    else best.push(...oldBest.scores.filter(s => s[0] === p.id));
     console.log('kept', p.name);
   }
   const lost = quietLower.filter(p => ![...players, ...rest].some(x => x.id === p.id));
@@ -300,9 +305,9 @@ async function main() {
   const stay = lost.map(p => users ? keepLower(p, users.get(p.id)) : p).filter(Boolean);
   rest.push(...stay);
   if (lost.length) console.log('left the rankings:', lost.length, 'lower players,', stay.length, 'kept,', stay.filter(p => p.inactive).length, 'inactive');
-  for (const [, id] of best) maps[id] ??= old.maps[id];
+  for (const [, id] of best) maps[id] ??= oldBest.maps[id];
 
-  // plays.json: the top plays that aren't in nordic.json. One player failing keeps what we had for them
+  // plays.json: the top plays that aren't in best.json. One player failing keeps what we had for them
   const have = new Set(best.map(s => s[0])), before = Map.groupBy(oldPlays.scores, s => s[0]), more = new Map(), moreMaps = {};
   let joined = [];
   if (token) {
@@ -328,7 +333,7 @@ async function main() {
     } catch (e) { console.error('Keeping the old plays of', p.name, e.message); if (before.has(p.id)) more.set(p.id, before.get(p.id)); }
   }
   const moreBest = [...more].filter(([id]) => !have.has(id)).flatMap(([, list]) => list).sort((a, b) => b[2] - a[2]);
-  for (const [, id] of moreBest) moreMaps[id] ??= oldPlays.maps[id] ?? old.maps[id];
+  for (const [, id] of moreBest) moreMaps[id] ??= oldPlays.maps[id] ?? oldBest.maps[id];
   const withMore = new Set(moreBest.map(s => s[0]));
 
   // firsts.json: global first places of everyone we have top plays of, and who took a map's Nordic #1 from whom
@@ -355,6 +360,7 @@ async function main() {
   const seen = {}, listed = [...players, ...rest.filter(p => !p.below)].sort((a, b) => b.pp - a.pp);
   listed.forEach((p, i) => { p.nordic = i + 1; p.rank = seen[p.country] = (seen[p.country] ?? 0) + 1; });
   for (const p of [...players, ...rest]) if (withMore.has(p.id)) p.more = true; else delete p.more;
+  for (const p of players) if (have.has(p.id)) p.tracked = best.filter(s => s[0] === p.id).length; else delete p.tracked; // how many top plays they have in best.json
   rest.sort((a, b) => b.pp - a.pp);
 
   // pp change over the last week, once there is a week of history
@@ -387,7 +393,7 @@ async function main() {
   for (const k of Object.keys(weekly.weeks).sort().slice(0, -52)) delete weekly.weeks[k];
 
   byScore = keepScores(byScore, old.byScore ?? [], [...players, ...rest]).sort((a, b) => b.score - a.score);
-  let ranked = old.ranked ?? [], stars = old.stars ?? {}, moreStars = oldPlays.stars, firstStars = oldFirsts.stars;
+  let ranked = old.ranked ?? [], stars = oldBest.stars, moreStars = oldPlays.stars, firstStars = oldFirsts.stars;
   if (token) {
     stars = await modStars(best, maps, stars, askStars);
     moreStars = await modStars(moreBest, { ...moreMaps, ...maps }, { ...moreStars, ...stars }, askStars, STARS_PER_RUN);
@@ -397,7 +403,8 @@ async function main() {
   }
   const allMaps = { ...moreMaps, ...maps }, allStars = { ...moreStars, ...stars };
   const traits = traitScales([...Map.groupBy([...best, ...moreBest], s => s[0]).values()].map(list => list.map(([, id, , , , miss, mods]) => ({ mods, miss, len: allMaps[id].len, sr: allStars[`${id}:${starKey(mods)}`]?.[0] ?? allMaps[id].sr }))));
-  await save('nordic.json', { updated: now.toISOString(), listed: listed.length, counts: { ...seen }, traits, players, maps, scores: best, byScore, stars, ranked });
+  await save('nordic.json', { updated: now.toISOString(), listed: listed.length, counts: { ...seen }, traits, players, byScore, ranked, recent: lastWeek(best, maps, now), known: mapSteps(maps) });
+  await save('best.json', { scores: best, maps, stars });
   await save('players.json', { players: rest.map(pack) });
   await save('plays.json', { scores: moreBest, maps: Object.fromEntries(Object.entries(moreMaps).filter(([id]) => !maps[id])), stars: Object.fromEntries(Object.entries(moreStars).filter(([k]) => !stars[k])) });
   await save('firsts.json', { global: firsts, nordic, counts, maps: Object.fromEntries(Object.entries(firstMaps).filter(([id]) => !maps[id])), stars: Object.fromEntries(Object.entries(firstStars).filter(([k]) => !stars[k])) });

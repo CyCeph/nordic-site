@@ -14,7 +14,7 @@ const store = {
 
 let data, weekly, session = { ready: false, user: null };
 let byId, plays, boards; // player by id, scores by player, scores by map
-let extra = { plays: new Map(), boards: new Map() }; // the same for the players outside nordic.json, see need()
+let extra = { plays: new Map(), boards: new Map() }; // the same from plays.json, see need()
 const playsOf = id => plays.get(id) ?? extra.plays.get(id) ?? [];
 let live = { ready: false }; // CatchLog's live feed from /api/live, see db/schema.sql
 // Maps to try without any filters
@@ -62,7 +62,7 @@ const nordicModShare = () => {
   if (nordicMods) return nordicMods;
   const all = data.players.map(p => playsOf(p.id)).filter(l => l.length >= ENOUGH).map(modShare), sum = new Map();
   for (const m of all) for (const [g, x] of m) sum.set(g, (sum.get(g) ?? 0) + x / all.length);
-  return nordicMods = sum;
+  return loading('best') ? sum : nordicMods = sum;
 };
 // Each mod has its own colour (--hd and so on in style.css), and a combination is striped in the colours of its mods
 const paint = g => { if (g === 'Other') return 'var(--soft)'; if (g === 'No mods') return 'var(--action)'; const c = g.match(/../g).map(m => `var(--${m.toLowerCase()}, var(--soft))`); return c.length < 2 ? c[0] : `repeating-linear-gradient(120deg, ${c.map((x, i) => `${x} ${i * 4}px ${i * 4 + 4}px`).join(', ')})`; };
@@ -195,7 +195,7 @@ function youBar() {
   if (guest()) return `<div class="you"><span>${welcome()}</span></div>`;
   if (!p || p.below) return session.user ? `<div class="you">Hi ${esc(session.user.name)}! ${loading('players') ? 'Finding you on the leaderboard…' : files.players === 'failed' ? NOT_LOADED : `You’ll show up here once you’re in the top ${n(1000)} of a Nordic country.`}</div>` : '';
   const next = data.players.slice(0, data.players.indexOf(p)).findLast(p => !APART.has(p.id));
-  return `<div class="you"><span><b>${esc(p.name)}</b>, you’re #${n(p.nordic)} in the Nordics and #${n(p.rank)} in ${inCountry(p.country)}. ${next ? `${n(Math.max(1, next.pp - p.pp))} pp to pass ${esc(next.name)}.` : ''}</span><a href="#/player/${p.id}">${p.more || playsOf(p.id).length >= ENOUGH ? 'Maps to try, on your profile' : 'Your profile'}</a></div>`;
+  return `<div class="you"><span><b>${esc(p.name)}</b>, you’re #${n(p.nordic)} in the Nordics and #${n(p.rank)} in ${inCountry(p.country)}. ${next ? `${n(Math.max(1, next.pp - p.pp))} pp to pass ${esc(next.name)}.` : ''}</span><a href="#/player/${p.id}">${p.more || p.tracked >= ENOUGH ? 'Maps to try, on your profile' : 'Your profile'}</a></div>`;
 }
 
 // The filters on Maps to try. Farm picks count stars, length and AR with their mods, and Next up does when a mod is picked
@@ -376,8 +376,10 @@ let atlas; // site/data/nordic-map.json, loaded the first time the home page ope
 // Top plays from the last 7 days: the site's own data plus CatchLog's live feed, once each
 function recentPlays() {
   const since = Date.now() - 7 * 864e5, seen = new Map();
-  for (const s of [...plays.values()].flat()) if (s.date >= since) { const p = byId.get(s.uid); seen.set(`${s.uid}:${s.map}`, { c: p.country, uid: s.uid, name: p.name, pp: s.pp, date: s.date, title: data.maps[s.map].title, map: s.map }); }
-  for (const s of live.plays ?? []) { const d = new Date(s.set_at); if (d >= since) seen.set(`${s.user_id}:${s.beatmap_id}`, { c: s.country, uid: s.user_id, name: s.username, pp: s.pp, date: d, title: s.title, map: s.beatmap_id, set: s.beatmapset_id }); }
+  for (const [uid, map, pp, day, title] of data.recent) { const p = byId.get(uid), date = new Date(day + 'Z'); if (date >= since) seen.set(`${uid}:${map}`, { c: p.country, uid, name: p.name, pp, date, title, map }); }
+  let id = 0;
+  const ours = new Set(data.known.map(step => id += step)); // the maps that have a page here
+  for (const s of live.plays ?? []) { const d = new Date(s.set_at); if (d >= since) seen.set(`${s.user_id}:${s.beatmap_id}`, { away: !ours.has(s.beatmap_id) && !data.maps[s.beatmap_id], c: s.country, uid: s.user_id, name: s.username, pp: s.pp, date: d, title: s.title, map: s.beatmap_id, set: s.beatmapset_id }); }
   return [...seen.values()];
 }
 
@@ -390,7 +392,7 @@ function placeCard(c, recent) {
   const top = (since ? live.gains.filter(here).map(g => ({ ...(byId.get(g.user_id) ?? { id: g.user_id, name: g.username, country: g.country, away: true }), pp: g.pp, from: g.since })) : people).filter(fair).slice(0, 3);
   const mine = recent.filter(s => !c || s.c === c), newest = mine.reduce((a, s) => !a || s.date > a.date ? s : a, null);
   const player = (id, name) => byId.has(id) ? `<a href="#/player/${id}">${esc(name)}</a>` : `<a href="https://osu.ppy.sh/users/${id}/fruits">${esc(name)}</a>`;
-  const map = s => `<a href="${data.maps[s.map] ? `#/map/${s.map}` : osuMap(s.set, s.map)}">${esc(s.title)}</a>`;
+  const map = s => `<a href="${s.away ? osuMap(s.set, s.map) : `#/map/${s.map}`}">${esc(s.title)}</a>`;
   return `<article class="card" aria-live="polite"><h3>${c ? place(c) : 'All Nordics'}</h3>
     <p class="soft small">${plural(c ? data.counts[c] : Object.values(data.counts).reduce((a, x) => a + x, 0), 'player')} on the site · ${plural(mine.length, 'top play')} this week</p>
     ${top.length || since ? `<h4>${since ? `<a href="#/leaderboard?by=gains${c ? `&country=${c}` : ''}">Most pp gained ${gainSpan(since)}</a>` : 'Highest pp'}</h4>` : ''}
@@ -464,6 +466,7 @@ function showCompletion() {
   if (view.land && !clears) clearsComing ??= json('data/clears.json').then(d => { clears = unpackClears(d); showCompletion(); jumpToLeft(); }, () => { clearsComing = null; const list = document.getElementById('land-load'); if (list) { list.textContent = 'The maps didn’t load. Refresh the page to try again.'; list.id = ''; } });
   const y = view.convYear;
   if (y && done.converts?.lists?.includes(y) && !convertMaps[y]) json(`data/converts/${y}.json`).then(d => { convertMaps[y] = unpackClears(d); showCompletion(); jumpToLeft(); }, () => { const list = document.getElementById('conv-load'); if (list) list.textContent = 'The maps didn’t load. Refresh the page to try again.'; });
+  if (loading('best')) return; // it counts the maps in there too, and the page is drawn again when it's in
   const refocus = holdFocus();
   box.innerHTML = completion();
   refocus();
@@ -1022,7 +1025,7 @@ const pages = {
       html: `${head('Challenges', '', 2)}<div class="wrap">
         <section><h2>Maps of week ${+key.slice(6)} <span class="soft">· ${weekSpan(key)}</span></h2><p>Pass without NoFail to get on the list. Only passes set this week count, also if you’ve passed the map before. Most pp wins, and if it’s a tie, whoever got it first. Passes count for the top 25 in each country, and for Nordic players who ${session.ready && !session.user ? '<a href="/api/login">sign in here</a>' : 'sign in here'}. New maps on ${longDay(new Date(+weekMonday(key) + 7 * 864e5))}.</p><div class="week">${week.picks.map(card).join('')}</div><p class="soft small gap">Last checked ${stampToday(data.updated)}. New passes can take up to 12 hours.</p></section>
         ${pastWeeks(key)}
-        <div id="done">${done ? completion() : '<section><h2>Clearing every ranked map</h2><p class="soft">Loading…</p></section>'}</div>
+        <div id="done">${done && !loading('best') ? completion() : '<section><h2>Clearing every ranked map</h2><p class="soft">Loading…</p></section>'}</div>
 </div>`,
       after: () => { if (!done || (view.land && !clears) || (view.convYear && !convertMaps[view.convYear])) showCompletion(); jumpToLeft(); },
     };
@@ -1094,7 +1097,7 @@ const pages = {
       return `<li class="mrow${open ? ' open' : ''}"><a href="#/feed?${feedQuery({ show, pp, span, country, month: open ? null : k })}" aria-expanded="${open}"><span class="caret" aria-hidden="true"></span><b>${label}</b><span class="count">${n(c)}</span></a>${open ? `<div class="mbody">${inside}</div>` : ''}</li>`; };
     const line = (label, links) => `<div class="chips" role="group" aria-label="${label}">${links.join('')}</div>`;
     // Only what this list is made of counts as missing. Newly ranked comes with the first file
-    const parts = { milestones: ['live'], ranked: [], plays: ['live', 'players'], global: ['firsts', 'players'], nordic: ['firsts', 'players'], all: ['live', 'firsts', 'players'] }[show].concat(pp && show !== 'milestones' && show !== 'ranked' ? 'plays' : []);
+    const parts = { milestones: ['live'], ranked: [], plays: ['live', 'players', 'best'], global: ['firsts', 'players', 'best'], nordic: ['firsts', 'players', 'best'], all: ['live', 'firsts', 'players', 'best'] }[show].concat(pp && show !== 'milestones' && show !== 'ranked' ? 'plays' : []);
     const stateOf = f => f !== 'live' ? files[f] : live.plays || liveTried && live.off ? 'ready' : liveTried ? 'failed' : 'loading';
     const busy = parts.some(f => !['ready', 'failed'].includes(stateOf(f))), failed = !busy && parts.some(f => stateOf(f) === 'failed'), some = list.length || marks.length || Object.keys(counts).length;
     const blurb = { global: 'First places on osu!’s own leaderboards, checked a few times a day.', nordic: 'The highest pp on a map among the top plays we collect.', milestones: 'Milestones are kept for 30 days.' }[show];
@@ -1180,7 +1183,7 @@ const pages = {
   compare: (q, a, b) => {
     const [p, r] = [byId.get(+a), byId.get(+b)];
     if (!p || !r) return loading('players') ? wait : missing(files.players === 'failed' ? NOT_LOADED : `One of those players isn’t in the top ${n(1000)} of a Nordic country.`);
-    if ([p, r].some(x => x.more && !playsOf(x.id).length) && loading('plays')) return wait;
+    if ([p, r].some(x => !playsOf(x.id).length && (x.tracked && loading('best') || x.more && loading('plays')))) return wait;
     const theirs = new Map(playsOf(r.id).map(s => [s.map, s]));
     const both = playsOf(p.id).filter(s => theirs.has(s.map)).map(s => [s, theirs.get(s.map)]);
     const won = both.filter(([x, y]) => x.pp > y.pp).length, lost = both.filter(([x, y]) => x.pp < y.pp).length, tied = both.length - won - lost;
@@ -1238,7 +1241,8 @@ const json = async (url, how) => { const r = await fetch(url, how); if (!r.ok) t
 
 // ---------- top plays for people who signed in (api/members.js)
 const noPlays = p => {
-  if (p.more) return `<p class="empty">${loading('plays') ? 'Loading…' : 'The top plays didn’t load. Refresh the page to try again.'}</p>`;
+  const file = p.more ? 'plays' : p.tracked && 'best';
+  if (file) return `<p class="empty">${loading(file) ? 'Loading…' : 'The top plays didn’t load. Refresh the page to try again.'}</p>`;
   if (p.id === session.user?.id && session.user.listed) return '<p class="empty">Your top plays show up here after the next update, within about 12 hours.</p>';
   return `<p class="empty">Top plays are shown for the top 100 in each country, and for Nordic players who sign in here.${p.id === session.user?.id ? '' : ` ${esc(p.name)} can sign in to add theirs.`}</p>`;
 };
@@ -1262,7 +1266,7 @@ function feedFilter(hash = location.hash) {
 }
 const feedQuery = ({ show, pp, span = 'month', month, country }) => new URLSearchParams({ ...show !== 'all' && { show }, ...pp && { pp }, ...span !== 'month' && { span }, ...span === 'year' && month && { month }, ...country !== 'all' && { country } }).toString();
 
-// ---------- the bigger files, loaded when a page needs them: players.json (ranks 51 to 1000 per country) and plays.json (their top plays)
+// ---------- the bigger files, loaded when a page needs them: players.json (ranks 51 to 1000 per country), best.json (top plays of the top 25) and plays.json (everyone else's)
 const NOT_LOADED = 'The full list didn’t load. Refresh the page to try again.';
 const files = {}; // name -> 'loading', 'ready' or 'failed'
 const loading = name => files[name] !== 'ready' && files[name] !== 'failed';
@@ -1282,14 +1286,16 @@ const take = {
     data.players = [...data.players, ...all.filter(p => !p.below)].sort((a, b) => a.nordic - b.nordic);
   },
   firsts: x => { data.maps = { ...x.maps, ...data.maps }; data.stars = { ...x.stars, ...data.stars }; data.firsts = { global: x.global.map(score), nordic: x.nordic.map(s => ({ ...score(s), from: s.at(-1) })) }; },
+  best: x => { data.maps = { ...data.maps, ...x.maps }; data.stars = { ...data.stars, ...x.stars }; collect(x.scores, plays, boards); },
   plays: x => { data.maps = { ...x.maps, ...data.maps }; data.stars = { ...x.stars, ...data.stars }; collect(x.scores, extra.plays, extra.boards); },
 };
 const asks = {};
-const need = name => asks[name] ??= (files[name] = 'loading', json(`data/${name}.json`).then(x => { take[name](x); files[name] = 'ready'; }, e => { console.error(e); files[name] = 'failed'; }));
+// plays.json leaves out the maps that are in best.json, so it's no use without it
+const need = name => asks[name] ??= (files[name] = 'loading', Promise.all([json(`data/${name}.json`), name === 'plays' && need('best').then(() => { if (files.best !== 'ready') throw new Error('plays.json needs best.json'); })]).then(([x]) => { take[name](x); files[name] = 'ready'; }, e => { console.error(e); files[name] = 'failed'; }));
 // What this page is still missing. plays.json is only useful together with players.json
 function missingFiles(name, args) {
-  const who = id => { const p = byId.get(+id); return !p ? ['players', 'plays'] : p.more ? ['players', 'plays'] : []; };
-  const want = { events: { votes: ['players'], tournaments: ['signups', 'entries'] }[args[0] || eventTabs()[0]] ?? [], leaderboard: ['players', ...new URLSearchParams(location.hash.split('?')[1]).get('by') === 'best' ? ['plays'] : []], feed: ['players', 'firsts', ...feedFilter().pp ? ['plays'] : []], admin: args[0] === 'events' ? ['signups'] : [], feedback: [], cup: ['cups', 'players'], map: ['players', 'plays'], player: who(args[0]), compare: args.slice(0, 2).flatMap(who), challenges: ['players', ...myId() ? who(myId()) : []] }[name] ?? (session.user && !byId.has(session.user.id) ? ['players'] : []);
+  const who = id => { const p = byId.get(+id); return !p || p.more ? ['players', 'plays'] : p.tracked ? ['best'] : []; };
+  const want = { events: { votes: ['players'], tournaments: ['signups', 'entries'] }[args[0] || eventTabs()[0]] ?? [], leaderboard: ['players', ...new URLSearchParams(location.hash.split('?')[1]).get('by') === 'best' ? ['plays'] : []], feed: ['players', 'firsts', 'best', ...feedFilter().pp ? ['plays'] : []], admin: args[0] === 'events' ? ['signups'] : [], feedback: [], cup: ['cups', 'players'], map: ['best', 'players', 'plays'], player: who(args[0]), compare: args.slice(0, 2).flatMap(who), challenges: ['players', 'best', ...myId() ? who(myId()) : []] }[name] ?? (session.user && !byId.has(session.user.id) ? ['players'] : []);
   return [...new Set(want)].filter(loading);
 }
 
@@ -1335,7 +1341,8 @@ function render() {
   lastPath = path;
   if (name !== 'feedback') cameFrom(path || 'home');
   const want = missingFiles(name, args);
-  if (want.length) Promise.all(want.map(need)).then(() => { if (path === lastPath) again(); });
+  // The best plays first, on their own: they fill most of the page, and on a slow connection the other files would hold them up. Drawing the page again asks for the rest
+  if (want.length) (want.includes('best') ? need('best') : Promise.all(want.map(need))).then(() => { if (path === lastPath) again(); });
   const page = (Object.hasOwn(pages, name) ? pages[name] : () => missing('That page doesn’t exist.'))(new URLSearchParams(query), ...args);
   closeOptions();
   main.innerHTML = page.html;
@@ -1592,7 +1599,7 @@ try {
     Promise.race([firstPoll(), new Promise(r => setTimeout(r, /^#\/events\b/.test(location.hash) ? 2000 : 0))])]); // Events needs it for the order of its tabs
   byId = new Map(data.players.map(p => [p.id, p]));
   plays = new Map(); boards = new Map();
-  collect(data.scores, plays, boards);
+  data.maps = {}; data.stars = {}; // filled by need()
   document.getElementById('updated').textContent = `Updated ${new Date(data.updated).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.`;
   document.getElementById('account').innerHTML = session.user ? `<a class="me-name icon" ${guest() ? `href="https://osu.ppy.sh/users/${+session.user.id}/fruits" title="Your osu! profile"` : `href="#/player/${session.user.id}" title="Your profile"`}><img src="https://a.ppy.sh/${+session.user.id}" alt="" width="28" height="28"><span>${esc(session.user.name)}</span></a> <form action="/api/login" method="post"><button class="icon">Sign out</button></form>` : session.ready ? '<a class="icon" href="/api/login">Sign in</a>' : '';
   document.getElementById('feedback').hidden = !session.feedback;

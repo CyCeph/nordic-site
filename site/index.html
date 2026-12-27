@@ -19,6 +19,8 @@
 <meta name="theme-color" content="#14443a">
 <link rel="icon" href="icon.svg?2" type="image/svg+xml">
 <link rel="preload" href="fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+<!-- The top plays, only for a link to a page that shows them (missingFiles in app.js). Above the stylesheet, or it would wait for that -->
+<script>if (/^#\/(feed|community|challenges|player|compare|map)\b/.test(location.hash)) document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: 'data/best.json' }));</script>
 <link rel="stylesheet" href="style.css">
 <!-- Fetched together with app.js, instead of after it -->
 <link rel="modulepreload" href="app.js">
