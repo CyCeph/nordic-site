@@ -156,6 +156,7 @@ const phoneFlag = p => view.country === 'all' ? `<span class="ph">${flag(p.count
 // The other ways to sort. Each gives everyone in its list, best first, and who that covers, or what to say while there's nothing to show
 const SORTS = { pp: 'pp', gains: 'pp gained', best: 'Best play', firsts: 'Global #1s', score: 'Ranked score', plays: 'Play count' };
 const until = (...names) => names.some(loading) ? 'Loading…' : names.some(f => files[f] === 'failed') ? NOT_LOADED : '';
+const GAINERS = 'Covers the top 50 by pp and by ranked score in each country.';
 const COLLECTED = 'Covers the top 100 in each country, and players who have added their top plays.';
 const dayMonth = (d, month) => date(new Date(d), { day: 'numeric', month });
 // data.gains: worked out by each refresh from the daily stats (tools/snapshot.mjs)
@@ -167,7 +168,7 @@ const sorts = {
   gains: () => {
     if (!data.gains) return { wait: 'The pp gains fill in at the next data refresh.' };
     const since = gainsSince();
-    return { note: `How much their profile pp has gone up ${since ? gainSpan(since) : 'lately'}. Covers the top 50 in each country.`, none: 'has gained a whole pp yet',
+    return { note: `How much their profile pp has gone up ${since ? gainSpan(since) : 'lately'}. ${GAINERS}`, none: 'has gained a whole pp yet',
       all: gained(),
       value: r => `+${n(r.x)}${r.from > since ? `<br><span class="soft small">since ${dayMonth(r.from, 'short')}</span>` : ''}` };
   },
@@ -186,6 +187,33 @@ function sortedRows() {
   return `<p class="soft small">${note}</p><table><thead><tr><th>#</th><th>Player</th>${every ? '<th class="opt">Country</th>' : ''}${best ? '<th class="opt">Map</th>' : ''}<th class="r">${SORTS[view.by]}</th><th class="r opt">${best ? 'Total pp' : 'pp'}</th>${best ? '' : '<th class="r opt">Accuracy</th>'}${best || view.by === 'plays' ? '' : '<th class="r opt">Plays</th>'}</tr></thead><tbody>
     ${list.slice(0, size).map(r => { const { p } = r; return `<tr class="${rowClass(p, me)}"><td class="pos">${r.i}</td><td>${who(p, marked(p) + phoneFlag(p))}${best ? `<p class="ph small">${map(r.s)}</p>` : ''}</td>${every ? `<td class="opt land">${place(p.country)}</td>` : ''}${best ? `<td class="opt">${map(r.s)}</td>` : ''}<td class="r pp">${value(r)}</td><td class="r opt">${p.pp == null ? '–' : n(p.pp)}</td>${best ? '' : `<td class="r pct opt">${p.acc == null ? '–' : `${p.acc.toFixed(2)}%`}</td>`}${best || view.by === 'plays' ? '' : `<td class="r opt">${p.plays == null ? '–' : n(p.plays)}</td>`}</tr>`; }).join('')}
     </tbody></table>${more(list.length, size, 'Show more players')}`;
+}
+
+// The 100 best in what the leaderboard is sorted by, each under their own country. What few players have (TOTALS) is added up instead of counting the players
+const TOP = { pp: ['most pp', x => `${n(x)} pp`], best: ['best single plays', x => `a ${n(x)} pp play`], score: ['most ranked score', short], plays: ['most plays', x => `${n(x)} plays`] };
+const TOTALS = { gains: ['How much pp each country’s players have gained', x => `+${n(x)}`, x => `+${n(x)} pp`], firsts: ['How many first places each country’s players have on osu!’s own leaderboards', n, x => plural(x, 'first place')] };
+function topByCountry() {
+  const by = view.by, total = TOTALS[by], say = text => `<p class="empty">${text}</p>`;
+  if (by === 'score' && !data.byScore) return say('The ranked score list fills in at the next data refresh.');
+  const { wait, all, none = 'is in yet' } = by === 'pp' ? { all: data.players.map(p => ({ p, x: p.pp })) } : by === 'score' ? { all: data.byScore.map(p => ({ p: { ...p, inactive: byId.get(p.id)?.inactive }, x: p.score })) } : sorts[by]();
+  if (wait) return say(wait);
+  const top = [...all].sort((a, b) => b.x - a.x).slice(0, 100).map((r, i) => ({ ...r, i: i + 1 }));
+  if (!top.length) return say(`Nobody here ${none}.`);
+  const teams = lands().map(country => { const list = top.filter(r => r.p.country === country); return { country, list, n: total ? list.reduce((a, r) => a + r.x, 0) : list.length }; });
+  const more = by === 'pp' && teams.some(t => t.n >= 50) && until('players'); // nordic.json has 50 per country, so there may be more of them
+  if (more) return say(more);
+  const here = teams.filter(t => t.n).sort((a, b) => b.n - a.n || a.list[0].i - b.list[0].i), out = lands().filter(c => !(total ? all : top).some(r => r.p.country === c)).map(inCountry);
+  const best = list => (total ? [10] : [50, 10]).map(k => [list.filter(r => r.i <= k).length, k]).filter(([some]) => some).map(([some, k]) => `<br>${some} in the top ${k}`).join('');
+  const since = by === 'gains' && gainsSince();
+  const text = [total ? `${total[0]}${since ? ` ${gainSpan(since)}` : ''}, added up.` : `The 100 Nordic players with the ${TOP[by][0]}. #100 has ${TOP[by][1](top.at(-1).x)}.`,
+    total && all.length > 100 && 'Only the 100 best players count.',
+    out.length && `Nobody from ${new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(out)} ${total ? none : 'is in yet'}.`,
+    { gains: GAINERS, score: 'Covers the top 50 by ranked score in each country.', plays: `Covers the top ${n(1000)} in each country.`, best: COLLECTED, firsts: COLLECTED }[by],
+    since && top.some(r => r.from > since) && 'Players added later count from that day.'].filter(Boolean).join(' ');
+  const link = p => byId.has(p.id) ? `#/player/${p.id}` : `https://osu.ppy.sh/users/${+p.id}/fruits`;
+  return `<section id="top100"><h2>${total ? `${SORTS[by]} by country` : 'Top 100 by country'}</h2><p>${text}</p>
+    <div class="pie">${flagPie(here)}<ul>${here.map(t => `<li><span>${place(t.country)}</span><b>${total ? total[1](t.n) : t.n}</b></li>`).join('')}</ul></div>
+    <ul class="lineups">${here.map(t => `<li><div><h3>${place(t.country)}</h3><p class="soft small">${total ? `${total[2](t.n)}<br>` : ''}${plural(t.list.length, 'player')}${best(t.list)}</p></div><ol class="placed${total ? ' sums' : ''}">${t.list.map(({ p, x, i }) => `<li class="${rowClass(p, myId())}"${p.inactive ? ' title="Inactive"' : ''}><span>${total ? total[1](x) : `#${i}`}</span><a href="${link(p)}">${esc(p.name)}${p.inactive ? '<span class="sr"> inactive</span>' : ''}</a></li>`).join('')}</ol></li>`).join('')}</ul></section>`;
 }
 const board = () => view.by === 'pp' ? rows() : view.by === 'score' ? scoreRows() : sortedRows();
 
@@ -871,21 +899,25 @@ function drawVoters() {
   box.innerHTML = !year ? '' : !list.length ? `<p class="soft small">Nobody has voted for ${year} yet.</p>`
     : `<details${open ? ' open' : ''}><summary>Who has voted for ${year} (${n(list.length)})</summary><p class="soft small">Newest first. Who they picked is secret, also for admins.</p><ul class="list staff">${list.map(v => `<li><span class="who"><img src="https://a.ppy.sh/${+v.id}" alt="" loading="lazy" width="36" height="36"><span>${userLink(v.id, v.name ?? `osu! player ${v.id}`)}<br><span class="soft small">${homeOf(v.country)}</span></span></span><span class="soft small">${stamp(v.at)}</span></li>`).join('')}</ul></details>`;
 }
-// Who has signed in, per country: a pie where every Nordic slice is its flag, and everyone else shares the last one
-function signIns(all) {
-  const sum = list => list.reduce((s, x) => s + x.n, 0), home = all.filter(x => COUNTRY[x.country]), away = all.filter(x => !COUNTRY[x.country]);
-  const total = sum(all), others = sum(away), slices = [...home, ...others ? [{ n: others }] : []];
+// A pie of { country, n } where every slice is that country's flag. One without a country is everyone else, in grey
+function flagPie(slices) {
+  const total = slices.reduce((s, x) => s + x.n, 0);
   const at = t => [50 + 48 * Math.sin(2 * Math.PI * t), 50 - 48 * Math.cos(2 * Math.PI * t)];
   let from = 0;
-  const pie = slices.map(({ country: c, n: k }) => {
+  return `<svg viewBox="2.5 2.5 95 95" aria-hidden="true">${slices.map(({ country: c, n: k }) => {
     const a = from / total, b = (from += k) / total;
     const path = k === total ? 'M50 2a48 48 0 1 1 0 96a48 48 0 1 1 0-96' : `M50 50L${at(a)}A48 48 0 ${+(b - a > .5)} 1 ${at(b)}Z`;
     const edge = [[50, 50], at(a), at(b), ...[0, .25, .5, .75].filter(t => t > a && t < b).map(at)], xs = edge.map(p => p[0]), ys = edge.map(p => p[1]);
     const x = Math.min(...xs), y = Math.min(...ys), box = `x="${x}" y="${y}" width="${Math.max(...xs) - x}" height="${Math.max(...ys) - y}"`;
-    return `<g><title>${c ? COUNTRY[c] : 'Other countries'}: ${k}</title>${c ? `<clipPath id="slice-${c}"><path d="${path}"/></clipPath><g clip-path="url(#slice-${c})"><svg ${box} viewBox="1.3 6.3 33.4 23.4" preserveAspectRatio="xMidYMid slice"><image href="flags/${c}.svg" width="36" height="36"/></svg></g>` : ''}<path d="${path}"/></g>`;
-  }).join('');
+    return `<g><title>${c ? COUNTRY[c] : 'Other countries'}: ${n(k)}</title>${c ? `<clipPath id="slice-${c}"><path d="${path}"/></clipPath><g clip-path="url(#slice-${c})"><svg ${box} viewBox="1.3 6.3 33.4 23.4" preserveAspectRatio="xMidYMid slice"><image href="flags/${c}.svg" width="36" height="36"/></svg></g>` : ''}<path d="${path}"/></g>`;
+  }).join('')}</svg>`;
+}
+// Who has signed in, per country
+function signIns(all) {
+  const sum = list => list.reduce((s, x) => s + x.n, 0), home = all.filter(x => COUNTRY[x.country]), away = all.filter(x => !COUNTRY[x.country]);
+  const total = sum(all), others = sum(away);
   return `<section><h2>Signed in</h2><p>${total ? `${plural(total, 'player')}, each counted once. ${others ? `${n(others)} from outside the Nordics.` : 'Nobody from outside the Nordics yet.'}` : 'Nobody yet.'}</p>
-    ${total ? `<div class="pie"><svg viewBox="0 0 100 100" aria-hidden="true">${pie}</svg><ul>${home.map(x => `<li><span>${place(x.country)}</span><b>${n(x.n)}</b></li>`).join('')}${others ? `<li class="rest"><span><i></i> Other countries</span></li>${away.map(x => `<li><span>${homeOf(x.country)}</span><b>${n(x.n)}</b></li>`).join('')}` : ''}</ul></div>` : ''}</section>`;
+    ${total ? `<div class="pie">${flagPie([...home, ...others ? [{ n: others }] : []])}<ul>${home.map(x => `<li><span>${place(x.country)}</span><b>${n(x.n)}</b></li>`).join('')}${others ? `<li class="rest"><span><i></i> Other countries</span></li>${away.map(x => `<li><span>${homeOf(x.country)}</span><b>${n(x.n)}</b></li>`).join('')}` : ''}</ul></div>` : ''}</section>`;
 }
 function drawStaff(where = '', error = '') {
   const box = document.getElementById('staff');
@@ -1000,12 +1032,13 @@ const pages = {
   leaderboard: q => {
     view.by = Object.hasOwn(SORTS, q.get('by') ?? '') ? q.get('by') : 'pp';
     view.country = COUNTRY[q.get('country')] ? q.get('country') : 'all'; // in the address, so it can be shared
+    const top = q.get('country') === 'top100', all = view.country === 'all' && !top; // its own view of the same lists
     const to = ({ by = view.by, country = view.country }) => `#/leaderboard${new URLSearchParams({ ...by !== 'pp' && { by }, ...country !== 'all' && { country } }).toString().replace(/^./, '?$&')}`;
-    const tab = (by, label) => `<a class="chip" href="${to({ by })}" aria-current="${view.by === by ? 'page' : 'false'}">${label}</a>`;
-    const land = (c, label) => `<a class="chip" href="${to({ country: c })}" aria-current="${view.country === c ? 'page' : 'false'}">${label}</a>`;
+    const tab = (by, label) => `<a class="chip" href="${to({ by, country: top ? 'top100' : view.country })}" aria-current="${view.by === by ? 'page' : 'false'}">${label}</a>`;
+    const land = (c, label) => `<a class="chip" href="${to({ country: c })}" aria-current="${(top ? 'top100' : view.country) === c ? 'page' : 'false'}">${label}</a>`;
     return {
-    title: view.by === 'pp' ? 'Leaderboard' : SORTS[view.by],
-    html: `${head('Nordic leaderboard', '', view.country === 'all' ? 0 : [view.country])}<div class="wrap"><div class="tools"><div class="picks">${pick('Sort by', `Sort by: ${SORTS[view.by]}`, Object.entries(SORTS).filter(([by]) => by !== 'firsts' || !site.feedOff.includes('global')).map(([by, label]) => tab(by, label)), view.by !== 'pp')}${pick('Country', view.country === 'all' ? 'All countries' : place(view.country), [land('all', 'All countries'), ...lands().map(c => land(c, place(c)))], view.country !== 'all')}</div><label class="sr" for="find">Find a player</label><input id="find" type="search" placeholder="Find a player" value="${esc(view.find)}"></div>${view.by === 'pp' ? youBar() : ''}<div id="rows">${board()}</div></div>`,
+    title: top ? TOTALS[view.by] ? `${SORTS[view.by]} by country` : `Top 100 by country${view.by === 'pp' ? '' : `, ${SORTS[view.by].toLowerCase()}`}` : view.by === 'pp' ? 'Leaderboard' : SORTS[view.by],
+    html: `${head('Nordic leaderboard', '', view.country === 'all' ? 0 : [view.country])}<div class="wrap"><div class="tools"><div class="picks">${pick('Sort by', `Sort by: ${SORTS[view.by]}`, Object.entries(SORTS).filter(([by]) => by !== 'firsts' || !site.feedOff.includes('global')).map(([by, label]) => tab(by, label)), view.by !== 'pp')}${pick('Country', top ? 'Top 100 by country' : all ? 'All countries' : place(view.country), [land('all', 'All countries'), land('top100', 'Top 100 by country'), ...lands().map(c => land(c, place(c)))], !all)}</div>${top ? '' : `<label class="sr" for="find">Find a player</label><input id="find" type="search" placeholder="Find a player" value="${esc(view.find)}">`}</div>${view.by === 'pp' ? youBar() : ''}${top ? topByCountry() : `<div id="rows">${board()}</div>`}</div>`,
     };
   },
 

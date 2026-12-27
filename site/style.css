@@ -300,11 +300,25 @@ main p.soft.small, .next > p { max-width: 65ch; }
 .back + .back { margin-left: 1.25rem; }
 
 .lineups { display: grid; margin-top: 1.25rem; list-style: none; padding: 0; }
-.lineups li { display: grid; grid-template-columns: 10rem 1fr; gap: .4rem 1.5rem; padding: 1.25rem 0; border-top: 1px solid var(--line); }
+.lineups > li { display: grid; grid-template-columns: 10rem 1fr; gap: .4rem 1.5rem; padding: 1.25rem 0; border-top: 1px solid var(--line); }
 .heap { height: .75rem; border-radius: 3px; background: var(--action); }
 .strength { display: flex; align-items: center; gap: .75rem; }
 .names { grid-column: 2; color: var(--soft); }
 .names a { color: var(--ink); }
+.pie + .lineups { margin-top: 2rem; }
+.pie + .lineups > li { grid-template-columns: 16rem minmax(0, 1fr); } /* the names start where the pie's list does: 15rem of pie and 2.5rem between */
+.placed { columns: 10.75rem; column-gap: 1rem; list-style: none; padding: 0; margin: -.2rem 0; font-size: .9375rem; }
+.placed li { display: grid; grid-template-columns: 2.875rem minmax(0, 1fr); break-inside: avoid; padding: .2rem 0; }
+.placed span:first-child { color: var(--soft); font-variant-numeric: tabular-nums; }
+.placed a { color: var(--ink); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* always one line, or the rows beside it are no longer level */
+.placed a:hover { text-decoration: underline; }
+.placed .me a { font-weight: 700; }
+.placed .quiet:not(:hover, :focus-within) { opacity: .5; }
+.placed.sums { columns: 12rem; }
+.placed.sums li { grid-template-columns: 3.75rem minmax(0, 1fr); } /* room for +1 234 where the others have their place */
+@media (max-width: 760px) { .pie + .lineups > li { grid-template-columns: minmax(0, 1fr); gap: .75rem; } #top100 .pie ul { flex-grow: 1; } }
+@media (max-width: 420px) { .lineups .placed { column-gap: .75rem; font-size: .875rem; } .lineups .placed li { grid-template-columns: 2.625rem minmax(0, 1fr); } .lineups .sums { column-gap: .5rem; } .lineups .sums li { grid-template-columns: 3.375rem minmax(0, 1fr); } }
+@media (max-width: 359px) { .lineups .placed { column-gap: .5rem; font-size: .8125rem; } .lineups .placed li { grid-template-columns: 2.375rem minmax(0, 1fr); } .lineups .sums li { grid-template-columns: 3.125rem minmax(0, 1fr); } }
 .server { font-size: 1.0625rem; min-height: 4.5rem; }
 .server .flag { width: 2.5rem; height: 2.5rem; }
 .server b { flex: 1; }
@@ -359,8 +373,9 @@ footer p { flex: 1 1 24rem; }
   th, td { padding-inline: .625rem; }
   .tools + .you { padding-inline: calc(.625rem - 1px); }
   .pos { width: 2.5rem; }
-  .lineups li { grid-template-columns: 1fr; }
+  .lineups > li { grid-template-columns: 1fr; }
   .names { grid-column: 1; }
+  .placed, .placed.sums { columns: 2; column-gap: 1rem; }
   .cover { width: 3rem; }
   .diffs { padding-left: 0; }
   .list > li { gap: .75rem; padding-inline: .75rem; }
@@ -651,7 +666,7 @@ section:has(> .matches) > h2 + h3 { margin-top: .75rem; }
 .can dt { font-weight: 600; }
 .can dd { margin: 0; color: var(--soft); }
 .pie { display: flex; flex-wrap: wrap; align-items: center; gap: 1.5rem 2.5rem; margin-top: 1.25rem; }
-.pie > svg { width: 15rem; max-width: 100%; }
+.pie > svg { width: 15rem; max-width: 100%; border: 1px solid var(--line); border-radius: 50%; } /* the ring shows where a white slice ends in the light theme */
 .pie g > path { fill: none; stroke: var(--bg); stroke-width: 1; stroke-linejoin: round; }
 .pie title + path { fill: var(--soft); }
 .pie ul { list-style: none; padding: 0; margin: 0; flex: 0 1 17rem; }
