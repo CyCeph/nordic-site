@@ -2,8 +2,10 @@
 // "nordic-catch" (schema: db/schema.sql). Read-only token, kept on the host, never in the page.
 // TURSO_URL=libsql://nordic-catch-....turso.io   TURSO_READ_TOKEN=...
 import passed from './_passed.js';
+import { countries } from '../site/events.js';
 
 const DAYS = 30;
+const nordic = r => Object.hasOwn(countries, r.country); // CatchLog also follows players from other countries
 
 const send = (res, status, data, cache) => {
   res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': cache });
@@ -37,7 +39,7 @@ export default async function handler(req, res) {
          FROM top_plays WHERE set_at >= '${since}' ORDER BY set_at DESC LIMIT 1000`,
       `SELECT user_id, username, country, kind, value, reached_at FROM milestones WHERE reached_at >= '${since}' ORDER BY reached_at DESC LIMIT 200`,
     ]);
-    send(res, 200, { ready: true, plays, milestones }, 'public, max-age=30, s-maxage=30');
+    send(res, 200, { ready: true, plays: plays.filter(nordic), milestones: milestones.filter(nordic) }, 'public, max-age=30, s-maxage=30');
   } catch (e) {
     console.error(e);
     send(res, 502, { ready: true, error: 'The live feed didn’t answer' }, 'no-store');

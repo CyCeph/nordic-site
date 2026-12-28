@@ -729,7 +729,7 @@ input[type=checkbox]:checked::before { visibility: visible; }
 .heading { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
 .heading a { font-size: .875rem; padding-block: .3rem; margin-block: -.3rem; }
 .newest li > img { width: 2rem; height: 2rem; border-radius: 50%; object-fit: cover; background: var(--line); flex: none; }
-.newest .map a { line-height: 1.6; }
+.newest .map a, .newest .side .pp { line-height: 1.6; } /* the same, so the small text under them is level too */
 .newest .map > *, .weekly .map > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .weekly ul { list-style: none; padding: 0; margin-top: 1rem; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
 .weekly li { position: relative; background: var(--panel); border-radius: 10px; overflow: hidden; }

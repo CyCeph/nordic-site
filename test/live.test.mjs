@@ -16,7 +16,7 @@ const turso = createServer(async (req, res) => {
   seen = { path: req.url, auth: req.headers.authorization, body: JSON.parse(body) };
   if (fail) { res.writeHead(500); return res.end(); }
   res.setHeader('Content-Type', 'application/json');
-  res.end(JSON.stringify({ results: [table([play]), table([mark]), { type: 'ok', response: { type: 'close' } }] }));
+  res.end(JSON.stringify({ results: [table([play, { ...play, score_id: 2, country: 'RU' }, { ...play, score_id: 3, country: 'AX' }]), table([{ ...mark, country: 'EE' }, mark]), { type: 'ok', response: { type: 'close' } }] }));
 });
 const site = createServer((req, res) => live(req, res));
 let base;
@@ -37,6 +37,7 @@ test('reads plays and milestones with the read token', async () => {
   const j = await r.json();
   assert.equal(j.ready, true);
   assert.deepEqual(j.plays[0], play);
+  assert.deepEqual([j.plays.map(p => p.country), j.milestones.map(m => m.country)], [['NO', 'AX'], ['NO']]); // only players from the Nordics
   assert.deepEqual(j.milestones[0], mark);
   assert.equal(seen.path, '/v2/pipeline');
   assert.equal(seen.auth, 'Bearer read-only');
