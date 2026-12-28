@@ -18,26 +18,32 @@ const LEVELS = { easy: ['Easy', 0x4f8a3c], medium: ['Medium', 0xe08a1e], hard: [
 const plain = s => String(s).replace(/[\\*_~`|<>[\]#]/g, '\\$&'); // names and titles, so [ Mack ] or Himegoto*Crisisters stay as they are
 const people = n => n === 1 ? '1 person has' : `${n} people have`;
 const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+// '2026-W53' -> 'Sunday 3 January', the last day of that week. 4 January is always in week 1
+export const lastDay = key => {
+  const d = new Date(Date.UTC(+key.slice(0, 4), 0, 4));
+  d.setUTCDate(d.getUTCDate() - (d.getUTCDay() || 7) + 7 * +key.slice(6));
+  const part = o => d.toLocaleDateString('en-GB', { ...o, timeZone: 'UTC' });
+  return `${part({ weekday: 'long' })} ${part({ day: 'numeric', month: 'long' })}`;
+};
 const message = m => ({ ...m, allowed_mentions: { parse: [] } }); // never pings anyone
 
 // who: osu! id -> { name, country }. swaps: weekly maps an admin changed on the website
 export function weeklyPost(weeks, key, swaps, who) {
   const mapsOf = k => weeks[k].picks.map(p => { const s = swaps[k]?.[p.level]; return { level: p.level, id: s?.map ?? p.map, ...s?.info ?? weeks[k].maps[p.map] }; });
   const before = Object.keys(weeks).filter(k => k < key).sort().pop();
-  const passed = before ? mapsOf(before).flatMap(m => {
-    const list = weeks[before].scores.filter(s => s[1] === m.id && who.has(s[0])).sort(byPp);
-    if (!list.length) return [];
+  const last = before ? mapsOf(before).map(m => ({ title: plain(m.title), list: weeks[before].scores.filter(s => s[1] === m.id && who.has(s[0])).sort(byPp) })) : [];
+  const passed = ({ title, list }) => {
     const more = list.length - NAMES;
-    return `${plain(m.title)}: ${list.slice(0, NAMES).map(s => `**${plain(who.get(s[0]).name)}** (${Math.round(s[2])} pp)`).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
-  }) : [];
+    return `${title}: ${list.slice(0, NAMES).map(s => `**${plain(who.get(s[0]).name)}** (${Math.round(s[2])} pp)`).join(', ') || 'nobody!'}${more > 0 ? ` and ${more} more` : ''}`;
+  };
   return message({
-    content: `## Maps of week ${+key.slice(6)}\nPass them without NoFail before Monday to get on [the list](<${SITE}/#/challenges>). Passes count for the top 25 in each country, and for Nordic players who have signed in on the site.`,
+    content: `## Maps of week ${+key.slice(6)}\nPass them without NoFail by ${lastDay(key)} to get on [the list](<${SITE}/#/challenges>). Only passes set this week count, and most pp wins each map. Passes count for the top 25 in each country, and for Nordic players who have signed in on the site.`,
     embeds: [
       ...mapsOf(key).map(m => ({
         author: { name: LEVELS[m.level][0] }, color: LEVELS[m.level][1], title: plain(`${m.artist} - ${m.title} [${m.diff}]`).slice(0, 256), url: `https://osu.ppy.sh/b/${m.id}`,
         description: `${m.sr.toFixed(2)}★, ${clock(m.len)}, ${m.bpm} BPM, mapped by ${plain(m.mapper)}`, thumbnail: { url: `https://assets.ppy.sh/beatmaps/${m.set}/covers/list@2x.jpg` },
       })),
-      ...passed.length ? [{ title: 'Who passed last week’s maps', description: passed.join('\n') }] : [],
+      ...last.some(m => m.list.length) ? [{ title: 'Who passed last week’s maps', description: last.map(passed).join('\n') }] : [],
     ],
   });
 }
