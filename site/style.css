@@ -305,8 +305,8 @@ main p.soft.small, .next > p { max-width: 65ch; }
 .strength { display: flex; align-items: center; gap: .75rem; }
 .names { grid-column: 2; color: var(--soft); }
 .names a { color: var(--ink); }
-.pie + .lineups { margin-top: 2rem; }
-.pie + .lineups > li { grid-template-columns: 16rem minmax(0, 1fr); } /* the names start where the pie's list does: 15rem of pie and 2.5rem between */
+#top100 .lineups { margin-top: 2.5rem; }
+#top100 .lineups > li { grid-template-columns: 16rem minmax(0, 1fr); } /* the names start where the pie's list does: 15rem of pie and 2.5rem between */
 .placed { columns: 10.75rem; column-gap: 1rem; list-style: none; padding: 0; margin: -.2rem 0; font-size: .9375rem; }
 .placed li { display: grid; grid-template-columns: 2.875rem minmax(0, 1fr); break-inside: avoid; padding: .2rem 0; }
 .placed span:first-child { color: var(--soft); font-variant-numeric: tabular-nums; }
@@ -316,7 +316,51 @@ main p.soft.small, .next > p { max-width: 65ch; }
 .placed .quiet:not(:hover, :focus-within) { opacity: .5; }
 .placed.sums { columns: 12rem; }
 .placed.sums li { grid-template-columns: 3.75rem minmax(0, 1fr); } /* room for +1 234 where the others have their place */
-@media (max-width: 760px) { .pie + .lineups > li { grid-template-columns: minmax(0, 1fr); gap: .75rem; } #top100 .pie ul { flex-grow: 1; } }
+@media (max-width: 760px) { #top100 .lineups > li { grid-template-columns: minmax(0, 1fr); gap: .75rem; } }
+/* the Top 100: the flag pie and its countries on the left, everyone's picture on the right, ten to a row */
+.hundred { display: grid; grid-template-columns: 16rem minmax(0, 1fr); gap: 1.5rem; margin-top: 1.25rem; align-items: start; }
+.hundred .pie { display: grid; gap: 1rem; margin: 0; }
+@media (min-width: 861px) { .hundred { align-items: stretch; } .hundred .pie { align-content: space-between; } } /* the last country ends where the last row of pictures does */
+.hundred .pie g[data-team] { cursor: pointer; transition: opacity .2s; }
+.hundred .pie g.off { opacity: .2; }
+.teams { display: grid; margin-inline: -.75rem; } /* the flags stay level with the text above */
+.teams button { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.75rem; padding: .3rem .75rem; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background .15s; }
+.teams button:hover { background: var(--hover); }
+.teams [aria-pressed=true] { background: var(--action); color: var(--on-action); }
+.teams [aria-pressed=true]:hover { background: var(--action); }
+.wall { display: grid; align-content: start; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: .25rem; margin: 0; padding: 0; list-style: none; }
+.wall li { transition: opacity .2s; }
+.wall .off:not(:hover, :focus-within) { opacity: .12; }
+.wall .quiet:not(.off, :hover, :focus-within) { opacity: .5; }
+.wall a { position: relative; display: block; aspect-ratio: 4 / 3; border-radius: 6px; background: var(--line); color: #fff; text-decoration: none; }
+.wall img:not(.flag) { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.wall a > span { position: absolute; left: 0; bottom: 0; min-width: 1.25rem; padding: 0 .3rem; border-radius: 0 6px 0 6px; background: #0a1412d9; font-size: .75rem; font-weight: 700; line-height: 1.25rem; text-align: center; font-variant-numeric: tabular-nums; }
+.wall .flag { position: absolute; right: .2rem; bottom: 0; width: 1.25rem; height: 1.25rem; margin: 0; }
+.wall .me a { outline: 3px solid var(--you-line); }
+.wall a:focus-visible { outline: 3px solid var(--ring); }
+.wall a:hover, .wall a:focus-visible { z-index: 2; }
+/* who it is, over the picture you point at */
+.wall a:hover::after, .wall a:focus-visible::after { content: attr(data-say); position: absolute; bottom: calc(100% + .4rem); left: 0; width: max-content; max-width: 16rem; padding: .3rem .6rem; border-radius: 6px; background: var(--ink); color: var(--bg); font-size: .875rem; font-weight: 600; pointer-events: none; }
+.wall li:nth-child(10n + 6) a::after, .wall li:nth-child(10n + 7) a::after, .wall li:nth-child(10n + 8) a::after, .wall li:nth-child(10n + 9) a::after, .wall li:nth-child(10n) a::after { left: auto; right: 0; }
+.race { display: grid; grid-template-columns: repeat(auto-fit, minmax(16.5rem, 1fr)); gap: 2rem 1.5rem; margin-top: 2.5rem; }
+.race section { margin: 0; min-width: 0; }
+.race ol { margin: .6rem 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.race li { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr) auto; align-items: center; gap: .5rem; min-height: 3.75rem; padding: .4rem 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.race .me { background: var(--you); box-shadow: -.5rem 0 var(--you), .5rem 0 var(--you); } /* reaches past the text, which stays level with the other rows */
+.race .who a { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* one line, so the rows stay level across the three lists */
+.race .side .up { color: var(--action); }
+@media (max-width: 860px) { .hundred { grid-template-columns: minmax(0, 1fr); } .hundred .pie { grid-template-columns: 13rem minmax(0, 1fr); gap: 2rem; align-items: center; } .hundred .pie > svg { width: 100%; } }
+@media (max-width: 980px) { .race { grid-template-columns: minmax(0, 1fr); } } /* three beside each other, or one */
+@media (min-width: 861px) and (max-width: 930px) { .wall a { aspect-ratio: 1; } }
+@media (max-width: 620px) {
+  .hundred .pie { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 1.5rem; }
+  .teams { margin-left: 0; margin-right: -.5rem; }
+  .teams button { padding-inline: .5rem; }
+  .wall { gap: 3px; }
+  .wall a { aspect-ratio: 1; border-radius: 4px; }
+  .wall a > span { display: none; } /* no room for the place; it's in the lists below */
+  .wall .flag { right: 1px; width: .875rem; height: .875rem; }
+}
 @media (max-width: 420px) { .lineups .placed { column-gap: .75rem; font-size: .875rem; } .lineups .placed li { grid-template-columns: 2.625rem minmax(0, 1fr); } .lineups .sums { column-gap: .5rem; } .lineups .sums li { grid-template-columns: 3.375rem minmax(0, 1fr); } }
 @media (max-width: 359px) { .lineups .placed { column-gap: .5rem; font-size: .8125rem; } .lineups .placed li { grid-template-columns: 2.375rem minmax(0, 1fr); } .lineups .sums li { grid-template-columns: 3.125rem minmax(0, 1fr); } }
 .server { font-size: 1.0625rem; min-height: 4.5rem; }

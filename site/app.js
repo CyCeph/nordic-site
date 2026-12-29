@@ -19,7 +19,7 @@ const playsOf = id => plays.get(id) ?? extra.plays.get(id) ?? [];
 let live = { ready: false }; // CatchLog's live feed from /api/live, see db/schema.sql
 // Maps to try without any filters
 const noTry = () => ({ try: { type: 'all', mods: 'all', sr: 'all', len: 'all', ar: 'all' }, own: { sr: [null, null], len: [null, null], ar: [null, null] } });
-const view = { country: 'all', find: '', pages: 1, by: 'pp', place: null, left: 1, leftConv: 1, land: '', year: '', conv: '', convYear: '', sort: 'easy', stars: '', maps: 'next', ...noTry(), opened: new Set() };
+const view = { country: 'all', team: '', find: '', pages: 1, by: 'pp', place: null, left: 1, leftConv: 1, land: '', year: '', conv: '', convYear: '', sort: 'easy', stars: '', maps: 'next', ...noTry(), opened: new Set() };
 
 // ---------- helpers
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -197,10 +197,10 @@ function topByCountry() {
   if (by === 'score' && !data.byScore) return say('The ranked score list fills in at the next data refresh.');
   const { wait, all, none = 'is in yet' } = by === 'pp' ? { all: data.players.map(p => ({ p, x: p.pp })) } : by === 'score' ? { all: data.byScore.map(p => ({ p: { ...p, inactive: byId.get(p.id)?.inactive }, x: p.score })) } : sorts[by]();
   if (wait) return say(wait);
-  const top = [...all].sort((a, b) => b.x - a.x).slice(0, 100).map((r, i) => ({ ...r, i: i + 1 }));
+  const order = [...all].sort((a, b) => b.x - a.x).map((r, i) => ({ ...r, i: i + 1 })), top = order.slice(0, 100);
   if (!top.length) return say(`Nobody here ${none}.`);
   const teams = lands().map(country => { const list = top.filter(r => r.p.country === country); return { country, list, n: total ? list.reduce((a, r) => a + r.x, 0) : list.length }; });
-  const more = by === 'pp' && teams.some(t => t.n >= 50) && until('players'); // nordic.json has 50 per country, so there may be more of them
+  const near = order.slice(0, 100 + RACE), more = by === 'pp' && lands().some(c => near.filter(r => r.p.country === c).length >= 50) && until('players'); // nordic.json has 50 per country, so there may be more of them
   if (more) return say(more);
   const here = teams.filter(t => t.n).sort((a, b) => b.n - a.n || a.list[0].i - b.list[0].i);
   const best = list => (total ? [10] : [50, 10]).map(k => [list.filter(r => r.i <= k).length, k]).filter(([some]) => some).map(([some, k]) => `<br>${some} in the top ${k}`).join('');
@@ -210,9 +210,33 @@ function topByCountry() {
     { gains: GAINERS, score: 'Covers the top 50 by ranked score in each country.', plays: `Covers the top ${n(1000)} in each country.`, best: COLLECTED, firsts: COLLECTED }[by],
     since && top.some(r => r.from > since) && 'Players added later count from that day.'].filter(Boolean).join(' ');
   const link = p => byId.has(p.id) ? `#/player/${p.id}` : `https://osu.ppy.sh/users/${+p.id}/fruits`;
+  if (!here.some(t => t.country === view.team)) view.team = '';
+  const off = c => view.team && view.team !== c, num = x => total ? total[2](x) : TOP[by](x);
   return `<section id="top100"><h2>${total ? `${SORTS[by]} by country` : 'Top 100 by country'}</h2><p>${text}</p>
-    <div class="pie">${flagPie(here)}<ul>${here.map(t => `<li><span>${place(t.country)}</span><b>${total ? total[1](t.n) : t.n}</b></li>`).join('')}</ul></div>
-    <ul class="lineups">${here.map(t => `<li><div><h3>${place(t.country)}</h3><p class="soft small">${total ? `${total[2](t.n)}<br>` : ''}${plural(t.list.length, 'player')}${best(t.list)}</p></div><ol class="placed${total ? ' sums' : ''}">${t.list.map(({ p, x, i }) => `<li class="${rowClass(p, myId())}"${p.inactive ? ' title="Inactive"' : ''}><span>${total ? total[1](x) : `#${i}`}</span><a href="${link(p)}">${esc(p.name)}${p.inactive ? '<span class="sr"> inactive</span>' : ''}</a></li>`).join('')}</ol></li>`).join('')}</ul></section>`;
+    <div class="hundred"><div class="pie">${flagPie(here).replace(/<g data-team="(\w+)"/g, (g, c) => off(c) ? `${g} class="off"` : g)}<div class="teams" role="group" aria-label="Show one country">${here.map(t => `<button type="button" data-team="${t.country}" aria-pressed="${view.team === t.country}"><span>${place(t.country)}</span><b>${total ? total[1](t.n) : t.n}</b></button>`).join('')}</div></div>
+    <ol class="wall">${top.map(({ p, x, i }) => `<li data-of="${p.country}" class="${[rowClass(p, myId()), off(p.country) && 'off'].filter(Boolean).join(' ')}"><a href="${link(p)}" data-say="${esc(p.name)}, ${num(x)}" aria-label="#${i} ${esc(p.name)}, ${COUNTRY[p.country]}, ${num(x)}${p.inactive ? ', inactive' : ''}"><img src="https://a.ppy.sh/${+p.id}" alt="" loading="lazy"><span>${i}</span>${flag(p.country)}</a></li>`).join('')}</ol></div>
+    ${by === 'pp' ? race(order) : ''}
+    <ul class="lineups">${here.map(t => `<li data-of="${t.country}"${off(t.country) ? ' hidden' : ''}><div><h3>${place(t.country)}</h3><p class="soft small">${total ? `${total[2](t.n)}<br>` : ''}${plural(t.list.length, 'player')}${best(t.list)}</p></div><ol class="placed${total ? ' sums' : ''}">${t.list.map(({ p, x, i }) => `<li class="${rowClass(p, myId())}"${p.inactive ? ' title="Inactive"' : ''}><span>${total ? total[1](x) : `#${i}`}</span><a href="${link(p)}">${esc(p.name)}${p.inactive ? '<span class="sr"> inactive</span>' : ''}</a></li>`).join('')}</ol></li>`).join('')}</ul></section>`;
+}
+// Around #100: the last ones in, the next ones in, and who has climbed most places since data.gains starts
+const RACE = 5;
+function race(order) {
+  if (order.length <= 100) return '';
+  const [last, first] = [order[99], order[100]], since = gainsSince(), plus = new Map(gained().map(g => [g.p.id, g.x]));
+  const before = new Map(order.map(r => ({ id: r.p.id, x: r.x - (plus.get(r.p.id) ?? 0) })).sort((a, b) => b.x - a.x).map((r, i) => [r.id, i + 1]));
+  const up = order.slice(0, 100).map(r => ({ ...r, up: before.get(r.p.id) - r.i })).filter(r => r.up > 0 && plus.has(r.p.id)).sort((a, b) => b.up - a.up || a.i - b.i).slice(0, RACE);
+  const list = (title, text, rows, side) => `<section><h3>${title}</h3><p class="soft small">${text}</p><ol>${rows.map(r => `<li class="${rowClass(r.p, myId())}"><span class="soft">#${r.i}</span>${who(r.p)}<span class="side">${side(r)}</span></li>`).join('')}</ol></section>`;
+  const gap = (x, text) => `<span class="pp">${n(Math.max(1, x))} pp</span>${text}`;
+  return `<div class="race">${list('Next ones in', 'How far they are from #100.', order.slice(100, 100 + RACE), r => gap(last.x - r.x, 'to go'))}${list('Last ones in', 'How far they are ahead of #101.', order.slice(100 - RACE, 100), r => gap(r.x - first.x, 'ahead'))}${up.length ? list('Climbing fastest', `Places gained ${gainSpan(since)}.`, up, r => `<span class="pp up">+${plural(r.up, 'place')}</span>+${n(plus.get(r.p.id))} pp`) : ''}</div>`;
+}
+// Shows one country in the Top 100, or all of them again. Nothing is drawn anew, so the pictures fade instead of blinking
+function showTeam(c) {
+  const box = document.getElementById('top100');
+  view.team = view.team === c ? '' : c;
+  for (const b of box.querySelectorAll('button[data-team]')) b.setAttribute('aria-pressed', b.dataset.team === view.team);
+  for (const g of box.querySelectorAll('g[data-team]')) g.classList.toggle('off', !!view.team && g.dataset.team !== view.team);
+  for (const li of box.querySelectorAll('.wall > li')) li.classList.toggle('off', !!view.team && li.dataset.of !== view.team);
+  for (const li of box.querySelectorAll('.lineups > li')) li.hidden = !!view.team && li.dataset.of !== view.team;
 }
 const board = () => view.by === 'pp' ? rows() : view.by === 'score' ? scoreRows() : sortedRows();
 
@@ -224,7 +248,7 @@ function youBar() {
   if (guest()) return `<div class="you"><span>${welcome()}</span></div>`;
   if (!p || p.below) return session.user ? `<div class="you">Hi ${esc(session.user.name)}! ${loading('players') ? 'Finding you on the leaderboard…' : files.players === 'failed' ? NOT_LOADED : `You’ll show up here once you’re in the top ${n(1000)} of a Nordic country.`}</div>` : '';
   const next = data.players.slice(0, data.players.indexOf(p)).findLast(p => !APART.has(p.id));
-  return `<div class="you"><span><b>${esc(p.name)}</b>, you’re #${n(p.nordic)} in the Nordics and #${n(p.rank)} in ${inCountry(p.country)}. ${next ? `${n(Math.max(1, next.pp - p.pp))} pp to pass ${esc(next.name)}.` : ''}</span><a href="#/player/${p.id}">${p.more || p.tracked >= ENOUGH ? 'Maps to try, on your profile' : 'Your profile'}</a></div>`;
+  return `<div class="you"><span><b>${esc(p.name)}</b>, you’re #${n(p.nordic)} in the Nordics and #${n(p.rank)} in ${inCountry(p.country)}. ${next ? `${n(Math.max(1, next.pp - p.pp))} pp to pass ${esc(next.name)}.` : ''}${p.nordic > 101 && /country=top100/.test(location.hash) ? ` ${n(Math.max(1, data.players[99].pp - p.pp))} pp to the top 100.` : ''}</span><a href="#/player/${p.id}">${p.more || p.tracked >= ENOUGH ? 'Maps to try, on your profile' : 'Your profile'}</a></div>`;
 }
 
 // The filters on Maps to try. Farm picks count stars, length and AR with their mods, and Next up does when a mod is picked
@@ -912,7 +936,7 @@ function flagPie(slices) {
     const path = k === total ? 'M50 2a48 48 0 1 1 0 96a48 48 0 1 1 0-96' : `M50 50L${at(a)}A48 48 0 ${+(b - a > .5)} 1 ${at(b)}Z`;
     const edge = [[50, 50], at(a), at(b), ...[0, .25, .5, .75].filter(t => t > a && t < b).map(at)], xs = edge.map(p => p[0]), ys = edge.map(p => p[1]);
     const x = Math.min(...xs), y = Math.min(...ys), box = `x="${x}" y="${y}" width="${Math.max(...xs) - x}" height="${Math.max(...ys) - y}"`;
-    return `<g><title>${c ? COUNTRY[c] : 'Other countries'}: ${n(k)}</title>${c ? `<clipPath id="slice-${c}"><path d="${path}"/></clipPath><g clip-path="url(#slice-${c})"><svg ${box} viewBox="1.3 6.3 33.4 23.4" preserveAspectRatio="xMidYMid slice"><image href="flags/${c}.svg" width="36" height="36"/></svg></g>` : ''}<path d="${path}"/></g>`;
+    return `<g${c ? ` data-team="${c}"` : ''}><title>${c ? COUNTRY[c] : 'Other countries'}: ${n(k)}</title>${c ? `<clipPath id="slice-${c}"><path d="${path}"/></clipPath><g clip-path="url(#slice-${c})"><svg ${box} viewBox="1.3 6.3 33.4 23.4" preserveAspectRatio="xMidYMid slice"><image href="flags/${c}.svg" width="36" height="36"/></svg></g>` : ''}<path d="${path}"/></g>`;
   }).join('')}</svg>`;
 }
 // Who has signed in, per country
@@ -1371,7 +1395,7 @@ function render() {
   const first = lastPath === undefined, moved = path !== lastPath;
   if (here && seen !== here) places.set(here, { view: spot(), y: places.has(seen) ? null : scrollY }); // after Back or Forward the browser may have scrolled already, so that number can't be trusted
   if (moved || query !== lastQuery) { view.pages = view.left = view.leftConv = 1; view.opened.clear(); }
-  if (moved) Object.assign(view, { find: '' }, noTry());
+  if (moved) Object.assign(view, { find: '', team: '' }, noTry());
   const back = seen !== here ? places.get(seen) : null;
   if (back) Object.assign(view, back.view, { try: { ...back.view.try }, own: { ...back.view.own }, opened: new Set(back.view.opened) });
   if (seen && (back || seen === here)) here = seen;
@@ -1526,6 +1550,7 @@ function slideIn() {
 
 // The Feed remembers the filters someone picks, not the ones in a link they were sent
 main.addEventListener('click', e => { const a = e.target.closest('.filters a[href^="#/feed?"]'); if (a) store.set('feed', feedQuery({ ...feedFilter(a.hash), month: null })); });
+main.addEventListener('click', e => { const t = e.target.closest('#top100 [data-team]'); if (t) showTeam(t.dataset.team); });
 main.addEventListener('click', e => {
   const jump = e.target.closest('a[data-jump]:not([aria-current])');
   if (jump && !(e.ctrlKey || e.metaKey || e.shiftKey)) toLeft = jump.dataset.jump;
