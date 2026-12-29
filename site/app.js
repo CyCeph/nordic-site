@@ -190,7 +190,7 @@ function sortedRows() {
 }
 
 // The 100 best in what the leaderboard is sorted by, each under their own country. What few players have (TOTALS) is added up instead of counting the players
-const TOP = { pp: ['most pp', x => `${n(x)} pp`], best: ['best single plays', x => `a ${n(x)} pp play`], score: ['most ranked score', short], plays: ['most plays', x => `${n(x)} plays`] };
+const TOP = { pp: x => `${n(x)} pp`, best: x => `a ${n(x)} pp play`, score: x => `${short(x)} ranked score`, plays: x => `${n(x)} plays` };
 const TOTALS = { gains: ['How much pp each country’s players have gained', x => `+${n(x)}`, x => `+${n(x)} pp`], firsts: ['How many first places each country’s players have on osu!’s own leaderboards', n, x => plural(x, 'first place')] };
 function topByCountry() {
   const by = view.by, total = TOTALS[by], say = text => `<p class="empty">${text}</p>`;
@@ -202,12 +202,11 @@ function topByCountry() {
   const teams = lands().map(country => { const list = top.filter(r => r.p.country === country); return { country, list, n: total ? list.reduce((a, r) => a + r.x, 0) : list.length }; });
   const more = by === 'pp' && teams.some(t => t.n >= 50) && until('players'); // nordic.json has 50 per country, so there may be more of them
   if (more) return say(more);
-  const here = teams.filter(t => t.n).sort((a, b) => b.n - a.n || a.list[0].i - b.list[0].i), out = lands().filter(c => !(total ? all : top).some(r => r.p.country === c)).map(inCountry);
+  const here = teams.filter(t => t.n).sort((a, b) => b.n - a.n || a.list[0].i - b.list[0].i);
   const best = list => (total ? [10] : [50, 10]).map(k => [list.filter(r => r.i <= k).length, k]).filter(([some]) => some).map(([some, k]) => `<br>${some} in the top ${k}`).join('');
   const since = by === 'gains' && gainsSince();
-  const text = [total ? `${total[0]}${since ? ` ${gainSpan(since)}` : ''}, added up.` : `The 100 Nordic players with the ${TOP[by][0]}. #100 has ${TOP[by][1](top.at(-1).x)}.`,
+  const text = [total ? `${total[0]}${since ? ` ${gainSpan(since)}` : ''}, added up.` : `It takes ${TOP[by](top.at(-1).x)} to get in.`,
     total && all.length > 100 && 'Only the 100 best players count.',
-    out.length && `Nobody from ${new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(out)} ${total ? none : 'is in yet'}.`,
     { gains: GAINERS, score: 'Covers the top 50 by ranked score in each country.', plays: `Covers the top ${n(1000)} in each country.`, best: COLLECTED, firsts: COLLECTED }[by],
     since && top.some(r => r.from > since) && 'Players added later count from that day.'].filter(Boolean).join(' ');
   const link = p => byId.has(p.id) ? `#/player/${p.id}` : `https://osu.ppy.sh/users/${+p.id}/fruits`;

@@ -341,6 +341,7 @@ footer p { flex: 1 1 24rem; }
   .week { grid-template-columns: 1fr; gap: 2.5rem; }
 }
 /* tables drop their extra columns before they get wider than the page */
+@media (min-width: 761px) and (max-width: 860px) { th, td { padding-inline: .625rem; } .tools + .you { padding-inline: calc(.625rem - 1px); } } /* every column just fits */
 @media (max-width: 760px) {
   table .opt { display: none; }
   table .ph { display: inline; margin-left: .4rem; }
@@ -380,7 +381,8 @@ footer p { flex: 1 1 24rem; }
   .diffs { padding-left: 0; }
   .list > li { gap: .75rem; padding-inline: .75rem; }
 }
-@media (max-width: 350px) { th, td { padding-inline: .35rem; } .pos { width: 2rem; } .top .wrap { column-gap: .5rem; } .account { gap: 0; } nav { --side: .1rem; } }
+@media (max-width: 370px) { th.r { white-space: normal; } } /* “Global #1s” on two lines where the names need the room */
+@media (max-width: 350px) { th, td { padding-inline: .35rem; } .tools + .you { padding-inline: calc(.35rem - 1px); } .pos { width: 2rem; } .top .wrap { column-gap: .5rem; } .account { gap: 0; } nav { --side: .1rem; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 /* the Nordic map on the home page */
