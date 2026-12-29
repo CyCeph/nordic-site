@@ -296,7 +296,7 @@ async function unplayed(me, list, want, songs) {
 }
 
 const nextKeys = () => ['type', 'mods', 'sr', 'len', ...Object.values(data.maps).some(m => m.ar != null) ? ['ar'] : []]; // maps get their AR at the next refresh
-const nextUp = me => `<p>Maps other Nordic players have in their top plays, and ${me.id === myId() ? 'you don’t' : `${esc(me.name)} doesn’t`}. Not all of them would give pp.</p>${tryPicks(nextKeys())}<div id="next" role="status"></div>`;
+const nextUp = me => `<p>From other Nordic players’ top plays. Not all of them would give pp.</p>${tryPicks(nextKeys())}<div id="next" role="status"></div>`;
 async function showNextUp(me) {
   const el = main.querySelector('#next');
   if (!el) return;
@@ -521,8 +521,8 @@ function completion() {
   // With a country picked, the years and the list are about what that country has left
   const land = view.land, waiting = land && !clears, left = !land ? nordicLeft : waiting ? [] : clears.filter(m => !m.by.includes(land) && !fresh.some(f => f.map === m.map && clearedBy(f).has(land)));
   const perYear = groupBy(left, m => m.year);
-  const years = Object.entries(done.years).map(([y, [, t]]) => [y, [t - (perYear.get(y)?.length ?? 0), t]]).sort(([a], [b]) => a - b), open = years.find(([, [c, t]]) => c < t)?.[0];
-  const upTo = years.filter(([y]) => !open || y < open).at(-1)?.[0], year = Object.hasOwn(done.years, view.year) ? view.year : '';
+  const years = Object.entries(done.years).map(([y, [, t]]) => [y, [t - (perYear.get(y)?.length ?? 0), t]]).sort(([a], [b]) => a - b);
+  const year = Object.hasOwn(done.years, view.year) ? view.year : '';
   const meter = (what, x, of, back) => { const text = `${n(x)} of ${n(of)} ${what} cleared`; return `<div class="meter-text"><b>${back ? `<a href="${back}" title="Show all Nordics">${text}</a>` : text}</b><span>${pct(x, of)}</span></div>
     <div class="meter" role="progressbar" aria-label="${what[0].toUpperCase() + what.slice(1)} cleared in the Nordics" aria-valuemin="0" aria-valuemax="${of}" aria-valuenow="${x}" aria-valuetext="${text}, ${pct(x, of)}"><i style="width:${Math.floor(x * 1000 / of) / 10}%"></i></div>`; };
   const bar = (x, of) => `<span class="bar" aria-hidden="true"><i style="width:${Math.floor(x * 1000 / of) / 10}%"></i></span>`;
@@ -539,12 +539,12 @@ function completion() {
   const inYear = left.filter(m => !year || m.year === year), list = inYear.filter(starFit).sort(LEFT_SORTS[view.sort][1]);
   const c = done.converts;
   return `<section><h2>Clearing every ranked map</h2><div class="whole">${meter('ranked maps', cleared, total, (land || year) && leftLink({ land: '', year: '' }))}</div>
-    <div class="done-grid"><div><h3>By country</h3><p class="soft small">Pick a country to see the maps it has left.</p>${byCountry(countries, total, c => chosen({ land: c === land ? '' : c }, c === land, place(c), `Maps left for ${COUNTRY[c]}`, 'help'))}</div>
-    <div><h3>By year ranked${land ? `: ${COUNTRY[land]}` : ''}</h3>${waiting ? '' : `<p class="soft small">${open ? `${upTo ? `Every map ranked up to ${esc(upTo)} is done. ` : ''}Pick a year to see its maps.` : 'Every ranked map is done.'}</p>${folded(years, y => chosen({ year: y === year ? '' : y }, y === year, y, `Maps left from ${y}`, 'help'))}`}</div></div>
-    <h3 id="help" tabindex="-1">${land ? `Maps left for ${COUNTRY[land]}${year ? `, ${year}` : ''}` : `Help us finish${year ? ` ${year}` : ''}`}</h3>${waiting ? '<p class="soft small" id="land-load">Loading…</p>' : left.length ? `${list.length ? `<p class="soft small">${land ? 'Nobody there has cleared these yet.' : 'Nobody in the Nordics has cleared these yet.'} ${year || view.stars ? `${n(list.length)} of the ${n(left.length)} left` : `${n(left.length)} left`}.${land ? ` This list follows osu!’s monthly data dump, so new clears can take until the next one to count.` : ''}</p>` : ''}${tools(Object.keys(LEFT_SORTS), [...year ? [[{ year: '' }, 'Show every year', 'help']] : [], ...land ? [[{ land: '' }, 'Show all Nordics', 'help']] : []])}
+    <div class="done-grid"><div><h3>By country</h3>${byCountry(countries, total, c => chosen({ land: c === land ? '' : c }, c === land, place(c), `Maps left for ${COUNTRY[c]}`, 'help'))}</div>
+    <div><h3>By year ranked${land ? `: ${COUNTRY[land]}` : ''}</h3>${waiting ? '' : `${folded(years, y => chosen({ year: y === year ? '' : y }, y === year, y, `Maps left from ${y}`, 'help'))}`}</div></div>
+    <h3 id="help" tabindex="-1">${land ? `Maps left for ${COUNTRY[land]}${year ? `, ${year}` : ''}` : `Help us finish${year ? ` ${year}` : ''}`}</h3>${waiting ? '<p class="soft small" id="land-load">Loading…</p>' : left.length ? `${list.length ? `<p class="soft small">${land ? '' : 'Nobody in the Nordics has cleared these yet. '}${year || view.stars ? `${n(list.length)} of the ${n(left.length)} left` : `${n(left.length)} left`}.${land ? ` New clears can take up to a month to count.` : ''}</p>` : ''}${tools(Object.keys(LEFT_SORTS), [...year ? [[{ year: '' }, 'Show every year', 'help']] : [], ...land ? [[{ land: '' }, 'Show all Nordics', 'help']] : []])}
     ${list.length ? rows('left', list, view.left) : `<p class="empty">${inYear.length ? `None of the ${plural(inYear.length, 'map')} left has those stars.` : `Every map ranked in ${year} has been cleared.`}</p>`}` : '<p class="empty">Every ranked map has been cleared. Well done!</p>'}</section>
     ${c ? convertsPart(c, { meter, byCountry, folded, chosen, tools, rows }) : ''}
-    <p class="soft small note">Counts come from osu!’s monthly data dump of ${shortDay(new Date(done.day))}, plus Nordic top plays on this site and the osu! leaderboards of the maps still left, checked a few times a day. Passes with NoFail don’t count. The dump covers the top ${n(10000)} players and not scores set in lazer, so the real number may be higher.</p>`;
+    <details class="rest note"><summary>How this is counted</summary><p class="soft small">Counts come from osu!’s monthly data dump of ${shortDay(new Date(done.day))}, plus Nordic top plays on this site and the osu! leaderboards of the maps still left, checked a few times a day. Passes with NoFail don’t count. The dump covers the top ${n(10000)} players and not scores set in lazer, so the real number may be higher.</p></details>`;
 }
 
 function convertsPart(c, { meter, byCountry, folded, chosen, tools, rows }) {
@@ -555,9 +555,9 @@ function convertsPart(c, { meter, byCountry, folded, chosen, tools, rows }) {
   const pickYear = y => lists.includes(y) ? chosen({ convYear: y === year ? '' : y }, y === year, y, `Converts left from ${y}`, 'conv-left') : y;
   const open = land || year || document.querySelector('#converts details')?.open;
   return `<section id="converts"><h2>Converts</h2><div class="whole">${meter('converts', c.cleared, c.total, (land || year) && leftLink({ conv: '', convYear: '' }))}</div>
-    <details${open ? ' open' : ''}><summary>By country and year</summary><div class="done-grid"><div><h3>By country</h3>${c.lands ? '<p class="soft small">Pick a country to see its years.</p>' : ''}${byCountry(c.countries, c.total, c.lands && (x => chosen({ conv: x === land ? '' : x }, x === land, place(x), `Converts by year for ${COUNTRY[x]}`)))}</div>
-    <div><h3>By year ranked${land ? `: ${COUNTRY[land]}` : ''}</h3><p class="soft small">${lists.length ? 'Pick a year to see the converts left.' : ''}</p>${folded(years, pickYear)}</div></div></details>
-    ${year ? `<h3 id="conv-left" tabindex="-1">Converts left${land ? ` for ${COUNTRY[land]}` : ''}, ${year}</h3>${!maps ? '<p class="soft small" id="conv-load">Loading…</p>' : `<p class="soft small">${land ? 'Nobody there has cleared these yet.' : 'Nobody in the Nordics has cleared these yet.'} ${view.stars ? `${n(maps.length)} of the ${n(all.length)}` : n(maps.length)} left.</p>${tools(sorts, [[{ convYear: '' }, 'Close the list'], ...land ? [[{ conv: '' }, 'Show all Nordics', 'conv-left']] : []])}${maps.length || !all.length ? rows('converts-list', maps, view.leftConv) : `<p class="empty">None of the ${plural(all.length, 'map')} left has those stars.</p>`}`}` : ''}</section>`;
+    <details${open ? ' open' : ''}><summary>By country and year</summary><div class="done-grid"><div><h3>By country</h3>${byCountry(c.countries, c.total, c.lands && (x => chosen({ conv: x === land ? '' : x }, x === land, place(x), `Converts by year for ${COUNTRY[x]}`)))}</div>
+    <div><h3>By year ranked${land ? `: ${COUNTRY[land]}` : ''}</h3>${folded(years, pickYear)}</div></div></details>
+    ${year ? `<h3 id="conv-left" tabindex="-1">Converts left${land ? ` for ${COUNTRY[land]}` : ''}, ${year}</h3>${!maps ? '<p class="soft small" id="conv-load">Loading…</p>' : `<p class="soft small">${view.stars ? `${n(maps.length)} of the ${n(all.length)}` : n(maps.length)} left.</p>${tools(sorts, [[{ convYear: '' }, 'Close the list'], ...land ? [[{ conv: '' }, 'Show all Nordics', 'conv-left']] : []])}${maps.length || !all.length ? rows('converts-list', maps, view.leftConv) : `<p class="empty">None of the ${plural(all.length, 'map')} left has those stars.</p>`}`}` : ''}</section>`;
 }
 
 // ---------- speedmapping: the round, songs, votes and newly finished rounds from /api/event, older rounds in events.js
@@ -588,8 +588,7 @@ const world = () => {
   const best = worldCups.flatMap(w => w.teams.filter(t => /^\d/.test(t[1])).map(([c, f]) => [parseInt(f), c, w.year])).sort((x, y) => x[0] - y[0] || x[2] - y[2]);
   return `<section><h2>Nordics at the World Cup</h2><p>Best finish at the osu!catch World Cup: <b>${nth(best[0][0])} place</b>, by ${and(best.filter(x => x[0] === best[0][0]).map(([, c, y]) => `${COUNTRY[c]} in ${y}`))}.</p>
     <ul class="log cwc">${worldCups.map(w => openRow(w.year, w.teams.filter(t => t[1] === w.teams[0][1]).map(t => `<span>${place(t[0])}</span>`).join(' '), placed(w.teams[0][1]),
-      `<ul>${w.teams.map(([c, f, ids]) => `<li><b>${place(c)}</b> <span class="soft">${placed(f)}</span><p>${people(ids)}</p></li>`).join('')}</ul><p class="soft small">${w.casters ? `Commentary by ${people(w.casters)}. ` : ''}<a href="https://osu.ppy.sh/wiki/en/Tournaments/CWC/${w.year}">World Cup page</a></p>`)).join('')}</ul>
-    <p class="soft small">Each row shows the best Nordic result that year, as a place or the round where the team went out. Tap a year for every team, captain first.</p></section>`;
+      `<ul>${w.teams.map(([c, f, ids]) => `<li><b>${place(c)}</b> <span class="soft">${placed(f)}</span><p>${people(ids)}</p></li>`).join('')}</ul><p class="soft small">${w.casters ? `Commentary by ${people(w.casters)}. ` : ''}<a href="https://osu.ppy.sh/wiki/en/Tournaments/CWC/${w.year}">World Cup page</a></p>`)).join('')}</ul></section>`;
 };
 const cups = () => `<section><h2>Tournament history</h2><ul class="log">${tournamentsPast.map(t => {
   const people = x => x.players ?? [x], list = (x, f) => people(x).map(u => f(u[0], u[1])).join(', ');
@@ -604,11 +603,11 @@ const elsewhere = () => {
   if (loading('entries')) return '<section><h2>Nordics in other tournaments</h2><p class="empty">Loading…</p></section>';
   if (!data.entries) return `<section><h2>Nordics in other tournaments</h2><p class="empty">${NOT_LOADED}</p></section>`;
   const list = data.entries.list.map(t => ({ ...t, nordic: t.nordic.filter(p => !p.signedUpOnly) })).filter(t => t.nordic.length && !t.cancelled), size = view.pages * 10;
-  return `<section><h2>Nordics in other tournaments</h2><p>Nordic players have been in ${list.length} other osu!catch tournaments on wyBin. Tap one to see who.</p>
+  return `<section><h2>Nordics in other tournaments</h2><p>${plural(list.length, 'osu!catch tournament')} on wyBin.</p>
     <ul class="log">${list.slice(0, size).map(t => openRow(t.start.slice(0, 4), esc(t.name), plural(t.nordic.length, 'Nordic player') + (podiumOf(t).length ? `<br><span class="mark${podiumOf(t)[0][0] === 1 ? ' gold' : ''}">${and(podiumOf(t).map(([i]) => nth(i)))} place</span>` : ''),
     `${podiumOf(t).length ? `<ol>${podiumOf(t).map(([i, l]) => `<li><span class="nth">${nth(i)}</span><span>${l.map(p => userLink(p.id, p.name)).join(', ')}${l[0].team ? ` <span class="soft small">team ${esc(l[0].team.replace(/^team /i, ''))}</span>` : ''}</span></li>`).join('')}</ol>` : ''}<ul>${Object.keys(COUNTRY).map(c => [c, t.nordic.filter(p => p.flag === c)]).filter(([, l]) => l.length).map(([c, l]) => `<li><b>${place(c)}</b><p>${l.map(p => userLink(p.id, p.name)).join(', ')}</p></li>`).join('')}</ul>
       <p class="soft small">${t.players} players in total. Started ${shortDay(new Date(t.start))}. <a href="https://wybin.xyz/${encodeURIComponent(t.slug)}/home">Tournament page</a></p>`)).join('')}</ul>${more(list.length, size, 'Show older')}
-    <p class="soft small gap">As of ${shortDay(new Date(data.entries.checked))}, by the country on their osu! profile. Podiums are missing where wyBin doesn’t have the final results.</p></section>`;
+    <p class="soft small gap">As of ${shortDay(new Date(data.entries.checked))}. Some podiums are missing on wyBin.</p></section>`;
 };
 // One of our cups on wyBin, a stage at a time: who won each match, and the maps. From data/cups.json, saved by tools/cups.mjs
 function cupStage(c, g, last) {
@@ -646,17 +645,22 @@ function keepDraft(now) {
 const sent = now => sameAs(picks, now.mine) && Object.keys(specialists).every(k => (best[k] ?? '').trim() === (now.best[k]?.[1] ?? ''));
 let polling;
 const firstPoll = () => polling ??= askPoll().finally(() => { polling = null; });
+// "12 days, 5 hours", and on the last day "5 hours, 12 minutes". Kept going by the timer at the end of this file
+const countdown = iso => {
+  const m = Math.max(0, Math.floor((new Date(iso) - Date.now()) / 6e4)), d = Math.floor(m / 1440), h = Math.floor(m / 60) % 24;
+  return d ? `${plural(d, 'day')}, ${plural(h, 'hour')}` : h ? `${plural(h, 'hour')}, ${plural(m % 60, 'minute')}` : m ? plural(m, 'minute') : 'less than a minute';
+};
 const untilWhen = iso => new Date(iso).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });
 const pickRow = ([id, name], i) => `<li><span class="nth">${nth(i + 1)}</span>${who(byId.get(id) ?? { id, name, away: true }, APART.has(id) && byId.has(id) ? marked(byId.get(id)) : called(id, name))}<span class="soft small worth">${plural(PICKS - i, 'point')}</span><span class="moves">${[[-1, 'up', 'Move up', !i], [1, 'down', 'Move down', i === picks.length - 1]].map(([by, way, label, off]) => `<button class="fold ${way}" type="button" data-move="${i}" data-by="${by}" aria-label="${label}: ${esc(name)}"${off ? ' disabled' : ''}><span class="caret" aria-hidden="true"></span></button>`).join('')}<button class="plain" type="button" data-unpick="${i}"><span class="word">Remove</span><span class="sr"> ${esc(name)}</span></button></span></li>`;
 // How many specialists have a name so far
 const filled = () => { const some = Object.values(best).filter(x => x.trim()).length; return some ? `${some} of ${Object.keys(specialists).length} filled in` : ''; };
 function pollForm(now, miss) {
-  if (!session.user) return session.ready ? `<p>Anyone with an osu! account can vote, also from outside the Nordics. Rank up to ${PICKS} Nordic players, best first. Your picks are secret.</p><a class="btn main" href="/api/login" style="margin-top:.75rem">Sign in with osu! to vote</a>${signNote()}` : '';
+  if (!session.user) return session.ready ? `<p>Anyone with an osu! account can vote. Your picks are secret.</p><a class="btn main" href="/api/login" style="margin-top:.75rem">Sign in with osu! to vote</a>${signNote()}` : '';
   const left = PICKS - picks.length;
-  return `<p class="soft small">Pick up to ${PICKS} players, best first. 1st place gives ${PICKS} points, 2nd gives ${PICKS - 1}, and so on. Think of how they played in ${now.year}. ${idle?.[now.year] ? 'Anyone who hasn’t played osu!catch that year can’t be picked. ' : ''}You can’t vote for yourself. Your picks are secret.</p>
+  return `<p class="soft small">Pick up to ${PICKS} players, best first. Your picks are secret.</p>
     ${picks.length ? `<ol class="ballot">${picks.map(pickRow).join('')}</ol>` : ''}
     ${left ? `<form id="pick-form"><label for="pick">${picks.length ? `Your ${nth(picks.length + 1)} place` : 'Your 1st place'}</label><div><input id="pick" data-list="voted" autocomplete="off" placeholder="Player name"${miss ? ' aria-describedby="pick-miss"' : ''}><button class="btn">Add</button></div>${miss ? `<p id="pick-miss" class="miss" role="alert">${miss.html ?? esc(miss)}</p>` : ''}</form>` : ''}
-    <details id="specialists"><summary>Specialists (optional) <span class="soft small" id="filled">${filled()}</span></summary><p class="soft small">Name one player for each, or leave out the ones you’re not sure about. The most votes win.</p><div class="fields">${Object.entries(specialists).map(([k, label]) => `<label>${label}<input data-best="${k}" data-list="others" autocomplete="off" maxlength="40" placeholder="Player name" value="${esc(best[k] ?? '')}"></label>`).join('')}</div></details>
+    <details id="specialists"><summary>Specialists (optional) <span class="soft small" id="filled">${filled()}</span></summary><div class="fields">${Object.entries(specialists).map(([k, label]) => `<label>${label}<input data-best="${k}" data-list="others" autocomplete="off" maxlength="40" placeholder="Player name" value="${esc(best[k] ?? '')}"></label>`).join('')}</div></details>
     <div class="cast">${castRow(now)}</div>`;
 }
 const castRow = now => {
@@ -698,7 +702,7 @@ function drawPoll(error = '', said = '', focus, miss = '') {
   closeOptions(); // they belong to a text box that is about to be replaced
   const typed = document.getElementById('pick')?.value ?? '', managing = document.getElementById('manage')?.open, special = document.getElementById('specialists')?.open, { now, admin, waiting: [waits] = [] } = poll ?? {}, voting = now && session.user;
   if (voting) { restoreDraft(now); keepDraft(now); }
-  box.innerHTML = `${now ? `<section><h2>Top 10 Nordic players of ${now.year}</h2><p>Voting is open until ${untilWhen(now.closes)}. ${now.votes ? `${plural(now.votes, 'person has', 'people have')} voted.` : 'Nobody has voted yet.'} The results come out in a video first, and show here after that.</p><div class="next">${pollForm(now, miss)}<p class="${error ? 'miss' : 'soft small'}" role="status" id="poll-said" tabindex="-1">${said.html ?? esc(error || said)}</p>${admin ? pollAdmin(now) : ''}</div></section>`
+  box.innerHTML = `${now ? `<section><h2>Top 10 Nordic players of ${now.year}</h2><p>Closes in <b><time id="closes-in" datetime="${esc(now.closes)}" title="${untilWhen(now.closes)}">${countdown(now.closes)}</time></b> (${new Date(now.closes).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}). ${now.votes ? plural(now.votes, 'vote') : 'No votes yet'}.</p><div class="next">${pollForm(now, miss)}<p class="${error ? 'miss' : 'soft small'}" role="status" id="poll-said" tabindex="-1">${said.html ?? esc(error || said)}</p>${admin ? pollAdmin(now) : ''}</div></section>`
     : admin || waits ? `<section><h2>The yearly vote</h2><p id="poll-closed" tabindex="-1">${waits ? `Voting for ${waits.year} has closed. ${plural(waits.votes, 'person', 'people')} voted. ${admin ? 'Only admins can see the results, in the list below.' : `The results come out in a video first, and show here after that. ${esc(said)}`}` : 'No vote is open right now.'}</p>
       ${admin ? `<div class="next">${waits ? showButton(waits.year) : ''}<p class="${error ? 'miss' : 'soft small'}" role="status" id="poll-said" tabindex="-1">${esc(error || said)}</p>${pollAdmin()}</div>` : error ? `<p class="miss" role="status" id="poll-said" tabindex="-1">${esc(error)}</p>` : ''}</section>` : error ? '<section><h2>The yearly vote</h2><p class="empty" role="alert">The vote didn’t load. Refresh the page to try again.</p></section>' : said ? `<section><h2>The yearly vote</h2><p role="status" id="poll-said" tabindex="-1">${esc(said)}</p></section>` : ''}`;
   if (managing && document.getElementById('manage')) document.getElementById('manage').open = true;
@@ -779,7 +783,7 @@ const comingUp = () => {
 };
 const teamsNow = () => {
   const teams = teamsToday(), most = teams[0].avg;
-  return `<section><h2>If teams were picked today</h2><p>Each country’s six highest-ranked players and their average pp. Greenland and Åland don’t have six yet.</p>
+  return `<section><h2>If teams were picked today</h2><p>Average pp of each country’s top six.</p>
       <ul class="lineups">${teams.map(t => `<li><h3>${place(t.c)}</h3><div class="strength"><span class="heap" aria-hidden="true" style="width:${t.avg / most * 72}%"></span><span class="pp">${n(t.avg)} pp</span></div><p class="names">${t.six.map(p => `<a href="#/player/${p.id}">${esc(p.name)}</a>`).join(', ')}</p></li>`).join('')}</ul></section>`;
 };
 // The tabs of the Events page: address -> its name, what's in it, and what to do once it's drawn
@@ -1058,7 +1062,8 @@ const pages = {
     return {
       title: 'Challenges',
       html: `${head('Challenges', '', 2)}<div class="wrap">
-        <section><h2>Maps of week ${+key.slice(6)} <span class="soft">· ${weekSpan(key)}</span></h2><p>Pass without NoFail to get on the list. Only passes set this week count, also if you’ve passed the map before. Most pp wins, and if it’s a tie, whoever got it first. Passes count for the top 25 in each country, and for Nordic players who ${session.ready && !session.user ? '<a href="/api/login">sign in here</a>' : 'sign in here'}. New maps on ${longDay(new Date(+weekMonday(key) + 7 * 864e5))}.</p><div class="week">${week.picks.map(card).join('')}</div><p class="soft small gap">Last checked ${stampToday(data.updated)}. New passes can take up to 12 hours.</p></section>
+        <section><h2>Maps of week ${+key.slice(6)} <span class="soft">· ${weekSpan(key)}</span></h2><p>Most pp wins. New maps on ${longDay(new Date(+weekMonday(key) + 7 * 864e5))}.</p><div class="week">${week.picks.map(card).join('')}</div><p class="soft small gap">Last checked ${stampToday(data.updated)}. New passes can take up to 12 hours.</p>
+        <details class="rest"><summary>Which passes count</summary><ul class="soft small"><li>Set this week, without NoFail. It’s fine if you’ve passed the map before.</li><li>By the top 25 in each country, and Nordic players who ${session.ready && !session.user ? '<a href="/api/login">sign in here</a>' : 'sign in here'}.</li><li>If it’s a tie, whoever got it first wins.</li></ul></details></section>
         ${pastWeeks(key)}
         <div id="done">${done && !loading('best') ? completion() : '<section><h2>Clearing every ranked map</h2><p class="soft">Loading…</p></section>'}</div>
 </div>`,
@@ -1135,7 +1140,7 @@ const pages = {
     const parts = { milestones: ['live'], ranked: [], plays: ['live', 'players', 'best'], global: ['firsts', 'players', 'best'], nordic: ['firsts', 'players', 'best'], all: ['live', 'firsts', 'players', 'best'] }[show].concat(pp && show !== 'milestones' && show !== 'ranked' ? 'plays' : []);
     const stateOf = f => f !== 'live' ? files[f] : live.plays || liveTried && live.off ? 'ready' : liveTried ? 'failed' : 'loading';
     const busy = parts.some(f => !['ready', 'failed'].includes(stateOf(f))), failed = !busy && parts.some(f => stateOf(f) === 'failed'), some = list.length || marks.length || Object.keys(counts).length;
-    const blurb = { global: 'First places on osu!’s own leaderboards, checked a few times a day.', nordic: 'The highest pp on a map among the top plays we collect.', milestones: 'Milestones are kept for 30 days.' }[show];
+    const blurb = { global: 'First places on osu!’s own leaderboards.', nordic: 'The highest pp on a map among the top plays we collect.', milestones: 'Milestones are kept for 30 days.' }[show];
     return {
       title: 'Feed',
       html: `${head('Feed', blurb, 4)}<div class="wrap"><div class="filters">
@@ -1196,7 +1201,7 @@ const pages = {
   player: (q, id) => {
     const p = byId.get(+id);
     if (!p) return loading('players') ? wait : missing(files.players === 'failed' ? NOT_LOADED : `That player isn’t in the top ${n(1000)} of a Nordic country.`);
-    const list = playsOf(p.id), mine = p.id === myId(), size = view.pages * 10;
+    const list = playsOf(p.id), size = view.pages * 10;
     const facts = { ...!p.below && { 'In the Nordics': `#${n(p.nordic)}` }, ...p.rank && { [`In ${inCountry(p.country)}`]: `#${n(p.rank)}` }, pp: n(p.pp), Accuracy: `${p.acc.toFixed(2)}%`, Plays: n(p.plays), ...p.firsts && !site.feedOff.includes('global') && { [p.firsts === 1 ? 'Global #1' : 'Global #1s']: n(p.firsts) } };
     return {
       title: p.name,
@@ -1209,7 +1214,7 @@ const pages = {
         <section><h2>Top plays</h2>${list.length ? `<ul class="list">${list.slice(0, size).map(s => `<li>${cover(data.maps[s.map])}${mapText(s.map, data.maps[s.map], `, ${scoreLine(s)}`, starsOf(s))}<div class="side"><span class="pp">${n(s.pp)} pp</span><span class="opt">${localDay(s.date)}</span></div></li>`).join('')}</ul>${more(list.length, size, 'Show more plays')}` : noPlays(p)}${listing(p)}</section>
         ${list.length >= ENOUGH ? `<section><h2>Maps to try</h2><div class="seg try" role="group" aria-label="Maps to try">${[['next', 'Next up'], ['farm', 'Farm picks']].map(([k, label]) => `<button class="chip" type="button" data-maps="${k}" aria-pressed="${view.maps === k}">${label}</button>`).join('')}</div>
           <div id="m-next"${view.maps === 'next' ? '' : ' hidden'}>${nextUp(p)}</div>
-          <div id="m-farm"${view.maps === 'farm' ? '' : ' hidden'}><p>Map and mod combos around ${mine ? 'your' : 'their'} top plays that players FC far more often than others worth the same pp. Not all of them would give pp.</p><div id="farm-picks">${tryPicks(Object.keys(TRY))}</div><div id="farm" role="status"><p class="empty">Loading farm picks…</p></div></div></section>` : ''}
+          <div id="m-farm"${view.maps === 'farm' ? '' : ' hidden'}><p>Often FC’d for how much pp they’re worth. Not all of them would give pp.</p><div id="farm-picks">${tryPicks(Object.keys(TRY))}</div><div id="farm" role="status"><p class="empty">Loading farm picks…</p></div></div></section>` : ''}
       </div></div></div>`,
       after: list.length >= ENOUGH && (() => { showNextUp(p); showFarmPicks(p); }),
     };
@@ -1228,7 +1233,7 @@ const pages = {
     const only = (x, y, list) => {
       const row = s => `<tr><td>${mapText(s.map, data.maps[s.map], `, ${scoreLine(s)}`, starsOf(s))}</td><td class="r pp">${n(s.pp)}</td></tr>`;
       const sorted = [...list].sort((a, b) => b.pp - a.pp), table = l => `<table><thead><tr><th>Map</th><th class="r">pp</th></tr></thead><tbody>${l}</tbody></table>`;
-      return `<section><h2>Only in ${named(x)}’s top plays</h2><p>${list.length ? `${plural(list.length, 'map')} ${esc(y.name)} doesn’t have in theirs.` : `${esc(y.name)} has all of them too.`}</p>
+      return `<section><h2>Only in ${named(x)}’s top plays</h2><p>${list.length ? `${plural(list.length, 'map')}.` : `${esc(y.name)} has all of them too.`}</p>
         ${sorted.length ? firstFew(sorted.map(row), `only-${x.id}`, 10, table) : ''}</section>`;
     };
     // a and b: each one's score on that map, for the mods under the pp
@@ -1646,6 +1651,7 @@ try {
   if (!early) settings.then(s => { if (!s) return; applySite(s); if (Object.keys(s.weeks).length && /^#?\/?(challenges)?$/.test(location.hash.replace('#/', '')) && !main.querySelector('input:focus')) again(); });
   if (session.user) askStaff().then(() => { if (looksAfter()) document.getElementById('account').insertAdjacentHTML('afterbegin', '<a class="icon" href="#/admin">Admin</a> '); });
   setInterval(checkLive, EVERY);
+  setInterval(() => { const t = document.getElementById('closes-in'); if (t) t.textContent = countdown(t.dateTime); }, 1e4);
   addEventListener('hashchange', checkLive);
   document.addEventListener('visibilitychange', checkLive);
 } catch (e) {
