@@ -36,8 +36,8 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.5 Schib
 :focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
 .top { --ring: #e08a12; } /* the top bar is dark in both themes */
 main { flex: 1; padding-bottom: 5rem; }
-main:focus, h1:focus, #help:focus, #conv-left:focus, #cast-said:focus, #poll-said:focus { outline: none; }
-#help, #conv-left { scroll-margin-top: 1rem; }
+main:focus, h1:focus, #top-plays:focus, #to-try:focus, #help:focus, #conv-left:focus, #cast-said:focus, #poll-said:focus { outline: none; }
+#help, #conv-left, #top-plays, #to-try { scroll-margin-top: 1rem; }
 .wrap { width: min(1040px, 100% - 2rem); margin-inline: auto; }
 a { color: var(--action); text-underline-offset: .2em; text-decoration-thickness: 1px; }
 a:hover { text-decoration-thickness: 2px; }
@@ -238,6 +238,9 @@ main p.soft.small, .next > p { max-width: 65ch; }
   .actions + .facts { margin-top: .25rem; }
 }
 @media (max-width: 860px) { .two { grid-template-columns: minmax(0, 1fr); gap: 2.5rem; padding-top: 1.75rem; } .side-col { position: static; } }
+@media (min-width: 761px) { .played th:nth-child(2) { width: 34%; } } /* a map's page: the two lists' scores start on the same line */
+.jump { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-bottom: .5rem; } /* phones: past the facts and playstyle, straight to the maps */
+@media (min-width: 861px) { .jump { display: none; } }
 .facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem .75rem; padding: 1rem 0; margin: 0; border-block: 1px solid var(--line); }
 .facts div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
 .facts dt { font-size: .875rem; color: var(--soft); }
@@ -320,7 +323,7 @@ main p.soft.small, .next > p { max-width: 65ch; }
 /* the Top 100: the flag pie and its countries on the left, everyone's picture on the right, ten to a row */
 .hundred { display: grid; grid-template-columns: 16rem minmax(0, 1fr); gap: 1.5rem; margin-top: 1.25rem; align-items: start; }
 .hundred .pie { display: grid; gap: 1rem; margin: 0; }
-@media (min-width: 861px) { .hundred { align-items: stretch; } .hundred .pie { align-content: space-between; } } /* the last country ends where the last row of pictures does */
+@media (min-width: 861px) { .hundred { align-items: stretch; } .hundred .pie { grid-template-rows: auto 1fr; } .hundred .teams { align-self: stretch; align-content: space-between; } } /* the countries spread out, so the last one ends where the last row of pictures does */
 .hundred .pie g[data-team] { cursor: pointer; transition: opacity .2s; }
 .hundred .pie g.off { opacity: .2; }
 .teams { display: grid; margin-inline: -.75rem; } /* the flags stay level with the text above */
@@ -789,6 +792,7 @@ input[type=checkbox]:checked::before { visibility: visible; }
 @media (min-width: 761px) { .phone { display: none; } .weekly .map > * { white-space: normal; overflow-wrap: anywhere; } }
 /* phones: the text on top of the picture, always light on dark, and the newest top play as a line under All Nordics */
 @media (max-width: 760px) {
+  .marks > li:nth-child(n+4) { display: none; } .marks > li:nth-child(3) { border-bottom: 0; } .marks + .more { width: fit-content; } /* the Feed starts with three milestones, so the newest plays aren't a screen down */
   .newest { display: none; }
   .weekly ul { grid-template-columns: minmax(0, 1fr); gap: .6rem; }
   .weekly li { height: 6.5rem; background: #10201c; }

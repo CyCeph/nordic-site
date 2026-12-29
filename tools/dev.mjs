@@ -19,6 +19,7 @@ createServer(async (req, res) => {
     }
     const file = resolve(root, '.' + (path === '/' ? '/index.html' : path));
     if (!file.startsWith(root + sep)) { res.writeHead(404); return res.end(); }
+    if (path !== '/' && !path.includes('.')) return await (await import('../api/page.js')).default(req, res); // like the rewrite in vercel.json
     const body = await readFile(file);
     res.writeHead(200, { 'Content-Type': types[extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-cache' });
     res.end(body);

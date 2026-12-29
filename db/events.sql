@@ -99,6 +99,14 @@ CREATE TABLE IF NOT EXISTS ballots (
   PRIMARY KEY (year, user_id)
 );
 
+-- How many times each visitor asked which maps a player has passed in the last 10 minutes, for the limit (api/_passed.js, which also makes this table).
+-- who is a code made from their address, never the address itself, and 'all' is everyone together
+CREATE TABLE IF NOT EXISTS lookups (
+  who   TEXT PRIMARY KEY,
+  since INTEGER NOT NULL, -- seconds since 1970
+  n     INTEGER NOT NULL
+);
+
 -- Who sent feedback in the last 24 hours, for the limit (api/feedback.js, which also makes this table). The messages go to Discord and are not kept
 CREATE TABLE IF NOT EXISTS feedback (
   user_id     INTEGER NOT NULL,                -- osu! id

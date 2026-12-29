@@ -37,7 +37,7 @@ export function weeklyPost(weeks, key, swaps, who) {
     return `${title}: ${list.slice(0, NAMES).map(s => `**${plain(who.get(s[0]).name)}** (${Math.round(s[2])} pp)`).join(', ') || 'nobody!'}${more > 0 ? ` and ${more} more` : ''}`;
   };
   return message({
-    content: `## Maps of week ${+key.slice(6)}\nPass them without NoFail by ${lastDay(key)} to get on [the list](<${SITE}/#/challenges>). Only passes set this week count, and most pp wins each map. Passes count for the top 25 in each country, and for Nordic players who have signed in on the site.`,
+    content: `## Maps of week ${+key.slice(6)}\nPass them without NoFail by ${lastDay(key)} to get on [the list](<${SITE}/challenges>). Only passes set this week count, and most pp wins each map. Passes count for the top 25 in each country, and for Nordic players who have signed in on the site.`,
     embeds: [
       ...mapsOf(key).map(m => ({
         author: { name: LEVELS[m.level][0] }, color: LEVELS[m.level][1], title: plain(`${m.artist} - ${m.title} [${m.diff}]`).slice(0, 256), url: `https://osu.ppy.sh/b/${m.id}`,
@@ -65,7 +65,7 @@ export function rankedPosts(sets) {
 
 const when = iso => `<t:${Date.parse(iso) / 1000}:F>`; // Discord shows it in everyone's own time zone
 export const reminderPost = ({ year, closes, votes }) => message({
-  content: `## The top 10 vote closes soon\nYou can vote for the top 10 Nordic catch players of ${year} until ${when(closes)}. ${votes ? `${people(votes)} voted so far. ` : ''}If you’ve voted already, you can still change your picks.\n\n**Vote here:** ${SITE}/#/events/votes`,
+  content: `## The top 10 vote closes soon\nYou can vote for the top 10 Nordic catch players of ${year} until ${when(closes)}. ${votes ? `${people(votes)} voted so far. ` : ''}If you’ve voted already, you can still change your picks.\n\n**Vote here:** ${SITE}/events/votes`,
 });
 
 // What to post now: [[what to remember once it's out, the message, the webhook it goes to], …]. No message means there is only something to remember

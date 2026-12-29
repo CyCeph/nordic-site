@@ -27,7 +27,7 @@ const n = x => Math.round(x).toLocaleString('en-GB').replaceAll(',', '\u2060\u20
 const short = x => x >= 1e9 ? `${x < 1e10 ? (x / 1e9).toFixed(1) : n(x / 1e9)} bn` : x >= 1e6 ? `${n(x / 1e6)} m` : n(x); // ranked score on a phone
 const groupBy = (list, by) => { const m = new Map(); for (const x of list) { const k = by(x); m.has(k) ? m.get(k).push(x) : m.set(k, [x]); } return m; }; // Map.groupBy is missing on iPhones before iOS 17.4
 const plural = (k, one, many = one + 's') => `${n(k)} ${k === 1 ? one : many}`;
-const flag = c => `<img class="flag" src="flags/${c}.svg" alt="">`;
+const flag = c => `<img class="flag" src="/flags/${c}.svg" alt="">`;
 const place = c => `${flag(c)} ${COUNTRY[c]}`;
 const quiet = p => p.inactive ? ' <span class="soft small">inactive</span>' : '';
 const named = p => esc(p.name) + quiet(p);
@@ -35,15 +35,15 @@ const named = p => esc(p.name) + quiet(p);
 const marked = p => APART.has(p.id) ? `<span style="white-space:nowrap">${esc(p.name)}<svg class="heart" role="img" aria-label="Heart"><use href="#heart"/></svg></span>${quiet(p)}` : named(p);
 // Short notes on profiles. Facts from the osu! profile, the osu!catch World Cup wiki pages and events.js
 const cwc = y => `<a href="https://osu.ppy.sh/wiki/en/Tournaments/CWC/${y}">${y}</a>`;
-const ABOUT = { 7297777: `Ash reached #29 in the world in March 2024. He captained Iceland at the osu!catch World Cup in ${cwc(2024)} and ${cwc(2025)}, and was a commentator there three years in a row, from ${cwc(2023)} to 2025. In 2023 he also hosted three <a href="#/events/tournaments">Nordic cups</a>, and won one of them, the Nordic Duo Catch Cup.` };
-const who = (p, name = named(p)) => `<span class="who"><img src="https://a.ppy.sh/${p.id}" alt="" loading="lazy" width="36" height="36"><a href="${p.away ? `https://osu.ppy.sh/users/${+p.id}/fruits` : `#/player/${p.id}`}">${name}</a></span>`;
+const ABOUT = { 7297777: `Ash reached #29 in the world in March 2024. He captained Iceland at the osu!catch World Cup in ${cwc(2024)} and ${cwc(2025)}, and was a commentator there three years in a row, from ${cwc(2023)} to 2025. In 2023 he also hosted three <a href="/events/tournaments">Nordic cups</a>, and won one of them, the Nordic Duo Catch Cup.` };
+const who = (p, name = named(p)) => `<span class="who"><img src="https://a.ppy.sh/${p.id}" alt="" loading="lazy" width="36" height="36"><a href="${p.away ? `https://osu.ppy.sh/users/${+p.id}/fruits` : `/player/${p.id}`}">${name}</a></span>`;
 const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const stars = m => `<span class="stars"><svg aria-label="Stars"><use href="#star"/></svg>${m.sr.toFixed(2)}</span>`;
 const score = ([uid, map, pp, acc, combo, miss, mods, date, grade]) => ({ uid, map, pp, acc, combo, miss, mods, date: new Date(date + 'Z'), grade });
 const cover = m => `<img class="cover" src="https://assets.ppy.sh/beatmaps/${m.set}/covers/list.jpg" alt="" loading="lazy">`;
 // The rating with the play's own mods, or without mods while osu!'s number for them isn't in yet
 const starsOf = s => ({ sr: data.stars?.[`${s.map}:${starKey(s.mods)}`]?.[0] ?? data.maps[s.map]?.sr ?? s.m?.sr });
-const mapText = (id, m, extra = '', rated = m) => `<div class="map"><a href="#/map/${id}">${esc(m.artist)} – ${esc(m.title)}</a><p>${stars(rated)} ${esc(m.diff)}${extra}</p></div>`;
+const mapText = (id, m, extra = '', rated = m) => `<div class="map"><a href="/map/${id}">${esc(m.artist)} – ${esc(m.title)}</a><p>${stars(rated)} ${esc(m.diff)}${extra}</p></div>`;
 const ORDER = ['EZ', 'NF', 'HT', 'DC', 'HD', 'DT', 'NC', 'HR', 'FL', 'SD', 'PF']; // osu! sends the same mods as both DTEZ and EZDT
 const modLine = mods => (mods.match(/../g) ?? []).sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99)).join('');
 const scoreLine = s => [s.mods && `+${modLine(s.mods)}`, `${s.acc.toFixed(2)}%`, s.miss ? plural(s.miss, 'miss', 'misses') : 'no misses'].filter(Boolean).join(', ');
@@ -101,7 +101,7 @@ const head = (title, text, of) => banner(`<div class="title"><h1>${title}</h1>${
 // A button that opens a short list of links; it looks chosen when it isn't on its first choice
 const pick = (label, now, links, changed) => `<details class="pick"><summary class="chip${changed ? ' on' : ''}" aria-label="${label}: ${now.replace(/<[^>]+>/g, '').replace(`${label}: `, '')}">${now}<span class="caret" aria-hidden="true"></span></summary><div class="menu" role="group" aria-label="${label}">${links.join('')}</div></details>`;
 const more = (total, size, label) => total > size ? `<button class="btn more" data-more>${label}</button>` : '';
-const missing = text => ({ title: 'Not found', html: `${head('Nothing here', text)}<div class="wrap"><a href="#/leaderboard">Back to the leaderboard</a></div>` });
+const missing = text => ({ title: 'Not found', html: `${head('Nothing here', text)}<div class="wrap"><a href="/leaderboard">Back to the leaderboard</a></div>` });
 // You are your osu! account once signed in; before that, nobody
 const myId = () => session.user?.id ?? null;
 
@@ -121,7 +121,7 @@ const TALL = `<svg class="print" viewBox="0 0 420 384" preserveAspectRatio="xMid
 function nobody(all, why) {
   const q = view.find.trim().toLowerCase(), found = view.country === 'all' ? [] : all.filter(p => p.name.toLowerCase().includes(q)), one = found.find(p => p.name.toLowerCase() === q) ?? (found.length === 1 && found[0]);
   if (!found.length) return `<p class="empty">No player called “${esc(view.find)}” here. ${why}</p>`;
-  return `<p class="empty">No player called “${esc(view.find)}” in ${inCountry(view.country)}. ${one ? `${esc(one.name)} is in ${inCountry(one.country)}.` : `${plural(found.length, 'player')} in other countries match.`} <a href="#/leaderboard${view.by === 'pp' ? '' : `?by=${view.by}`}">Search all countries</a></p>`;
+  return `<p class="empty">No player called “${esc(view.find)}” in ${inCountry(view.country)}. ${one ? `${esc(one.name)} is in ${inCountry(one.country)}.` : `${plural(found.length, 'player')} in other countries match.`} <a href="/leaderboard${view.by === 'pp' ? '' : `?by=${view.by}`}">Search all countries</a></p>`;
 }
 
 // Inactive players keep their place, but darker, like on osu!
@@ -146,7 +146,7 @@ function scoreRows() {
     .map((p, i) => ({ p: { ...p, inactive: byId.get(p.id)?.inactive }, i: i + 1 })).filter(({ p }) => !q || p.name.toLowerCase().includes(q));
   if (!data.byScore) return '<p class="empty">The ranked score list fills in at the next data refresh.</p>';
   if (!list.length) return nobody(data.byScore, 'This list covers the top 50 in each country.');
-  const link = p => byId.has(p.id) ? `#/player/${p.id}` : `https://osu.ppy.sh/users/${p.id}/fruits`;
+  const link = p => byId.has(p.id) ? `/player/${p.id}` : `https://osu.ppy.sh/users/${p.id}/fruits`;
   return `<p class="soft small">Covers the top 50 in each country.</p><table><thead><tr><th>#</th><th>Player</th>${view.country === 'all' ? '<th class="opt">Country</th>' : ''}<th class="r"><span class="opt">Ranked score</span><span class="ph">Score</span></th><th class="r opt">pp</th><th class="r opt">Accuracy</th><th class="r opt">Plays</th></tr></thead><tbody>
     ${list.slice(0, size).map(({ p, i }) => `<tr class="${rowClass(p, me)}"><td class="pos">${i}</td><td><span class="who"><img src="https://a.ppy.sh/${p.id}" alt="" loading="lazy" width="36" height="36"><a href="${link(p)}">${named(p)}${phoneFlag(p)}</a></span></td>${view.country === 'all' ? `<td class="opt land">${place(p.country)}</td>` : ''}<td class="r pp"><span class="opt">${n(p.score)}</span><span class="ph">${short(p.score)}</span></td><td class="r opt">${n(p.pp)}</td><td class="r pct opt">${p.acc.toFixed(2)}%</td><td class="r opt">${n(p.plays)}</td></tr>`).join('')}
     </tbody></table>${more(list.length, size, 'Show more players')}`;
@@ -182,7 +182,7 @@ function sortedRows() {
   if (wait) return `<p class="empty">${wait}</p>`;
   const here = all.filter(r => every || r.p.country === view.country).sort((a, b) => b.x - a.x).map((r, i) => ({ ...r, i: i + 1 })), list = here.filter(r => !q || r.p.name.toLowerCase().includes(q));
   if (!list.length) return q ? nobody(all.map(r => r.p), note) : `<p class="empty">Nobody ${every ? 'here' : `in ${inCountry(view.country)}`} ${none}.</p>`;
-  const map = s => `<a href="#/map/${s.map}">${esc(data.maps[s.map].title)}</a>${s.mods ? ` <span class="soft">+${modLine(s.mods)}</span>` : ''}`;
+  const map = s => `<a href="/map/${s.map}">${esc(data.maps[s.map].title)}</a>${s.mods ? ` <span class="soft">+${modLine(s.mods)}</span>` : ''}`;
   return `<p class="soft small">${note}</p><table><thead><tr><th>#</th><th>Player</th>${every ? '<th class="opt">Country</th>' : ''}${best ? '<th class="opt">Map</th>' : ''}<th class="r">${SORTS[view.by]}</th><th class="r opt">${best ? 'Total pp' : 'pp'}</th>${best ? '' : '<th class="r opt">Accuracy</th>'}${best || view.by === 'plays' ? '' : '<th class="r opt">Plays</th>'}</tr></thead><tbody>
     ${list.slice(0, size).map(r => { const { p } = r; return `<tr class="${rowClass(p, me)}"><td class="pos">${r.i}</td><td>${who(p, marked(p) + phoneFlag(p))}${best ? `<p class="ph small">${map(r.s)}</p>` : ''}</td>${every ? `<td class="opt land">${place(p.country)}</td>` : ''}${best ? `<td class="opt">${map(r.s)}</td>` : ''}<td class="r pp">${value(r)}</td><td class="r opt">${p.pp == null ? '–' : n(p.pp)}</td>${best ? '' : `<td class="r pct opt">${p.acc == null ? '–' : `${p.acc.toFixed(2)}%`}</td>`}${best || view.by === 'plays' ? '' : `<td class="r opt">${p.plays == null ? '–' : n(p.plays)}</td>`}</tr>`; }).join('')}
     </tbody></table>${more(list.length, size, 'Show more players')}`;
@@ -205,7 +205,7 @@ function topByCountry() {
   const best = list => (total ? [10] : [50, 10]).map(k => [list.filter(r => r.i <= k).length, k]).filter(([some]) => some).map(([some, k]) => `<br>${some} in the top ${k}`).join('');
   const text = [!total && `It takes ${TOP[by](top.at(-1).x)} to get in.`,
     total && all.length > 100 && 'Only the 100 best players count.', note].filter(Boolean).join(' ');
-  const link = p => byId.has(p.id) ? `#/player/${p.id}` : `https://osu.ppy.sh/users/${+p.id}/fruits`;
+  const link = p => byId.has(p.id) ? `/player/${p.id}` : `https://osu.ppy.sh/users/${+p.id}/fruits`;
   if (!here.some(t => t.country === view.team)) view.team = '';
   const off = c => view.team && view.team !== c, num = x => total ? total[1](x) : TOP[by](x);
   return `<section id="top100"><h2>${total ? `${SORTS[by]} by country` : 'Top 100 by country'}</h2><p>${text}</p>
@@ -238,13 +238,13 @@ const board = () => view.by === 'pp' ? rows() : view.by === 'score' ? scoreRows(
 
 // Signed in from outside the Nordics: they never get a place or a profile here
 const guest = () => !!session.user && !COUNTRY[session.user.country] && !byId.has(session.user.id);
-const welcome = () => `Hi ${esc(session.user.name)}! The leaderboard is for Nordic players, but you’re welcome to look around and <a href="#/discords">join the Discords</a>.`;
+const welcome = () => `Hi ${esc(session.user.name)}! The leaderboard is for Nordic players, but you’re welcome to look around and <a href="/discords">join the Discords</a>.`;
 function youBar() {
   const p = byId.get(myId());
   if (guest()) return `<div class="you"><span>${welcome()}</span></div>`;
   if (!p || p.below) return session.user ? `<div class="you">Hi ${esc(session.user.name)}! ${loading('players') ? 'Finding you on the leaderboard…' : files.players === 'failed' ? NOT_LOADED : `You’ll show up here once you’re in the top ${n(1000)} of a Nordic country.`}</div>` : '';
   const next = data.players.slice(0, data.players.indexOf(p)).findLast(p => !APART.has(p.id));
-  return `<div class="you"><span><b>${esc(p.name)}</b>, you’re #${n(p.nordic)} in the Nordics and #${n(p.rank)} in ${inCountry(p.country)}. ${next ? `${n(Math.max(1, next.pp - p.pp))} pp to pass ${esc(next.name)}.` : ''}${p.nordic > 101 && /country=top100/.test(location.hash) ? ` ${n(Math.max(1, data.players[99].pp - p.pp))} pp to the top 100.` : ''}</span><a href="#/player/${p.id}">${p.more || p.tracked >= ENOUGH ? 'Maps to try, on your profile' : 'Your profile'}</a></div>`;
+  return `<div class="you"><span><b>${esc(p.name)}</b>, you’re #${n(p.nordic)} in the Nordics and #${n(p.rank)} in ${inCountry(p.country)}. ${next ? `${n(Math.max(1, next.pp - p.pp))} pp to pass ${esc(next.name)}.` : ''}${p.nordic > 101 && /country=top100/.test(address()) ? ` ${n(Math.max(1, data.players[99].pp - p.pp))} pp to the top 100.` : ''}</span><a href="/player/${p.id}">${p.more || p.tracked >= ENOUGH ? 'Maps to try, on your profile' : 'Your profile'}</a></div>`;
 }
 
 // The filters on Maps to try. Farm picks count stars, length and AR with their mods, and Next up does when a mod is picked
@@ -279,7 +279,7 @@ const filtered = keys => keys.some(k => view.try[k] !== 'all');
 const setTry = (k, value, mod) => {
   if (k) view.try[k] = value; else Object.assign(view, noTry()); // no k: clear them all
   view.opened.delete('next'); view.opened.delete('farm');
-  const p = byId.get(+location.hash.split('/')[2]);
+  const p = byId.get(+address().split('/')[2]);
   main.querySelector('#m-next').innerHTML = nextUp(p); showNextUp(p); main.querySelector('#farm-picks').innerHTML = tryPicks(Object.keys(TRY)); showFarmPicks(p);
   main.querySelector(!k ? `#m-${view.maps} summary` : k === 'mods' ? `#m-${view.maps} [data-mod="${mod}"]` : `#m-${view.maps} summary[aria-label^="${TRY[k][0]}:"]`)?.focus({ preventScroll: true });
 };
@@ -343,7 +343,7 @@ async function showNextUp(me) {
   try { best.push(...await unplayed(me, [...from(near, x => x.pp < nth(100), byCount), ...from(nearest, () => true, (a, b) => off(a) - off(b))], 10 - best.length, songs)); }
   catch (e) { console.error(e); failed = true; }
   if (el.turn !== turn) return; // another filter was picked meanwhile
-  el.innerHTML = best.length ? fiveMore(rows(), 'next') : `<p class="empty">${failed ? `osu! didn’t say which maps ${own ? 'you have' : `${esc(me.name)} has`} passed. Try again in a minute.` : filtered(keys) ? 'Nothing fits those filters.' : 'Nothing left to suggest.'}</p>`;
+  el.innerHTML = best.length ? fiveMore(rows(), 'next') : `<p class="empty">${failed ? `osu! didn’t say which maps ${own ? 'you have' : `${esc(me.name)} has`} passed. Try again in a few minutes.` : filtered(keys) ? 'Nothing fits those filters.' : 'Nothing left to suggest.'}</p>`;
 }
 
 // ---------- CyCeph's farm list (track.cyceph.xyz): scores how often a map + mod gets FC'd for its pp
@@ -403,7 +403,7 @@ async function showModStats(id) {
 
 // The whole-Nordic server first (INVITES key "NORDIC"), then one per country
 const servers = () => [['NORDIC', 'osu!catch nordic'], ...lands().map(c => [c, COUNTRY[c]])];
-const serverIcon = c => c === 'NORDIC' ? '<img class="flag" src="img/nordic-server.webp" alt="" width="40" height="40">' : flag(c);
+const serverIcon = c => c === 'NORDIC' ? '<img class="flag" src="/img/nordic-server.webp" alt="" width="40" height="40">' : flag(c);
 
 async function showInvites() {
   const set = (c, html) => { const el = main.querySelector(`[data-invite="${c}"]`); if (el) el.innerHTML = html; };
@@ -434,41 +434,44 @@ function recentPlays() {
 
 // One country, or all of them when c is null
 function placeCard(c, recent) {
-  if (c && !data.counts[c]) return `<article class="card" aria-live="polite"><h3>${place(c)}</h3><p>Nobody from ${COUNTRY[c]} plays osu!catch yet. The first one who does shows up here.</p></article>`;
+  if (c && !data.counts[c]) return `<article class="card"><h3>${place(c)}</h3><p>Nobody from ${COUNTRY[c]} plays osu!catch yet. The first one who does shows up here.</p></article>`;
   const here = x => !c || x.country === c, people = data.players.filter(here), fair = p => !APART.has(p.id);
   // Who gained most pp lately; before the first saved days, the highest total instead
   const since = gainsSince();
   const top = (since ? gained().map(g => ({ ...g.p, pp: g.x, from: g.from })).filter(here) : people).filter(fair).slice(0, 3);
   const mine = recent.filter(s => !c || s.c === c), newest = mine.reduce((a, s) => !a || s.date > a.date ? s : a, null);
-  const player = (id, name) => byId.has(id) ? `<a href="#/player/${id}">${esc(name)}</a>` : `<a href="https://osu.ppy.sh/users/${id}/fruits">${esc(name)}</a>`;
-  const map = s => `<a href="${s.away ? osuMap(s.set, s.map) : `#/map/${s.map}`}">${esc(s.title)}</a>`;
-  return `<article class="card" aria-live="polite"><h3>${c ? place(c) : 'All Nordics'}</h3>
+  const player = (id, name) => byId.has(id) ? `<a href="/player/${id}">${esc(name)}</a>` : `<a href="https://osu.ppy.sh/users/${id}/fruits">${esc(name)}</a>`;
+  const map = s => `<a href="${s.away ? osuMap(s.set, s.map) : `/map/${s.map}`}">${esc(s.title)}</a>`;
+  return `<article class="card"><h3>${c ? place(c) : 'All Nordics'}</h3>
     <p class="soft small">${plural(c ? data.counts[c] : Object.values(data.counts).reduce((a, x) => a + x, 0), 'player')} on the site · ${plural(mine.length, 'top play')} this week</p>
-    ${top.length || since ? `<h4>${since ? `<a href="#/leaderboard?by=gains${c ? `&country=${c}` : ''}">Most pp gained ${gainSpan(since)}</a>` : 'Highest pp'}</h4>` : ''}
+    ${top.length || since ? `<h4>${since ? `<a href="/leaderboard?by=gains${c ? `&country=${c}` : ''}">Most pp gained ${gainSpan(since)}</a>` : 'Highest pp'}</h4>` : ''}
     ${top.length ? `<ol class="podium">${top.map((p, i) => `<li><span class="pos">${i + 1}</span>${who(p, c ? undefined : `${flag(p.country)} ${named(p)}`)}<span class="pp">${since ? '+' : ''}${n(p.pp)} pp${p.from > since ? `<small>since ${dayMonth(p.from, 'short')}</small>` : ''}</span></li>`).join('')}</ol>` : since ? '<p class="soft small">Nobody here has gained a whole pp yet.</p>' : ''}
     <p class="small${c ? '' : ' phone'}">${newest ? `Newest top play: ${player(newest.uid, newest.name)} got <b>${n(newest.pp)} pp</b> on ${map(newest)}, ${localDay(newest.date)}.` : 'No new top plays this week.'}</p>
-    <p class="links"><a class="btn" href="#/leaderboard${c ? `?country=${c}` : ''}">Full leaderboard</a><a class="btn" href="#/discords">Discords</a></p></article>`;
+    <p class="links"><a class="btn" href="/leaderboard${c ? `?country=${c}` : ''}">Full leaderboard</a><a class="btn" href="/discords">Discords</a></p></article>`;
 }
 
 function showAtlas() {
   const box = document.getElementById('atlas');
   if (!box) return;
-  if (!atlas) { json('data/nordic-map.json').then(m => { atlas = m; showAtlas(); }, () => { box.innerHTML = '<p class="empty">The map didn’t load. Refresh the page to try again.</p>'; }); return; }
+  if (!atlas) { json('/data/nordic-map.json').then(m => { atlas = m; showAtlas(); }, () => { box.innerHTML = '<p class="empty">The map didn’t load. Refresh the page to try again.</p>'; }); return; }
   const recent = recentPlays(), count = c => recent.filter(s => s.c === c).length;
   const pick = COUNTRY[view.place] ? view.place : null, top = Math.max(...lands().map(count), 1);
   // Unseen and wider than the land, for clicks that just miss. They lie under every country, so land always wins; the small ones come last
   const hit = (c, shape) => `<${shape} class="hit" data-place="${c}"/>`;
-  const land = (c, d) => `<a href="#/" data-place="${c}" aria-label="${COUNTRY[c]}"${c === pick ? ' aria-current="true"' : ''}><path d="${d}" style="fill-opacity:${(0.18 + 0.82 * count(c) / top).toFixed(2)}"><title>${COUNTRY[c]}: ${plural(count(c), 'top play')} this week</title></path></a>`;
-  box.innerHTML = `<div class="atlas"><div><svg viewBox="${atlas.viewBox}" role="img" aria-label="Map of the Nordic countries. Stronger colour means more top plays this week.">
+  const land = (c, d) => `<a href="/" data-place="${c}" aria-label="${COUNTRY[c]}"${c === pick ? ' aria-current="true"' : ''}><path d="${d}" style="fill-opacity:${(0.18 + 0.82 * count(c) / top).toFixed(2)}"><title>${COUNTRY[c]}: ${plural(count(c), 'top play')} this week</title></path></a>`;
+  box.innerHTML = `<div class="atlas"><div><svg viewBox="${atlas.viewBox}" role="group" aria-label="Map of the Nordic countries">
       ${Object.entries(atlas.shapes).map(([c, d]) => hit(c, `path d="${d}"`)).join('')}${Object.entries(atlas.spots).map(([c, [x, y]]) => hit(c, `circle cx="${x}" cy="${y}" r="8"`)).join('')}
       ${Object.entries(atlas.shapes).map(([c, d]) => land(c, d)).join('')}
       ${Object.entries(atlas.spots).map(([, [x, y]]) => `<circle class="spot" cx="${x}" cy="${y}" r="4"/>`).join('')}
-      ${Object.entries(atlas.insets).map(([c, { box: [x, y, w, h], d }]) => `<rect class="inset${c === pick ? ' on' : ''}" x="${x}" y="${y}" width="${w}" height="${h}" rx="8"/>${hit(c, `rect x="${x}" y="${y}" width="${w}" height="${h}"`)}${land(c, d)}<text x="${x + w / 2}" y="${y + h - 12}">${COUNTRY[c]}</text>`).join('')}
+      ${Object.entries(atlas.insets).map(([c, { box: [x, y, w, h], d }]) => `<rect class="inset${c === pick ? ' on' : ''}" x="${x}" y="${y}" width="${w}" height="${h}" rx="8"/>${hit(c, `rect x="${x}" y="${y}" width="${w}" height="${h}"`)}${land(c, d)}<text x="${x + w / 2}" y="${y + h - 12}" aria-hidden="true">${COUNTRY[c]}</text>`).join('')}
     </svg>
     <p class="soft small">Stronger colour means more top plays this week.</p>
     <div class="chips" role="group" aria-label="Pick a country"><button class="chip" data-place="all" aria-pressed="${!pick}">All</button>${lands().map(c => `<button class="chip" data-place="${c}" aria-pressed="${c === pick}">${place(c)}</button>`).join('')}</div></div>
     ${placeCard(pick, recent)}</div>`;
 }
+
+// The card beside the map is drawn anew, so screen readers hear what changed from here
+const sayPlace = () => { document.getElementById('atlas-said').textContent = [...document.querySelectorAll('#atlas .card > :is(h3, p.soft)')].slice(0, 2).map(x => x.textContent.trim()).join('. '); };
 
 // Beside the map on a computer: the newest top play of each of the last five players to set one. Phones get one line under All Nordics instead
 const ago = d => { const h = Math.floor((Date.now() - d) / 36e5); return h < 1 ? 'just now' : h < 24 ? `${h} h ago` : `${plural(Math.floor(h / 24), 'day')} ago`; };
@@ -490,9 +493,9 @@ function pastWeeks(now) {
 }
 function weeklyCards() {
   const week = latestWeek();
-  return `<section class="weekly"><div class="heading"><h2>This week’s maps</h2><a href="#/challenges">Challenges</a></div><ul>${week.picks.map(({ map }) => {
+  return `<section class="weekly"><div class="heading"><h2>This week’s maps</h2><a href="/challenges">Challenges</a></div><ul>${week.picks.map(({ map }) => {
     const m = week.maps[map], [s] = passesOn(week, map);
-    return `<li><img src="https://assets.ppy.sh/beatmaps/${m.set}/covers/card.jpg" alt=""><div class="map"><a href="#/map/${map}">${esc(m.title)}</a><p>${stars(m)} ${s ? `<img src="https://a.ppy.sh/${s.uid}" alt="" width="20" height="20"><b>${esc(byId.get(s.uid).name)}</b> leads, ${n(s.pp)} pp` : 'No passes yet, be the first'}</p></div></li>`;
+    return `<li><img src="https://assets.ppy.sh/beatmaps/${m.set}/covers/card.jpg" alt=""><div class="map"><a href="/map/${map}">${esc(m.title)}</a><p>${stars(m)} ${s ? `<img src="https://a.ppy.sh/${s.uid}" alt="" width="20" height="20"><b>${esc(byId.get(s.uid).name)}</b> leads, ${n(s.pp)} pp` : 'No passes yet, be the first'}</p></div></li>`;
   }).join('')}</ul></section>`;
 }
 
@@ -511,10 +514,10 @@ function jumpToLeft() {
 function showCompletion() {
   const box = document.getElementById('done');
   if (!box) return;
-  if (!done) { json('data/completion.json').then(d => { done = d; showCompletion(); jumpToLeft(); }, () => { box.innerHTML = '<p class="empty">The numbers didn’t load. Refresh the page to try again.</p>'; }); return; }
-  if (view.land && !clears) clearsComing ??= json('data/clears.json').then(d => { clears = unpackClears(d); showCompletion(); jumpToLeft(); }, () => { clearsComing = null; const list = document.getElementById('land-load'); if (list) { list.textContent = 'The maps didn’t load. Refresh the page to try again.'; list.id = ''; } });
+  if (!done) { json('/data/completion.json').then(d => { done = d; showCompletion(); jumpToLeft(); }, () => { box.innerHTML = '<p class="empty">The numbers didn’t load. Refresh the page to try again.</p>'; }); return; }
+  if (view.land && !clears) clearsComing ??= json('/data/clears.json').then(d => { clears = unpackClears(d); showCompletion(); jumpToLeft(); }, () => { clearsComing = null; const list = document.getElementById('land-load'); if (list) { list.textContent = 'The maps didn’t load. Refresh the page to try again.'; list.id = ''; } });
   const y = view.convYear;
-  if (y && done.converts?.lists?.includes(y) && !convertMaps[y]) json(`data/converts/${y}.json`).then(d => { convertMaps[y] = unpackClears(d); showCompletion(); jumpToLeft(); }, () => { const list = document.getElementById('conv-load'); if (list) list.textContent = 'The maps didn’t load. Refresh the page to try again.'; });
+  if (y && done.converts?.lists?.includes(y) && !convertMaps[y]) json(`/data/converts/${y}.json`).then(d => { convertMaps[y] = unpackClears(d); showCompletion(); jumpToLeft(); }, () => { const list = document.getElementById('conv-load'); if (list) list.textContent = 'The maps didn’t load. Refresh the page to try again.'; });
   if (loading('best')) return; // it counts the maps in there too, and the page is drawn again when it's in
   const refocus = holdFocus();
   box.innerHTML = completion();
@@ -531,8 +534,8 @@ const LEFT_SORTS = {
   easy: ['Lowest stars', (a, b) => a.sr - b.sr], hard: ['Highest stars', (a, b) => b.sr - a.sr], popular: ['Most played on osu!', (a, b) => (b.plays ?? 0) - (a.plays ?? 0)],
   new: ['Newest ranked', (a, b) => (b.ranked ?? b.year).localeCompare(a.ranked ?? a.year)], short: ['Shortest first', (a, b) => a.len - b.len], long: ['Longest first', (a, b) => b.len - a.len],
 };
-// All in the address, so a list can be shared: #/challenges?country=NO&year=2026&sort=hard, and for converts converts=NO-2024 or converts=all-2024
-const leftLink = ({ land = view.land, year = view.year, sort = view.sort, stars = view.stars, conv = view.conv, convYear = view.convYear }) => `#/challenges${new URLSearchParams({ ...land && { country: land }, ...year && { year }, ...(conv || convYear) && { converts: [conv || 'all', convYear].filter(Boolean).join('-') }, ...stars && { stars }, ...sort !== 'easy' && { sort } }).toString().replace(/^./, '?$&')}`;
+// All in the address, so a list can be shared: /challenges?country=NO&year=2026&sort=hard, and for converts converts=NO-2024 or converts=all-2024
+const leftLink = ({ land = view.land, year = view.year, sort = view.sort, stars = view.stars, conv = view.conv, convYear = view.convYear }) => `/challenges${new URLSearchParams({ ...land && { country: land }, ...year && { year }, ...(conv || convYear) && { converts: [conv || 'all', convYear].filter(Boolean).join('-') }, ...stars && { stars }, ...sort !== 'easy' && { sort } }).toString().replace(/^./, '?$&')}`;
 function completion() {
   const fresh = done.left.filter(m => clearedBy(m).size);
   const nordicLeft = done.left.filter(m => !fresh.includes(m)), { total } = done, cleared = done.cleared + fresh.length, countries = { ...done.countries };
@@ -581,7 +584,7 @@ function convertsPart(c, { meter, byCountry, folded, chosen, tools, rows }) {
 
 // ---------- speedmapping: the round, songs, votes and newly finished rounds from /api/event, older rounds in events.js
 const LOGIN = { off: 'Sign-in isn’t switched on yet.', cancelled: 'You cancelled the sign-in. Nothing was shared.', expired: 'That sign-in took too long. Try again.', failed: 'osu! didn’t answer. Try again in a minute.' };
-const userLink = (id, name) => byId.has(id) ? `<a href="#/player/${id}">${named(byId.get(id))}</a>` : `<a href="https://osu.ppy.sh/users/${+id}/fruits">${esc(name)}</a>`;
+const userLink = (id, name) => byId.has(id) ? `<a href="/player/${id}">${named(byId.get(id))}</a>` : `<a href="https://osu.ppy.sh/users/${+id}/fruits">${esc(name)}</a>`;
 const roundRow = r => `<li><img src="https://assets.ppy.sh/beatmaps/${r.set}/covers/card.jpg" alt="" loading="lazy"><div><h4>Round ${r.round}: <a href="https://osu.ppy.sh/beatmapsets/${r.set}#fruits">${esc(r.artist)} – ${esc(r.title)}</a></h4>
     <p class="soft small">${shortDay(new Date(r.date))}, ${plural(new Set(r.maps.map(m => m[1])).size, 'mapper')}</p>
     <details><summary>See the ${plural(r.maps.length, 'difficulty', 'difficulties')}</summary><ul>${r.maps.map(([id, uid, name, diff, sr]) => `<li><a href="${osuMap(r.set, id)}">${esc(diff)}</a><span class="small">${stars({ sr })} by ${userLink(uid, name)}</span></li>`).join('')}</ul></details></div></li>`;
@@ -613,7 +616,7 @@ const cups = () => `<section><h2>Tournament history</h2><ul class="log">${tourna
   const people = x => x.players ?? [x], list = (x, f) => people(x).map(u => f(u[0], u[1])).join(', ');
   return logRow(t.year, t.name, t.note, list(t.top[0], called),
     t.top.map((x, i) => [i + 1, list(x, userLink) + (x.team || x[2] ? ` <span class="soft small">${x.team ? `as ${esc(x.team)}` : `then ${esc(x[2])}`}</span>` : '')]),
-    [t.hosts.length && `Hosted by ${t.hosts.map(u => esc(u[1])).join(', ')}.`, cupSlug(t) && `<a href="#/cup/${cupSlug(t)}">Mappools and results</a>`, `<a href="${t.url}">Tournament page</a>`, t.bracket && `<a href="${t.bracket}">Bracket</a>`]);
+    [t.hosts.length && `Hosted by ${t.hosts.map(u => esc(u[1])).join(', ')}.`, cupSlug(t) && `<a href="/cup/${cupSlug(t)}">Mappools and results</a>`, `<a href="${t.url}">Tournament page</a>`, t.bracket && `<a href="${t.bracket}">Bracket</a>`]);
 }).join('')}</ul></section>`;
 // Other osu!catch tournaments on wyBin that Nordic players were in, newest first. From data/entries.json, looked up once on 25 December 2026.
 // place: 1 to 3, from the podium or the last matches on wyBin, only where that was certain. signedUpOnly: on the player list of a team tournament, but never on a team, so left out here
@@ -691,7 +694,7 @@ const missed = id => remembered[id]?.last < poll?.now?.year;
 const still = id => !!idle?.[poll?.now?.year]?.includes(id);
 // Why someone can't be picked, or nothing
 const whyNot = p => missed(p.id) ? kindWords(p.id) : still(p.id) ? { html: `${esc(p.value)} hasn’t played osu!catch in ${poll.now.year}, so they can’t be picked.` } : null;
-const kindWords = id => ({ html: remembered[id].text.replace('his profile', `<a href="#/player/${id}">his profile</a>`) });
+const kindWords = id => ({ html: remembered[id].text.replace('his profile', `<a href="/player/${id}">his profile</a>`) });
 function castVote() {
   const now = poll.now, ids = {}, back = !picks.length && now.mine.length, waiting = document.getElementById('pick')?.value.trim();
   if (waiting) return missPick(`“${waiting}” isn’t on your list yet. Press Add first, or empty the box.`); // or they'd think that name counted
@@ -736,9 +739,9 @@ function drawPoll(error = '', said = '', focus, miss = '') {
 }
 async function showPoll() {
   const error = await askPoll();
-  if (poll?.now?.year >= 2027) idle ??= await json('data/idle.json').catch(() => undefined);
+  if (poll?.now?.year >= 2027) idle ??= await json('/data/idle.json').catch(() => undefined);
   drawPoll(error);
-  const manage = /\?manage$/.test(location.hash) && document.getElementById('manage'); // from the Admin page
+  const manage = /\?manage$/.test(address()) && document.getElementById('manage'); // from the Admin page
   if (manage) { manage.open = true; manage.scrollIntoView(); }
 }
 // A page left open: when the vote closes, say so instead of keeping a form that no longer works, and take down the notice about it (api/_events.js does that for new pages)
@@ -775,7 +778,7 @@ function addPick(name) {
   drawPoll('', '', picks.length < PICKS ? '#pick' : '[data-cast]');
 }
 const tops = () => `<div id="poll"></div><section><h2>Results through the years</h2><ul class="log" id="tops">${topRows()}</ul></section>`;
-const votedFor = (id, name) => APART.has(id) && byId.has(id) ? `<a href="#/player/${id}">${marked(byId.get(id))}</a>` : userLink(id, name);
+const votedFor = (id, name) => APART.has(id) && byId.has(id) ? `<a href="/player/${id}">${marked(byId.get(id))}</a>` : userLink(id, name);
 const topRows = () => [...(poll?.done ?? []).map(d => ({ name: 'Top 10 Nordic players', note: d.hidden && 'only admins see this', ...d })), ...topLists].sort((a, b) => b.year - a.year).map(t => logRow(t.year, t.name, t.note,
   t.top.filter(x => x[0] === 1).map(([, id, name]) => called(id, name)).join(', '),
   t.top.map(([i, id, name, points]) => [i, (id ? votedFor(id, name) : esc(name)) + (points ? ` <span class="soft small">${plural(points, 'point')}</span>` : '')]),
@@ -803,7 +806,7 @@ const comingUp = () => {
 const teamsNow = () => {
   const teams = teamsToday(), most = teams[0].avg;
   return `<section><h2>If teams were picked today</h2><p>Average pp of each country’s top six.</p>
-      <ul class="lineups">${teams.map(t => `<li><h3>${place(t.c)}</h3><div class="strength"><span class="heap" aria-hidden="true" style="width:${t.avg / most * 72}%"></span><span class="pp">${n(t.avg)} pp</span></div><p class="names">${t.six.map(p => `<a href="#/player/${p.id}">${esc(p.name)}</a>`).join(', ')}</p></li>`).join('')}</ul></section>`;
+      <ul class="lineups">${teams.map(t => `<li><h3>${place(t.c)}</h3><div class="strength"><span class="heap" aria-hidden="true" style="width:${t.avg / most * 72}%"></span><span class="pp">${n(t.avg)} pp</span></div><p class="names">${t.six.map(p => `<a href="/player/${p.id}">${esc(p.name)}</a>`).join(', ')}</p></li>`).join('')}</ul></section>`;
 };
 // The tabs of the Events page: address -> its name, what's in it, and what to do once it's drawn
 const EVENTS = {
@@ -828,7 +831,7 @@ async function askSongs(body) {
 async function showSongs() {
   const error = await askSongs();
   drawSongs(error);
-  const manage = /\?manage$/.test(location.hash) && document.getElementById('manage'); // from the Admin page
+  const manage = /\?manage$/.test(address()) && document.getElementById('manage'); // from the Admin page
   if (manage) { manage.open = true; manage.scrollIntoView(); }
 }
 const localTime = iso => { const d = new Date(iso); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); }; // for <input type="datetime-local">
@@ -932,7 +935,7 @@ function flagPie(slices) {
     const path = k === total ? 'M50 2a48 48 0 1 1 0 96a48 48 0 1 1 0-96' : `M50 50L${at(a)}A48 48 0 ${+(b - a > .5)} 1 ${at(b)}Z`;
     const edge = [[50, 50], at(a), at(b), ...[0, .25, .5, .75].filter(t => t > a && t < b).map(at)], xs = edge.map(p => p[0]), ys = edge.map(p => p[1]);
     const x = Math.min(...xs), y = Math.min(...ys), box = `x="${x}" y="${y}" width="${Math.max(...xs) - x}" height="${Math.max(...ys) - y}"`;
-    return `<g${c ? ` data-team="${c}"` : ''}><title>${c ? COUNTRY[c] : 'Other countries'}: ${n(k)}</title>${c ? `<clipPath id="slice-${c}"><path d="${path}"/></clipPath><g clip-path="url(#slice-${c})"><svg ${box} viewBox="1.3 6.3 33.4 23.4" preserveAspectRatio="xMidYMid slice"><image href="flags/${c}.svg" width="36" height="36"/></svg></g>` : ''}<path d="${path}"/></g>`;
+    return `<g${c ? ` data-team="${c}"` : ''}><title>${c ? COUNTRY[c] : 'Other countries'}: ${n(k)}</title>${c ? `<clipPath id="slice-${c}"><path d="${path}"/></clipPath><g clip-path="url(#slice-${c})"><svg ${box} viewBox="1.3 6.3 33.4 23.4" preserveAspectRatio="xMidYMid slice"><image href="/flags/${c}.svg" width="36" height="36"/></svg></g>` : ''}<path d="${path}"/></g>`;
   }).join('')}</svg>`;
 }
 // Who has signed in, per country
@@ -946,7 +949,7 @@ function drawStaff(where = '', error = '') {
   const box = document.getElementById('staff');
   if (!box) return;
   const seg = document.getElementById('staff-tabs');
-  seg.innerHTML = looksAfter() ? staffTabs().map(([k, label]) => `<a class="chip" href="#/admin${k && `/${k}`}" aria-current="${k === view.staff ? 'page' : 'false'}">${label}</a>`).join('') : '';
+  seg.innerHTML = looksAfter() ? staffTabs().map(([k, label]) => `<a class="chip" href="/admin${k && `/${k}`}" aria-current="${k === view.staff ? 'page' : 'false'}">${label}</a>`).join('') : '';
   if (!looksAfter() || !staffTabs().some(([k]) => k === view.staff)) { box.innerHTML = `<p class="empty">${error ? esc(error) : !session.user ? '<a href="/api/login">Sign in with osu!</a> to open this page.' : looksAfter() ? 'Only admins can open this part.' : 'Only admins and moderators can open this page.'}</p>`; return; }
   const owner = staff.role === 'owner', today = new Date().toISOString().slice(0, 10);
   const roles = Object.keys(ROLE).filter(r => owner || r !== 'admin'), choice = (label, name, options, now) => `<fieldset class="choice"><legend>${label}</legend>${options.map(([v, text]) => `<label><input type="radio" name="${name}" value="${v}" ${v === now ? 'checked' : ''}><span class="chip">${text}</span></label>`).join('')}</fieldset>`;
@@ -973,8 +976,8 @@ function drawStaff(where = '', error = '') {
       <ul class="list">${week.picks.map(p => { const m = week.maps[p.map]; return `<li>${cover(m)}${mapText(p.map, m, `. ${levelName(week.key, p.level)}`)}${p.map !== p.auto ? `<button class="plain" data-unmap="${p.level}">Undo<span class="sr"> the swap of ${esc(m.title)}</span></button>` : ''}</li>`; }).join('')}</ul>
       ${said('map')}
       <form id="map-form" class="fields"><h3>Swap a map</h3>${choice('Level', 'level', week.picks.map(p => [p.level, levelName(week.key, p.level)]), week.picks[0].level)}${field('Link to the new map', 'name="map" type="url" required placeholder="https://osu.ppy.sh/beatmapsets/…"')}<button class="btn main">Swap map</button></form></section>`,
-    events: () => `<section><h2>Speedmapping round ${roundNo()}</h2><p id="round-state">${roundState()}</p><a class="btn" href="#/events/speedmapping?manage">Manage the round</a></section>
-    ${staff.owners ? '<section><h2>Top players by vote</h2><p>Open or close the yearly vote for the top Nordic players.</p><a class="btn" href="#/events/votes?manage">Manage the vote</a><div id="voters"></div></section>' : ''}
+    events: () => `<section><h2>Speedmapping round ${roundNo()}</h2><p id="round-state">${roundState()}</p><a class="btn" href="/events/speedmapping?manage">Manage the round</a></section>
+    ${staff.owners ? '<section><h2>Top players by vote</h2><p>Open or close the yearly vote for the top Nordic players.</p><a class="btn" href="/events/votes?manage">Manage the vote</a><div id="voters"></div></section>' : ''}
     <section><h2>Tournaments coming up</h2>
       ${staff.tournaments.length ? `<ul class="list">${staff.tournaments.map(t => cupRow(t.date < today ? { ...t, note: `${t.note ? `${t.note} · ` : ''}Over, no longer shown` } : t, `<button class="plain" data-uncup="${t.id}" data-name="${esc(t.name)}">Remove<span class="sr"> ${esc(t.name)}</span></button>`)).join('')}</ul>` : '<p class="empty">None added yet.</p>'}
       ${said('tournament')}
@@ -1045,8 +1048,8 @@ const pages = {
       html: `<div class="band tall">${TALL.replace('"print"', '"print tall-art"')}${PRINT.replace('"print"', '"print wide-art"')}<div class="wrap"><div class="pitch"><h1>Nordic osu!catch</h1>
         ${guest() ? `<p>${welcome()}</p>` : session.user ? '' : '<p class="why">See where you rank in the Nordics, and which maps to play next.</p>'}<form id="me-form"><label class="sr" for="me-name">Find a player</label><input id="me-name" data-list="players" placeholder="Find a player" autocomplete="off" required><button class="btn">Find</button></form><p id="me-miss" class="small" role="status"></p>${session.ready && !session.user ? '<p class="sign"><a class="btn main" href="/api/login">Sign in with osu!</a></p><p><span class="small">If you’re Nordic, signing in also puts your top plays on your profile.</span></p>' : ''}
         </div></div></div>
-        <div class="wrap home"><section><h2>The Nordics on a map</h2><div id="atlas"><p class="soft">Loading the map…</p></div></section>
-        <section class="newest"><div class="heading"><h2>Newest top plays</h2><a href="#/feed">Feed</a></div><div id="newest"></div></section>
+        <div class="wrap home"><section><h2>The Nordics on a map</h2><div id="atlas"><p class="soft">Loading the map…</p></div><p class="sr" id="atlas-said" role="status"></p></section>
+        <section class="newest"><div class="heading"><h2>Newest top plays</h2><a href="/feed">Feed</a></div><div id="newest"></div></section>
         ${weeklyCards()}</div>`,
       after: () => { showAtlas(); showNewest(); },
     };
@@ -1056,7 +1059,7 @@ const pages = {
     view.by = Object.hasOwn(SORTS, q.get('by') ?? '') ? q.get('by') : 'pp';
     view.country = COUNTRY[q.get('country')] ? q.get('country') : 'all'; // in the address, so it can be shared
     const top = q.get('country') === 'top100', all = view.country === 'all' && !top; // its own view of the same lists
-    const to = ({ by = view.by, country = view.country }) => `#/leaderboard${new URLSearchParams({ ...by !== 'pp' && { by }, ...country !== 'all' && { country } }).toString().replace(/^./, '?$&')}`;
+    const to = ({ by = view.by, country = view.country }) => `/leaderboard${new URLSearchParams({ ...by !== 'pp' && { by }, ...country !== 'all' && { country } }).toString().replace(/^./, '?$&')}`;
     const tab = (by, label) => `<a class="chip" href="${to({ by, country: top ? 'top100' : view.country })}" aria-current="${view.by === by ? 'page' : 'false'}">${label}</a>`;
     const land = (c, label) => `<a class="chip" href="${to({ country: c })}" aria-current="${(top ? 'top100' : view.country) === c ? 'page' : 'false'}">${label}</a>`;
     return {
@@ -1075,7 +1078,7 @@ const pages = {
     const key = Object.keys(weekly.weeks).sort().pop(), week = weekly.weeks[key];
     const card = ({ level, map }) => {
       const m = week.maps[map], s = passesOn(week, map);
-      return `<article><a href="#/map/${map}" tabindex="-1" aria-hidden="true"><img src="https://assets.ppy.sh/beatmaps/${m.set}/covers/card.jpg" alt=""></a><h3>${levelName(key, level)}</h3>${mapText(map, m, `, ${clock(m.len)}`)}
+      return `<article><a href="/map/${map}" tabindex="-1" aria-hidden="true"><img src="https://assets.ppy.sh/beatmaps/${m.set}/covers/card.jpg" alt=""></a><h3>${levelName(key, level)}</h3>${mapText(map, m, `, ${clock(m.len)}`)}
         ${s.length ? `<ol>${s.slice(0, 5).map(s => `<li>${who(byId.get(s.uid))}<span class="side"><span class="pp">${n(s.pp)} pp</span>${s.mods ? `+${modLine(s.mods)}, ` : ''}${s.acc.toFixed(2)}%</span></li>`).join('')}</ol>` : '<p class="soft small">No passes yet.</p>'}</article>`;
     };
     return {
@@ -1133,8 +1136,8 @@ const pages = {
     const time = d => `<time datetime="${d.toISOString()}">${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</time>`;
     for (const s of list.slice(0, size)) { const d = day(s.date); days.set(d, [...(days.get(d) ?? []), s]); }
     // Players and maps we don't hold link to osu! instead of a page here
-    const who = p => p.away ? `<a href="https://osu.ppy.sh/users/${+p.id}/fruits">${esc(p.name)}</a>` : `<a href="#/player/${p.id}">${named(p)}</a>`;
-    const mapLink = s => s.m.away || !boards.has(s.map) && !s.nth && !s.passed ? osuMap(s.m.set, s.map) : `#/map/${s.map}`;
+    const who = p => p.away ? `<a href="https://osu.ppy.sh/users/${+p.id}/fruits">${esc(p.name)}</a>` : `<a href="/player/${p.id}">${named(p)}</a>`;
+    const mapLink = s => s.m.away || !boards.has(s.map) && !s.nth && !s.passed ? osuMap(s.m.set, s.map) : `/map/${s.map}`;
     const rating = s => { const r = s.sr ? s : starsOf(s); return r.sr ? `${stars(r)}, ` : ''; }; // the bot's own rating first
     const did = s => {
       const parts = [s.nth && (s.better ? `improved their score to a ${s.nth === 1 ? 'new best' : `#${s.nth}`} play` : s.nth === 1 ? 'set a new best play' : `set their #${s.nth} play`), s.first && 'took global #1', s.passed && `took Nordic #1 from ${byId.has(s.passed) ? who(byId.get(s.passed)) : 'someone'}`].filter(Boolean);
@@ -1147,13 +1150,13 @@ const pages = {
     const stat = r => `<li${r.maps ? ' class="folds"' : ''}>${cover(r)}<div class="map"><b>Newly ranked:</b> <a href="https://osu.ppy.sh/beatmapsets/${+r.set}#fruits">${esc(r.artist)} – ${esc(r.title)}</a><p>${stars({ sr: r.sr[0] })}${r.sr.length > 1 ? ` to ${stars({ sr: r.sr.at(-1) })}` : ''}, ${plural(r.sr.length, 'difficulty', 'difficulties')}, mapped by ${esc(r.mapper)}</p></div>${r.maps ? diffs(r) : ''}</li>`;
     const marks = months.length && !month ? [] : allMarks.filter(r => !month || monthOf(new Date(r.reached_at)) === month).slice(0, all && !month ? 8 : 200);
     const mark = r => `<li data-key="${r.user_id}:${r.kind}:${r.value}:${+new Date(r.reached_at)}" data-mark><div class="map">${who(byId.get(r.user_id) ?? { id: r.user_id, name: r.username, away: true })} ${GOT[r.kind](r.value)}</div><div class="side">${localDay(new Date(r.reached_at))} ${time(new Date(r.reached_at))}</div></li>`;
-    const link = (label, change, on) => `<a class="chip" href="#/feed?${feedQuery({ show, pp, span, month, country, ...change }) || 'show=all'}" aria-current="${on ? 'page' : 'false'}">${label}</a>`;
+    const link = (label, change, on) => `<a class="chip" href="/feed?${feedQuery({ show, pp, span, month, country, ...change }) || 'show=all'}" aria-current="${on ? 'page' : 'false'}">${label}</a>`;
     const monthName = k => { const d = new Date(+k.slice(0, 4), +k.slice(5) - 1, 1); return [d.toLocaleDateString('en-GB', { month: 'long' }), d.getFullYear() !== today.getFullYear() && d.getFullYear()]; };
     // One row per month with an arrow; the open month's events go right under its row
     const monthRow = (k, inside) => { const c = counts[k] ?? 0, label = `${monthName(k).filter(Boolean).join(' ')}`;
       if (!c) return `<li class="mrow none"><span>${label}</span><span class="count">${busy ? 'Loading…' : failed ? 'Didn’t load' : 'Nothing'}</span></li>`;
       const open = k === month;
-      return `<li class="mrow${open ? ' open' : ''}"><a href="#/feed?${feedQuery({ show, pp, span, country, month: open ? null : k })}" aria-expanded="${open}"><span class="caret" aria-hidden="true"></span><b>${label}</b><span class="count">${n(c)}</span></a>${open ? `<div class="mbody">${inside}</div>` : ''}</li>`; };
+      return `<li class="mrow${open ? ' open' : ''}"><a href="/feed?${feedQuery({ show, pp, span, country, month: open ? null : k })}" aria-expanded="${open}"><span class="caret" aria-hidden="true"></span><b>${label}</b><span class="count">${n(c)}</span></a>${open ? `<div class="mbody">${inside}</div>` : ''}</li>`; };
     const line = (label, links) => `<div class="chips" role="group" aria-label="${label}">${links.join('')}</div>`;
     // Only what this list is made of counts as missing. Newly ranked comes with the first file
     const parts = { milestones: ['live'], ranked: [], plays: ['live', 'players', 'best'], global: ['firsts', 'players', 'best'], nordic: ['firsts', 'players', 'best'], all: ['live', 'firsts', 'players', 'best'] }[show].concat(pp && show !== 'milestones' && show !== 'ranked' ? 'plays' : []);
@@ -1167,11 +1170,11 @@ const pages = {
         <div class="picks">${['milestones', 'ranked'].includes(show) ? '' : pick('pp', pp ? `${n(pp)}+ pp` : 'Any pp', PPS.map(x => link(x ? `${n(x)}+ pp` : 'Any pp', { pp: x }, x === pp)), pp > 0)}
         ${pick('Time', SPANS[span][0], Object.entries(SPANS).map(([k, [label]]) => link(label, { span: k }, k === span)), span !== 'month')}
         ${show === 'ranked' ? '' : pick('Country', country === 'all' ? 'All countries' : place(country), [link('All countries', { country: 'all' }, country === 'all'), ...lands().map(c => link(place(c), { country: c }, country === c))], country !== 'all')}
-        ${pp || span !== 'month' || country !== 'all' ? `<a class="clear" href="#/feed?${feedQuery({ show, country: 'all' }) || 'show=all'}">Clear filters</a>` : ''}</div></div>
+        ${pp || span !== 'month' || country !== 'all' ? `<a class="clear" href="/feed?${feedQuery({ show, country: 'all' }) || 'show=all'}">Clear filters</a>` : ''}</div></div>
         ${failed && (some || months.length) ? '<p class="soft partly" role="status">Some of the Feed didn’t load. Refresh the page to try again.</p>' : ''}
         ${months.length ? `<div role="group" aria-label="Months"><ul class="mlist">${months.map(k => monthRow(k, k === month ? body() : "")).join('')}</ul></div>` : body()}</div>`,
     };
-    function body() { return `${marks.length ? `<section><h2>Milestones</h2><ul class="list">${marks.map(mark).join('')}</ul></section>` : ''}
+    function body() { return `${marks.length ? `<section><h2>Milestones</h2><ul class="list${show === 'all' ? ' marks' : ''}">${marks.map(mark).join('')}</ul>${show === 'all' && marks.length > 3 ? `<a class="btn more phone" href="/feed?${feedQuery({ show: 'milestones', span, month, country })}">Show all milestones</a>` : ''}</section>` : ''}
         ${list.length ? [...days].map(([d, l]) => `<section><h2>${d}</h2><ul class="list">${l.map(s => s.ranked ? stat(s) : s.many ? group(s) : item(s)).join('')}</ul></section>`).join('') : marks.length ? '' : `<p class="empty">${busy ? 'Loading…' : failed ? 'The Feed didn’t load. Refresh the page to try again.' : `Nothing here${days30 ? ` in the ${SPANS[span][0].toLowerCase()}` : ' yet'}. Try another filter.`}</p>`}
         ${more(list.length, size, 'Show older')}`; }
   },
@@ -1179,11 +1182,11 @@ const pages = {
   events: (q, to = '') => {
     const tabs = eventTabs(), part = to || tabs[0];
     if (!Object.hasOwn(EVENTS, part)) return missing('That page doesn’t exist.');
-    if (!poll) firstPoll().then(() => { if (voteOpen() && /^#\/events\b/.test(location.hash)) again(); });
+    if (!poll) firstPoll().then(() => { if (voteOpen() && /^\/events\b/.test(address())) again(); });
     const [name, inside, after] = EVENTS[part], why = LOGIN[q.get('login')];
     return {
       title: to ? name : 'Events',
-      html: `${head('Events', '', 6)}<div class="wrap"><div class="seg" role="group" aria-label="Show">${tabs.map(tab => `<a class="chip" href="#/events/${tab}" aria-current="${tab === part ? 'page' : 'false'}">${EVENTS[tab][0]}</a>`).join('')}</div>
+      html: `${head('Events', '', 6)}<div class="wrap"><div class="seg" role="group" aria-label="Show">${tabs.map(tab => `<a class="chip" href="/events/${tab}" aria-current="${tab === part ? 'page' : 'false'}">${EVENTS[tab][0]}</a>`).join('')}</div>
         ${why && !session.user ? `<p class="you" role="alert">${why}</p>` : ''}
         ${inside()}</div>`,
       after,
@@ -1197,8 +1200,8 @@ const pages = {
     const last = c.stages.length - 1, at = c.stages[q.get('stage')] ? +q.get('stage') : last;
     return {
       title: t.name,
-      html: `${head(esc(t.name), `${t.year}${t.note ? `, ${esc(t.note)}` : ''}. Won by ${(t.top[0].players ?? [t.top[0]]).map(u => called(...u)).join(', ')}.`, 6)}<div class="wrap"><a href="#/events/tournaments">All tournaments</a>
-        <div class="seg" role="group" aria-label="Stage">${c.stages.map((g, i) => `<a class="chip" href="#/cup/${slug}?stage=${i}" aria-current="${i === at ? 'page' : 'false'}">${esc(g.name)}</a>`).join('')}</div>
+      html: `${head(esc(t.name), `${t.year}${t.note ? `, ${esc(t.note)}` : ''}. Won by ${(t.top[0].players ?? [t.top[0]]).map(u => called(...u)).join(', ')}.`, 6)}<div class="wrap"><a href="/events/tournaments">All tournaments</a>
+        <div class="seg" role="group" aria-label="Stage">${c.stages.map((g, i) => `<a class="chip" href="/cup/${slug}?stage=${i}" aria-current="${i === at ? 'page' : 'false'}">${esc(g.name)}</a>`).join('')}</div>
         ${cupStage(c, c.stages[at], at === last)}
         <p class="soft small gap">From the <a href="${t.url}">tournament page on wyBin</a>.</p></div>`,
     };
@@ -1224,14 +1227,14 @@ const pages = {
     const facts = { ...!p.below && { 'In the Nordics': `#${n(p.nordic)}` }, ...p.rank && { [`In ${inCountry(p.country)}`]: `#${n(p.rank)}` }, pp: n(p.pp), Accuracy: `${p.acc.toFixed(2)}%`, Plays: n(p.plays), ...p.firsts && !site.feedOff.includes('global') && { [p.firsts === 1 ? 'Global #1' : 'Global #1s']: n(p.firsts) } };
     return {
       title: p.name,
-      html: `${banner(`<div class="ident"><img src="https://a.ppy.sh/${p.id}" alt="" width="72" height="72"><div><h1>${marked(p)}</h1><p>${place(p.country)}</p></div></div>`, plants([p.country]))}<div class="wrap"><div class="two"><aside class="side-col">
+      html: `${banner(`<div class="ident"><img src="https://a.ppy.sh/${p.id}" alt="" width="72" height="72"><div><h1>${marked(p)}</h1><p>${place(p.country)}</p></div></div>`, plants([p.country]))}<div class="wrap">${list.length >= ENOUGH ? '<div class="jump" role="group" aria-label="Go to"><button class="btn" type="button" data-go="top-plays">Top plays</button><button class="btn" type="button" data-go="to-try">Maps to try</button></div>' : ''}<div class="two"><aside class="side-col">
         <div class="actions"><a class="btn" href="https://osu.ppy.sh/users/${p.id}/fruits">osu! profile</a>${list.length ? '<form id="versus-form"><label class="sr" for="versus">Compare with…</label><input id="versus" data-list="rivals" placeholder="Compare with…" autocomplete="off" required aria-describedby="versus-miss"><p id="versus-miss" class="small" role="status"></p></form>' : ''}</div>
         ${ABOUT[p.id] ? `<p class="about">${ABOUT[p.id]}</p>` : ''}
         <dl class="facts">${Object.entries(facts).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
         ${list.length >= ENOUGH ? playstyle(p, list) + whenSet(list) : ''}
       </aside><div class="main-col">
-        <section><h2>Top plays</h2>${list.length ? `<ul class="list">${list.slice(0, size).map(s => `<li>${cover(data.maps[s.map])}${mapText(s.map, data.maps[s.map], `, ${scoreLine(s)}`, starsOf(s))}<div class="side"><span class="pp">${n(s.pp)} pp</span><span class="opt">${localDay(s.date)}</span></div></li>`).join('')}</ul>${more(list.length, size, 'Show more plays')}` : noPlays(p)}${listing(p)}</section>
-        ${list.length >= ENOUGH ? `<section><h2>Maps to try</h2><div class="seg try" role="group" aria-label="Maps to try">${[['next', 'Next up'], ['farm', 'Farm picks']].map(([k, label]) => `<button class="chip" type="button" data-maps="${k}" aria-pressed="${view.maps === k}">${label}</button>`).join('')}</div>
+        <section><h2 id="top-plays">Top plays</h2>${list.length ? `<ul class="list">${list.slice(0, size).map(s => `<li>${cover(data.maps[s.map])}${mapText(s.map, data.maps[s.map], `, ${scoreLine(s)}`, starsOf(s))}<div class="side"><span class="pp">${n(s.pp)} pp</span><span class="opt">${localDay(s.date)}</span></div></li>`).join('')}</ul>${more(list.length, size, 'Show more plays')}` : noPlays(p)}${listing(p)}</section>
+        ${list.length >= ENOUGH ? `<section><h2 id="to-try">Maps to try</h2><div class="seg try" role="group" aria-label="Maps to try">${[['next', 'Next up'], ['farm', 'Farm picks']].map(([k, label]) => `<button class="chip" type="button" data-maps="${k}" aria-pressed="${view.maps === k}">${label}</button>`).join('')}</div>
           <div id="m-next"${view.maps === 'next' ? '' : ' hidden'}>${nextUp(p)}</div>
           <div id="m-farm"${view.maps === 'farm' ? '' : ' hidden'}><p>Often FC’d for how much pp they’re worth. Not all of them would give pp.</p><div id="farm-picks">${tryPicks(Object.keys(TRY))}</div><div id="farm" role="status"><p class="empty">Loading farm picks…</p></div></div></section>` : ''}
       </div></div></div>`,
@@ -1257,14 +1260,14 @@ const pages = {
     };
     // a and b: each one's score on that map, for the mods under the pp
     const cell = (x, y, s) => `<td class="r"><span class="${x >= y ? 'pp' : 'soft'}">${n(x)}</span>${s ? `<p class="soft small">${s.mods ? `+${modLine(s.mods)}` : 'No mods'}</p>` : ''}</td>`, cells = (x, y, a, b) => cell(x, y, a) + cell(y, x, b);
-    const page = x => `<a href="#/player/${x.id}">${named(x)}</a>`;
+    const page = x => `<a href="/player/${x.id}">${named(x)}</a>`;
     const shared = l => `<table><thead><tr><th>Map</th><th class="r">${page(p)}</th><th class="r">${page(r)}</th></tr></thead><tbody>${l}</tbody></table>`;
     const rows = both.sort(([a], [b]) => b.pp - a.pp).map(([x, y]) => `<tr><td>${mapText(x.map, data.maps[x.map])}</td>${cells(x.pp, y.pp, x, y)}</tr>`);
     return {
       title: `${p.name} vs ${r.name}`,
       html: `${head(`${named(p)} vs ${named(r)}`, none.length ? `We don’t have ${and(none.map(x => esc(x.name)))}’s top plays, so only the totals can be compared.` : both.length ? `${plural(both.length, 'map')} in both top 100s. ${esc(p.name)} is ahead on ${won}, ${esc(r.name)} on ${lost}${tied ? `, tied on ${tied}` : ''}.` : 'They have no maps in common in the top plays we collect.', [p.country, r.country])}<div class="wrap">
         ${firstFew([`<tr><td><b>Total pp</b></td>${cells(p.pp, r.pp)}</tr>`, ...rows], 'both', 11, shared)}
-        ${playsOf(p.id).length && playsOf(r.id).length ? only(p, r, playsOf(p.id).filter(s => !theirs.has(s.map))) + only(r, p, playsOf(r.id).filter(s => !mine.has(s.map))) : ''}<a class="back" href="#/player/${p.id}">Back to ${esc(p.name)}</a><a class="back" href="#/player/${r.id}">Go to ${esc(r.name)}</a></div>`,
+        ${playsOf(p.id).length && playsOf(r.id).length ? only(p, r, playsOf(p.id).filter(s => !theirs.has(s.map))) + only(r, p, playsOf(r.id).filter(s => !mine.has(s.map))) : ''}<a class="back" href="/player/${p.id}">Back to ${esc(p.name)}</a><a class="back" href="/player/${r.id}">Go to ${esc(r.name)}</a></div>`,
     };
   },
 
@@ -1286,10 +1289,14 @@ const pages = {
     const m = data.maps[id] ?? Object.values(weekly.weeks).map(w => w.maps[id]).find(Boolean);
     if (!m) return loading('plays') ? wait : missing(files.plays === 'failed' ? NOT_LOADED : 'No Nordic player has this map in their top plays.');
     const list = [...boards.get(+id) ?? [], ...extra.boards.get(+id) ?? []].sort((a, b) => b.pp - a.pp);
+    const table = l => `<table class="played"><thead><tr><th>#</th><th>Player</th><th class="opt">Score</th><th class="r">pp</th></tr></thead><tbody>${l.map((s, i) => `<tr${s.uid === myId() ? ' class="me"' : ''}><td class="pos">${i + 1}</td><td>${who(byId.get(s.uid))}<p class="ph soft small">${scoreLine(s)}</p></td><td class="opt">${starKey(s.mods) && data.stars[`${s.map}:${starKey(s.mods)}`] ? stars(starsOf(s)) + ' ' : ''}${scoreLine(s)}</td><td class="r pp">${n(s.pp)}</td></tr>`).join('')}</tbody></table>`;
+    // Was it one of the weekly maps? Then who passed it that week, also those who don't have it in their top 100
+    const week = Object.keys(weekly.weeks).sort().reverse().find(k => weekly.weeks[k].picks.some(p => p.map === +id)), passed = week ? passesOn(weekly.weeks[week], +id) : [], now = week === latestWeek().key;
     return {
       title: m.title,
       html: `${banner(`<div class="title"><h1>${esc(m.title)}</h1><p>${esc(m.artist)}. ${stars(m)} ${esc(m.diff)}, mapset by ${esc(m.mapper)}. ${clock(m.len)}, ${m.bpm} BPM${m.convert ? ', convert' : ''}.</p></div>`, `<img class="song" src="https://assets.ppy.sh/beatmaps/${m.set}/covers/cover.jpg" alt="">`)}<div class="wrap"><a class="btn main" href="${osuMap(m.set, id)}">Open on osu!</a>
-        <section><h2>Nordic players with this in their top 100</h2>${list.length ? `<table><thead><tr><th>#</th><th>Player</th><th class="opt">Score</th><th class="r">pp</th></tr></thead><tbody>${list.map((s, i) => `<tr${s.uid === myId() ? ' class="me"' : ''}><td class="pos">${i + 1}</td><td>${who(byId.get(s.uid))}<p class="ph soft small">${scoreLine(s)}</p></td><td class="opt">${starKey(s.mods) ? stars(starsOf(s)) + ' ' : ''}${scoreLine(s)}</td><td class="r pp">${n(s.pp)}</td></tr>`).join('')}</tbody></table>` : `<p class="empty">${loading('plays') ? 'Loading…' : 'Nobody yet.'}</p>`}</section>
+        ${week ? `<section><h2>${now ? 'Passed this week' : `Passed in week ${+week.slice(6)}, ${week.slice(0, 4)}`}</h2><p>${now ? 'One of <a href="/challenges">this week’s maps</a>.' : 'It was one of the <a href="/challenges">weekly maps</a>.'}</p>${passed.length ? table(passed) : '<p class="empty">Nobody yet.</p>'}</section>` : ''}
+        <section><h2>Nordic players with this in their top 100</h2>${list.length ? table(list) : `<p class="empty">${loading('plays') ? 'Loading…' : 'Nobody yet.'}</p>`}</section>
         <section><h2>Which mods farm best</h2><p>Mods on this map that get FC’d most for their pp, across all players.</p><div id="modstats" role="status"><p class="empty">Loading…</p></div></section></div>`,
       after: () => showModStats(id),
     };
@@ -1319,14 +1326,18 @@ async function setListed(b) {
 const PPS = [0, 300, 500, 700, 1000];
 const SPANS = { week: ['Past week', 7], month: ['Past month', 30], year: ['Past year', 365], all: ['All time', 0] };
 const feedKinds = () => Object.entries({ all: 'Everything', plays: 'Top plays', global: 'Global #1s', nordic: 'Nordic #1s', milestones: 'Milestones', ranked: 'Newly ranked' }).filter(([k]) => !site.feedOff.includes(k));
-function feedFilter(hash = location.hash) {
-  const q = new URLSearchParams(hash.split('?')[1]), pick = (v, all, first) => all.includes(v) ? v : first;
+function feedFilter(from = address()) {
+  const q = new URLSearchParams(from.split('?')[1]), pick = (v, all, first) => all.includes(v) ? v : first;
   return { show: pick(q.get('show'), feedKinds().map(([k]) => k), 'all'), pp: pick(+q.get('pp'), PPS, 0), span: pick(q.get('span'), Object.keys(SPANS), 'month'), month: /^20\d\d-(0[1-9]|1[0-2])$/.test(q.get('month')) ? q.get('month') : null, country: pick(q.get('country'), Object.keys(COUNTRY), 'all') };
 }
 const feedQuery = ({ show, pp, span = 'month', month, country }) => new URLSearchParams({ ...show !== 'all' && { show }, ...pp && { pp }, ...span !== 'month' && { span }, ...span === 'year' && month && { month }, ...country !== 'all' && { country } }).toString();
 
 // ---------- the bigger files, loaded when a page needs them: players.json (ranks 51 to 1000 per country), best.json (top plays of the top 25) and plays.json (everyone else's)
 const NOT_LOADED = 'The full list didn’t load. Refresh the page to try again.';
+// Which page is open: /player/123, or / for the home page. Until December 2026 that was /#/player/123, and links like that still work
+function address() { return location.hash.startsWith('#/') ? location.hash.slice(1) : location.pathname.replace('/index.html', '/') + location.search; }
+function go(to) { if (to !== address()) { history.pushState(null, '', to); dispatchEvent(new PopStateEvent('popstate')); } }
+
 const files = {}; // name -> 'loading', 'ready' or 'failed'
 const loading = name => files[name] !== 'ready' && files[name] !== 'failed';
 const wait = { title: 'Loading', html: '<div class="wrap loading" role="status"><h1 class="sr">Loading</h1>Loading…</div>' };
@@ -1350,11 +1361,11 @@ const take = {
 };
 const asks = {};
 // plays.json leaves out the maps that are in best.json, so it's no use without it
-const need = name => asks[name] ??= (files[name] = 'loading', Promise.all([json(`data/${name}.json`), name === 'plays' && need('best').then(() => { if (files.best !== 'ready') throw new Error('plays.json needs best.json'); })]).then(([x]) => { take[name](x); files[name] = 'ready'; }, e => { console.error(e); files[name] = 'failed'; }));
+const need = name => asks[name] ??= (files[name] = 'loading', Promise.all([json(`/data/${name}.json`), name === 'plays' && need('best').then(() => { if (files.best !== 'ready') throw new Error('plays.json needs best.json'); })]).then(([x]) => { take[name](x); files[name] = 'ready'; }, e => { console.error(e); files[name] = 'failed'; }));
 // What this page is still missing. plays.json is only useful together with players.json
 function missingFiles(name, args) {
   const who = id => { const p = byId.get(+id); return !p || p.more ? ['players', 'plays'] : p.tracked ? ['best'] : []; };
-  const want = { events: { votes: ['players'], tournaments: ['signups', 'entries'] }[args[0] || eventTabs()[0]] ?? [], leaderboard: ['players', ...new URLSearchParams(location.hash.split('?')[1]).get('by') === 'best' ? ['plays'] : []], feed: ['players', 'firsts', 'best', ...feedFilter().pp ? ['plays'] : []], admin: args[0] === 'events' ? ['signups'] : [], feedback: [], cup: ['cups', 'players'], map: ['best', 'players', 'plays'], player: who(args[0]), compare: args.slice(0, 2).flatMap(who), challenges: ['players', 'best', ...myId() ? who(myId()) : []] }[name] ?? (session.user && !byId.has(session.user.id) ? ['players'] : []);
+  const want = { events: { votes: ['players'], tournaments: ['signups', 'entries'] }[args[0] || eventTabs()[0]] ?? [], leaderboard: ['players', ...new URLSearchParams(address().split('?')[1]).get('by') === 'best' ? ['plays'] : []], feed: ['players', 'firsts', 'best', ...feedFilter().pp ? ['plays'] : []], admin: args[0] === 'events' ? ['signups'] : [], feedback: [], cup: ['cups', 'players'], map: ['best', 'players', 'plays'], player: who(args[0]), compare: args.slice(0, 2).flatMap(who), challenges: ['players', 'best', ...myId() ? who(myId()) : []] }[name] ?? (session.user && !byId.has(session.user.id) ? ['players'] : []);
   return [...new Set(want)].filter(loading);
 }
 
@@ -1380,13 +1391,14 @@ const places = new Map();
 let here;
 const spot = () => ({ pages: view.pages, find: view.find, left: view.left, leftConv: view.leftConv, try: { ...view.try }, own: { ...view.own }, opened: new Set(view.opened) });
 function render() {
+  if (location.hash.startsWith('#/')) history.replaceState(history.state, '', address()); // an old address
   const seen = history.state?.at; // set when they have been here before
-  if (!seen && /^#\/challenges\?(?!left$)./.test(location.hash) && lastPath === undefined) toLeft = /[?&]converts=\w+-\d/.test(location.hash) ? 'conv-left' : 'help'; // a shared list opens at the list
-  if (location.hash === '#/challenges?left') { toLeft = 'help'; history.replaceState(null, '', '#/challenges'); }
-  else if (!/^#\/challenges(\?|$)/.test(location.hash)) toLeft = false;
-  for (const [old, now] of [['community', 'feed'], ['tournaments', 'events/tournaments']]) if (location.hash.startsWith(`#/${old}`)) history.replaceState(null, '', location.hash.replace(old, now)); // the pages' old names
-  if (location.hash === '#/feed' && !seen && store.get('feed')) history.replaceState(null, '', `#/feed?${store.get('feed')}`);
-  const [path, query] = location.hash.slice(2).split('?'), at = document.activeElement, link = main.contains(at) && at.getAttribute('href') && { group: at.closest('[role=group]')?.getAttribute('aria-label'), label: at.getAttribute('aria-label'), text: at.textContent, clear: at.matches('.clear') };
+  if (!seen && /^\/challenges\?(?!left$)./.test(address()) && lastPath === undefined) toLeft = /[?&]converts=\w+-\d/.test(address()) ? 'conv-left' : 'help'; // a shared list opens at the list
+  if (address() === '/challenges?left') { toLeft = 'help'; history.replaceState(null, '', '/challenges'); }
+  else if (!/^\/challenges(\?|$)/.test(address())) toLeft = false;
+  for (const [old, now] of [['community', 'feed'], ['tournaments', 'events/tournaments']]) if (address().startsWith(`/${old}`)) history.replaceState(null, '', address().replace(old, now)); // the pages' old names
+  if (address() === '/feed' && !seen && store.get('feed')) history.replaceState(null, '', `/feed?${store.get('feed')}`);
+  const [path, query] = address().slice(1).split('?'), at = document.activeElement, link = main.contains(at) && at.getAttribute('href') && { group: at.closest('[role=group]')?.getAttribute('aria-label'), label: at.getAttribute('aria-label'), text: at.textContent, clear: at.matches('.clear') };
   const [name, ...args] = path.split('/');
   const first = lastPath === undefined, moved = path !== lastPath;
   if (here && seen !== here) places.set(here, { view: spot(), y: places.has(seen) ? null : scrollY }); // after Back or Forward the browser may have scrolled already, so that number can't be trusted
@@ -1407,7 +1419,7 @@ function render() {
   main.innerHTML = page.html;
   document.title = `${page.title} · Nordic Catch`;
   const part = { player: 'leaderboard', compare: 'leaderboard', cup: 'events' }[name] ?? name; // players belong to the Leaderboard, cups to Events
-  for (const a of document.querySelectorAll('nav a')) a.getAttribute('href') === `#/${part}` ? a.setAttribute('aria-current', part === name ? 'page' : 'true') : a.removeAttribute('aria-current');
+  for (const a of document.querySelectorAll('nav a')) a.getAttribute('href') === `/${part}` ? a.setAttribute('aria-current', part === name ? 'page' : 'true') : a.removeAttribute('aria-current');
   if (moved && !first) { scrollTo(0, 0); const h = main.querySelector('h1'); h.tabIndex = -1; h.focus({ preventScroll: true }); }
   else if (link) { // the same filter button as before, or the list it sits in
     const a = link.group ? [...main.querySelectorAll(`[role=group][aria-label="${CSS.escape(link.group)}"] a`)].find(a => a.textContent === link.text) : link.clear ? main.querySelector('.filters [aria-current=page]') : link.label && main.querySelector(`a[aria-label="${CSS.escape(link.label)}"]`);
@@ -1447,7 +1459,7 @@ const options = document.getElementById('options');
 let asking = null; // the input they are open for
 const LISTS = {
   players: () => data.players.map(p => ({ id: p.id, value: p.name, html: `${flag(p.country)}${esc(p.name)}` })),
-  rivals: () => LISTS.players().filter(o => String(o.id) !== location.hash.split('/')[2]), // on a profile: everyone else
+  rivals: () => LISTS.players().filter(o => String(o.id) !== address().split('/')[2]), // on a profile: everyone else
   others: () => LISTS.players().filter(o => o.id !== myId() && !missed(o.id) && !still(o.id)),
   voted: () => LISTS.others().filter(o => !picks?.some(x => x[0] === o.id)),
   songs: () => (vote?.songs ?? []).map(s => { const value = `${s.artist} – ${s.title}`; return { value, html: esc(value) }; }),
@@ -1501,7 +1513,7 @@ options.addEventListener('click', e => { const li = e.target.closest('li'); if (
 addEventListener('resize', closeOptions);
 
 // ---------- live scores: while the Feed is open and on screen, ask every half minute and slide in what's new
-const EVERY = 30e3, onFeed = () => /^#\/(feed|community)\b/.test(location.hash);
+const EVERY = 30e3, onFeed = () => /^\/(feed|community)\b/.test(address());
 let asked = 0;
 async function getLive() {
   asked = Date.now();
@@ -1545,16 +1557,17 @@ function slideIn() {
 }
 
 // The Feed remembers the filters someone picks, not the ones in a link they were sent
-main.addEventListener('click', e => { const a = e.target.closest('.filters a[href^="#/feed?"]'); if (a) store.set('feed', feedQuery({ ...feedFilter(a.hash), month: null })); });
+main.addEventListener('click', e => { const a = e.target.closest('.filters a[href^="/feed?"]'); if (a) store.set('feed', feedQuery({ ...feedFilter(a.search), month: null })); });
 main.addEventListener('click', e => { const t = e.target.closest('#top100 [data-team]'); if (t) showTeam(t.dataset.team); });
 main.addEventListener('click', e => {
   const jump = e.target.closest('a[data-jump]:not([aria-current])');
   if (jump && !(e.ctrlKey || e.metaKey || e.shiftKey)) toLeft = jump.dataset.jump;
   const a = e.target.closest('a[data-place], .hit');
-  if (a) { e.preventDefault(); view.place = a.dataset.place; showAtlas(); main.querySelector(`a[data-place="${view.place}"]`)?.focus(); return; }
+  if (a) { e.preventDefault(); view.place = a.dataset.place; showAtlas(); sayPlace(); main.querySelector(`a[data-place="${view.place}"]`)?.focus(); return; }
   const row = e.target.closest('.folds'), b = e.target.closest('button') ?? (row && !e.target.closest('a, .diffs') && !String(getSelection()) ? row.querySelector('.fold') : null);
   if (!b) return;
-  if (b.dataset.give) { if (b.getAttribute('aria-pressed') !== 'true' && (b.dataset.give !== 'admin' || sureAdmin(b.closest('li').querySelector('[data-unrole]').dataset.name))) changeStaff({ do: 'role', who: `https://osu.ppy.sh/users/${b.dataset.user}`, role: b.dataset.give }, `[data-user="${b.dataset.user}"][data-give="${b.dataset.give}"]`); }
+  if (b.dataset.go) { const h = document.getElementById(b.dataset.go); h.tabIndex = -1; h.scrollIntoView(); h.focus({ preventScroll: true }); }
+  else if (b.dataset.give) { if (b.getAttribute('aria-pressed') !== 'true' && (b.dataset.give !== 'admin' || sureAdmin(b.closest('li').querySelector('[data-unrole]').dataset.name))) changeStaff({ do: 'role', who: `https://osu.ppy.sh/users/${b.dataset.user}`, role: b.dataset.give }, `[data-user="${b.dataset.user}"][data-give="${b.dataset.give}"]`); }
   else if (b.dataset.vote) changeSongs({ do: 'vote', song: +b.dataset.vote, on: b.getAttribute('aria-pressed') !== 'true' }, `[data-vote="${b.dataset.vote}"]`);
   else if ('join' in b.dataset) { if (b.dataset.join || 'asking' in b.dataset || confirm('Leave the round? Your votes won’t count any more.')) changeSongs({ do: 'join', on: !!b.dataset.join }, '[data-join]'); }
   else if (b.dataset.let) changeSongs({ do: 'let', user: +b.dataset.let, on: !!b.dataset.on }, `[data-let="${b.dataset.let}"]`);
@@ -1571,7 +1584,7 @@ main.addEventListener('click', e => {
   else if (b.dataset.unmap) changeStaff({ do: 'map', week: latestWeek().key, level: b.dataset.unmap, map: '' }, '#map-form input');
   else if (b.dataset.signup) { if (b.matches('.switch')) b.setAttribute('aria-checked', b.dataset.show); changeStaff({ do: 'signup', slug: b.dataset.signup, show: b.dataset.show === 'true' }, `[data-signup="${CSS.escape(b.dataset.signup)}"]`); }
   else if (b.dataset.uncup) { if (confirm(`Remove ${b.dataset.name}?`)) changeStaff({ do: 'untournament', id: +b.dataset.uncup }, '#cup-form input'); }
-  else if (b.dataset.place) { view.place = b.dataset.place; showAtlas(); main.querySelector(`button[data-place="${view.place}"]`)?.focus(); }
+  else if (b.dataset.place) { view.place = b.dataset.place; showAtlas(); sayPlace(); main.querySelector(`button[data-place="${view.place}"]`)?.focus(); }
   else if (b.dataset.left) { const list = `#${b.dataset.left}`, shown = main.querySelectorAll(`${list} li`).length; view[list === '#left' ? 'left' : 'leftConv']++; showCompletion(); main.querySelector(`${list} li:nth-child(${shown + 1}) a`)?.focus({ preventScroll: true }); }
   else if (b.dataset.diffs) { const key = `set:${b.dataset.diffs}`, open = !view.opened.delete(key); if (open) view.opened.add(key); b.setAttribute('aria-expanded', open); b.nextElementSibling.hidden = !open; }
   else if ('listed' in b.dataset) setListed(b);
@@ -1581,7 +1594,7 @@ main.addEventListener('click', e => {
   else if ('untry' in b.dataset) setTry();
   else if (b.dataset.try) setTry(b.dataset.try, b.dataset.value);
   else if (b.dataset.own) { const f = b.nextElementSibling; f.hidden = !f.hidden; b.setAttribute('aria-expanded', !f.hidden); if (!f.hidden) f.elements.from.focus(); }
-  else if (b.dataset.maps) { view.maps = b.dataset.maps; for (const x of main.querySelectorAll('[data-maps]')) { x.setAttribute('aria-pressed', x === b); main.querySelector(`#m-${x.dataset.maps}`).hidden = x !== b; } showFarmPicks(byId.get(+location.hash.split('/')[2])); }
+  else if (b.dataset.maps) { view.maps = b.dataset.maps; for (const x of main.querySelectorAll('[data-maps]')) { x.setAttribute('aria-pressed', x === b); main.querySelector(`#m-${x.dataset.maps}`).hidden = x !== b; } showFarmPicks(byId.get(+address().split('/')[2])); }
 });
 // Pointing just beside a country lights it up, like pointing at it
 main.addEventListener('pointerover', e => { const c = e.target.closest('.hit')?.dataset.place; for (const a of main.querySelectorAll('.atlas a[data-place]')) a.classList.toggle('near', a.dataset.place === c); });
@@ -1596,8 +1609,8 @@ main.addEventListener('input', e => {
 });
 // The boxes that find one player: where each goes, and where it says that nobody matches
 const SEARCH = {
-  'me-name': { miss: 'me-miss', to: p => `#/player/${p.id}` },
-  versus: { miss: 'versus-miss', to: p => `#/compare/${location.hash.split('/')[2]}/${p.id}` },
+  'me-name': { miss: 'me-miss', to: p => `/player/${p.id}` },
+  versus: { miss: 'versus-miss', to: p => `/compare/${address().split('/')[2]}/${p.id}` },
 };
 function findPlayer(id) {
   const box = document.getElementById(id), name = box.value.trim(), said = document.getElementById(SEARCH[id].miss);
@@ -1609,7 +1622,7 @@ function findPlayer(id) {
     if (!said.isConnected) return; // they went somewhere else meanwhile
     const same = o => o.value.toLowerCase() === name.toLowerCase(), found = closest(LISTS[box.dataset.list](), name), own = !found.some(same) && LISTS.players().find(same), p = found.find(same) ?? found[0];
     if (own) said.textContent = `This is ${own.value}’s profile. Pick someone else to compare with.`;
-    else if (p) location.hash = SEARCH[id].to(p);
+    else if (p) go(SEARCH[id].to(p));
     else said.textContent = files.players === 'failed' ? NOT_LOADED : `“${name}” isn’t in the top ${n(1000)} of a Nordic country. Check the spelling.`;
   });
 }
@@ -1654,25 +1667,25 @@ try {
   // The settings are small and usually here long before the rest, so the notice doesn't push the page down later
   const settings = json('/api/site').catch(() => null);
   settings.then(s => { if (s) drawNotice(s); });
-  if (/^#?\/?$/.test(location.hash)) json('data/nordic-map.json').then(m => { atlas = m; }, () => {}); // so the map is drawn with the rest of the home page
-  [data, weekly, session] = await Promise.all([json('data/nordic.json'), json('data/weekly.json'), json('/api/me').catch(() => session),
-    Promise.race([firstPoll(), new Promise(r => setTimeout(r, /^#\/events\b/.test(location.hash) ? 2000 : 0))])]); // Events needs it for the order of its tabs
+  if (address() === '/') json('/data/nordic-map.json').then(m => { atlas = m; }, () => {}); // so the map is drawn with the rest of the home page
+  [data, weekly, session] = await Promise.all([json('/data/nordic.json'), json('/data/weekly.json'), json('/api/me').catch(() => session),
+    Promise.race([firstPoll(), new Promise(r => setTimeout(r, /^\/events\b/.test(address()) ? 2000 : 0))])]); // Events needs it for the order of its tabs
   byId = new Map(data.players.map(p => [p.id, p]));
   plays = new Map(); boards = new Map();
   data.maps = {}; data.stars = {}; // filled by need()
   document.getElementById('updated').textContent = `Updated ${new Date(data.updated).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.`;
-  document.getElementById('account').innerHTML = session.user ? `<a class="me-name icon" ${guest() ? `href="https://osu.ppy.sh/users/${+session.user.id}/fruits" title="Your osu! profile"` : `href="#/player/${session.user.id}" title="Your profile"`}><img src="https://a.ppy.sh/${+session.user.id}" alt="" width="28" height="28"><span>${esc(session.user.name)}</span></a> <form action="/api/login" method="post"><button class="icon">Sign out</button></form>` : session.ready ? '<a class="icon" href="/api/login">Sign in</a>' : '';
+  document.getElementById('account').innerHTML = session.user ? `<a class="me-name icon" ${guest() ? `href="https://osu.ppy.sh/users/${+session.user.id}/fruits" title="Your osu! profile"` : `href="/player/${session.user.id}" title="Your profile"`}><img src="https://a.ppy.sh/${+session.user.id}" alt="" width="28" height="28"><span>${esc(session.user.name)}</span></a> <form action="/api/login" method="post"><button class="icon">Sign out</button></form>` : session.ready ? '<a class="icon" href="/api/login">Sign in</a>' : '';
   document.getElementById('feedback').hidden = !session.feedback;
   const early = await Promise.race([settings, new Promise(r => setTimeout(r, 0))]);
   if (early) applySite(early);
   render();
-  addEventListener('hashchange', render);
+  addEventListener('popstate', render); // go() too
   getLive().catch(() => {}).finally(() => { liveTried = true; if (onFeed() && !live.plays) again(); });
-  if (!early) settings.then(s => { if (!s) return; applySite(s); if (Object.keys(s.weeks).length && /^#?\/?(challenges)?$/.test(location.hash.replace('#/', '')) && !main.querySelector('input:focus')) again(); });
-  if (session.user) askStaff().then(() => { if (looksAfter()) document.getElementById('account').insertAdjacentHTML('afterbegin', '<a class="icon" href="#/admin">Admin</a> '); });
+  if (!early) settings.then(s => { if (!s) return; applySite(s); if (Object.keys(s.weeks).length && /^\/(challenges)?$/.test(address()) && !main.querySelector('input:focus')) again(); });
+  if (session.user) askStaff().then(() => { if (looksAfter()) document.getElementById('account').insertAdjacentHTML('afterbegin', '<a class="icon" href="/admin">Admin</a> '); });
   setInterval(checkLive, EVERY);
   setInterval(() => { const t = document.getElementById('closes-in'); if (t) t.textContent = countdown(t.dateTime); }, 1e4);
-  addEventListener('hashchange', checkLive);
+  addEventListener('popstate', checkLive);
   document.addEventListener('visibilitychange', checkLive);
 } catch (e) {
   console.error(e);
@@ -1680,7 +1693,16 @@ try {
 }
 
 // The Feed's pp and country lists close on a click elsewhere or Escape
+// Links to other pages here open without loading the site again. An old address with a # works too
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[href]');
+  if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  const to = new URL(a.getAttribute('href'), location);
+  if (to.origin !== location.origin || /^\/api\/|\./.test(to.pathname)) return;
+  e.preventDefault();
+  go(to.hash.startsWith('#/') ? to.hash.slice(1) : to.pathname + to.search);
+});
 // Sign-in links come back to the page they were clicked on
-document.addEventListener('click', e => { const a = e.target.closest('a[href^="/api/login"]:not([href="/api/login?to=events/speedmapping"])'); if (a) a.href = `/api/login?to=${encodeURIComponent(location.hash.slice(2).split('?')[0] || 'home')}`; });
+document.addEventListener('click', e => { const a = e.target.closest('a[href^="/api/login"]:not([href="/api/login?to=events/speedmapping"])'); if (a) a.href = `/api/login?to=${encodeURIComponent(address().slice(1).split('?')[0] || 'home')}`; });
 document.addEventListener('click', e => { for (const d of document.querySelectorAll('details.pick[open]')) if (!d.contains(e.target)) d.open = false; });
 document.addEventListener('keydown', e => { const d = e.key === 'Escape' && document.querySelector('details.pick[open]'); if (d) { d.open = false; d.querySelector('summary').focus(); } });

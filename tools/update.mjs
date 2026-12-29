@@ -274,6 +274,9 @@ async function main() {
   let byScore = (old.byScore ?? []).filter(p => !refresh.includes(p.country));
   const players = old.players.filter(p => !refresh.includes(p.country)), kept = new Set(players.map(p => p.id));
   const best = oldBest.scores.filter(s => kept.has(s[0])), maps = {}, recent = [], quiet = [], quietLower = [], lower = oldList.players.map(unpack).filter(p => !p.below);
+  // osu! failing on one player keeps the top plays we had for them. Failing on more than three means osu! is down: stop, and keep all the old data
+  const failed = new Set();
+  const missed = (p, e) => { if (failed.add(p.id).size > 3) throw e; console.error('Keeping the old plays of', p.name, e.message); };
   for (const c of refresh) {
     const list = await ranking(c);
     if (looksBroken(list, [...old.players, ...lower].filter(p => p.country === c).length)) throw new Error(`No players found for ${c}; keeping the old data.`);
@@ -281,8 +284,10 @@ async function main() {
     toFetch.push(...list.slice(WITH_SCORES, WITH_PLAYS));
     for (const p of list.slice(0, WITH_SCORES)) {
       p.tracked = true;
-      for (const s of await scores(p.id, 'best') ?? []) { best.push(row(s)); maps[s.beatmap.id] = mapOf(s); }
-      recent.push(...(await scores(p.id, 'recent') ?? []).filter(s => s.passed !== false));
+      try { for (const s of await scores(p.id, 'best') ?? []) { best.push(row(s)); maps[s.beatmap.id] = mapOf(s); } }
+      catch (e) { missed(p, e); best.push(...[...oldBest.scores, ...oldPlays.scores].filter(s => s[0] === p.id)); }
+      try { recent.push(...(await scores(p.id, 'recent') ?? []).filter(s => s.passed !== false)); }
+      catch (e) { missed(p, e); } // the next refresh gets these plays
     }
     if (token && list.length) byScore.push(...await scoreRanking(c));
     quiet.push(...goneQuiet(old.players, list, c, token ? LISTED : CORE));
@@ -291,7 +296,7 @@ async function main() {
   }
   for (const p of quiet) {
     if ([...players, ...rest].some(x => x.id === p.id)) continue; // moved to another Nordic country
-    const now = await scores(p.id, 'best'), stays = keepPlayer(p, now);
+    const now = await scores(p.id, 'best').catch(e => { missed(p, e); return []; }), stays = keepPlayer(p, now);
     if (!stays) { console.log('dropped', p.name); continue; }
     players.push(stays);
     if (now?.length) for (const s of now) { best.push(row(s)); maps[s.beatmap.id] = mapOf(s); }
@@ -305,7 +310,7 @@ async function main() {
   const stay = lost.map(p => users ? keepLower(p, users.get(p.id)) : p).filter(Boolean);
   rest.push(...stay);
   if (lost.length) console.log('left the rankings:', lost.length, 'lower players,', stay.length, 'kept,', stay.filter(p => p.inactive).length, 'inactive');
-  for (const [, id] of best) maps[id] ??= oldBest.maps[id];
+  for (const [, id] of best) maps[id] ??= oldBest.maps[id] ?? oldPlays.maps[id];
 
   // plays.json: the top plays that aren't in best.json. One player failing keeps what we had for them
   const have = new Set(best.map(s => s[0])), before = Map.groupBy(oldPlays.scores, s => s[0]), more = new Map(), moreMaps = {};

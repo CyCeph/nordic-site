@@ -54,7 +54,7 @@ export function invites(rows) {
   return links;
 }
 // A notice that links to the yearly vote goes away when that vote closes. One saved after that, like the results, stays.
-export const toVote = url => /#\/events\/votes\b/.test(url);
+export const toVote = url => /\/events\/votes\b/.test(url);
 const over = (rows, now) => {
   const said = rows.find(r => r.key === 'notice');
   return toVote(JSON.parse(said.value).url) && rows.some(r => r.key.startsWith('topvote:') && r.value > said.updated_at && r.value <= now);
