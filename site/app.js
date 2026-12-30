@@ -681,12 +681,15 @@ const pickRow = ([id, name], i) => `<li><span class="nth">${nth(i + 1)}</span>${
 const filled = () => { const some = Object.values(best).filter(x => x.trim()).length; return some ? `${some} of ${Object.keys(specialists).length} filled in` : ''; };
 function pollForm(now, miss) {
   if (!session.user) return session.ready ? `<p>Anyone with an osu! account can vote. Your picks are secret.</p><a class="btn main" href="/api/login" style="margin-top:.75rem">Sign in with osu! to vote</a>${signNote()}` : '';
-  if (now.mine.length && !editing) return '<h3 id="voted" tabindex="-1">You’ve voted</h3><p>Changed your mind? You can edit your picks until voting closes.</p><button class="btn" type="button" data-edit>Edit my picks</button>';
+  const empty = PICKS - now.mine.length; // a short list gets a nudge to fill it up
+  if (now.mine.length && !editing) return empty
+    ? `<h3 id="voted" class="room" tabindex="-1">You voted for ${plural(now.mine.length, 'player')}. <span>There’s room for ${empty} more.</span></h3><p class="soft"><b>Your vote already counts.</b> You can add or change picks until voting closes.</p><button class="btn main" type="button" data-edit>${empty === 1 ? 'Add one more player' : 'Add more players'}</button>`
+    : '<h3 id="voted" tabindex="-1">You’ve voted</h3><p>Changed your mind? You can edit your picks until voting closes.</p><button class="btn" type="button" data-edit>Edit my picks</button>';
   const left = PICKS - picks.length;
-  return `<p class="soft small" id="how" tabindex="-1">Pick up to ${PICKS} players, best first. Your picks are secret.</p>
+  return `<p class="soft small" id="how" tabindex="-1">Pick up to ${PICKS} players, best first. Your picks are secret. <a href="/leaderboard" target="_blank" rel="noopener">See the leaderboard</a></p>
     ${picks.length ? `<ol class="ballot">${picks.map(pickRow).join('')}</ol>` : ''}
-    ${left ? `<form id="pick-form"><label for="pick">${picks.length ? `Your ${nth(picks.length + 1)} place` : 'Your 1st place'}</label><div><input id="pick" data-list="voted" autocomplete="off" placeholder="Player name"${miss ? ' aria-describedby="pick-miss"' : ''}><button class="btn">Add</button></div>${miss ? `<p id="pick-miss" class="miss" role="alert">${miss.html ?? esc(miss)}</p>` : ''}</form>` : ''}
-    <details id="specialists"><summary>Specialists (optional) <span class="soft small" id="filled">${filled()}</span></summary><div class="fields">${Object.entries(specialists).map(([k, label]) => `<label>${label}<input data-best="${k}" data-list="others" autocomplete="off" maxlength="40" placeholder="Player name" value="${esc(best[k] ?? '')}"></label>`).join('')}</div></details>
+    ${left ? `<form id="pick-form"><label for="pick">${picks.length ? `Your ${nth(picks.length + 1)} place` : 'Your 1st place'}</label><div><input id="pick" data-list="voted" autocomplete="off" placeholder="Search all players"${miss ? ' aria-describedby="pick-miss"' : ''}><button class="btn">Add</button></div>${miss ? `<p id="pick-miss" class="miss" role="alert">${miss.html ?? esc(miss)}</p>` : ''}</form>` : ''}
+    <details id="specialists"><summary>Specialists (optional) <span class="soft small" id="filled">${filled()}</span></summary><div class="fields">${Object.entries(specialists).map(([k, label]) => `<label>${label}<input data-best="${k}" data-list="others" autocomplete="off" maxlength="40" placeholder="Search all players" value="${esc(best[k] ?? '')}"></label>`).join('')}</div></details>
     <div class="cast">${castRow(now)}</div>`;
 }
 const castRow = now => {
@@ -1604,7 +1607,7 @@ main.addEventListener('click', e => {
   else if (b.dataset.unblock) changeStaff({ do: 'unblock', user: +b.dataset.unblock }, '#block-form input');
   else if ('unnotice' in b.dataset) { if (confirm('Take the notice down for everyone?')) changeStaff({ do: 'notice', text: '', url: '' }, '#notice-form input'); }
   else if ('cast' in b.dataset) castVote();
-  else if ('edit' in b.dataset) { editing = true; drawPoll('', '', '#how'); }
+  else if ('edit' in b.dataset) { editing = true; drawPoll('', '', picks.length < PICKS ? '#pick' : '#how'); document.getElementById('pick')?.scrollIntoView({ block: 'nearest' }); }
   else if ('keep' in b.dataset) { asSent(); drawPoll('', '', '[data-edit]'); }
   else if (b.dataset.unpick) { picks = picks.filter((_, i) => i !== +b.dataset.unpick); drawPoll('', '', '#pick'); }
   else if (b.dataset.move) { const i = +b.dataset.move, to = i + +b.dataset.by, list = [...picks]; [list[i], list[to]] = [list[to], list[i]]; picks = list; const at = by => `[data-move="${to}"][data-by="${by}"]:not(:disabled)`; drawPoll('', '', at(b.dataset.by)); if (document.activeElement === document.body) main.querySelector(at(-b.dataset.by))?.focus({ preventScroll: true }); }
@@ -1631,7 +1634,7 @@ main.addEventListener('input', e => {
   if (e.target.dataset.list && e.detail !== 'chosen') openOptions(e.target);
   if (e.target.form?.dataset.range) { e.target.setCustomValidity(''); return; }
   const { id, value } = e.target;
-  if (e.target.dataset.best) { best[e.target.dataset.best] = value; keepDraft(poll.now); main.querySelector('.cast').innerHTML = castRow(poll.now); document.getElementById('filled').textContent = filled(); return; }
+  if (e.target.dataset.best) { best[e.target.dataset.best] = value; keepDraft(poll.now); main.querySelector('.cast').innerHTML = castRow(poll.now); document.getElementById('filled').textContent = filled(); if (asking) openOptions(asking); return; } // the count can take a new line on a small phone and move the box
   if (id === 'pick') { if (e.detail === 'chosen') addPick(value); return; }
   if (id === 'find') { view.find = value; view.pages = 1; document.getElementById('rows').innerHTML = board(); return; }
   if (SEARCH[id] && e.detail === 'chosen') findPlayer(id); // not while typing: one name can start with another
@@ -1725,7 +1728,7 @@ try {
 // Links to other pages here open without loading the site again. An old address with a # works too
 document.addEventListener('click', e => {
   const a = e.target.closest('a[href]');
-  if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  if (!a || a.target || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
   const to = new URL(a.getAttribute('href'), location);
   if (to.origin !== location.origin || /^\/api\/|\./.test(to.pathname)) return;
   e.preventDefault();

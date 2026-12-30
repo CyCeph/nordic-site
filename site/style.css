@@ -514,7 +514,7 @@ h4 { margin: 0; font-size: 1rem; font-weight: 700; }
 .songs .bar { margin-top: .4rem; }
 .songs .chip { min-width: 6rem; }
 .plain { background: none; border: 0; padding: .25rem .4rem; font: inherit; color: var(--soft); text-decoration: underline; cursor: pointer; }
-.miss { scroll-margin-block: 1rem; }
+.miss, #pick { scroll-margin-block: 1rem; }
 .miss:empty { display: none; }
 #songs > .miss, #songs > .btn { margin-top: 1rem; }
 #songs:has(> [data-start]) { margin-top: 0; }
@@ -577,6 +577,14 @@ h4 { margin: 0; font-size: 1rem; font-weight: 700; }
 #songs > p + .btn { margin-top: .75rem; }
 #songs h4.gap { margin-top: 2rem; }
 #manage h4 { margin: 1.75rem 0 .5rem; }
+/* after voting with a short list: what they sent, and the room that's left */
+.next:has(.room) { padding-block: 1.75rem; }
+.next .room { font-size: 2.125rem; font-weight: 800; line-height: 1.12; letter-spacing: -.025em; }
+.room span { display: block; color: var(--action); }
+.room + p { margin-top: .75rem; }
+.room + p b { color: var(--ink); font-weight: 600; }
+.next > .room ~ .btn { margin-top: 1.25rem; min-height: 3.25rem; padding-inline: 1.5rem; font-size: 1.125rem; }
+@media (max-width: 620px) { .next:has(.room) { padding-block: 1.5rem; } .next .room { font-size: 1.625rem; } .next > .room ~ .btn { width: 100%; } }
 .ballot { list-style: none; padding: 0; margin: 1rem 0 0; }
 .ballot li { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; padding: .35rem 0; border-top: 1px solid var(--line); }
 .ballot .nth { width: 2.5rem; font-weight: 700; }
