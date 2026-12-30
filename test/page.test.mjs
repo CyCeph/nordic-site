@@ -59,7 +59,7 @@ test('each way to sort the leaderboard has its own embed, for every country too'
     assert.ok(text.endsWith('.') && !/undefined|NaN/.test(title + text + JSON.stringify(card)), `${by} ${c}`);
     if (card) assert.ok(card.rows.length <= 5 && card.rows.every(r => c === '' || c === 'top100' || r.country === c), `${by} ${c}`);
   }
-  assert.equal(seen.size, 6 * 11 + 1 + 2); // Top 100 by country, and two that are added up instead
+  assert.equal(seen.size, 6 * 11); // the old Top 100 links are about the whole leaderboard
   const versus = (await about('/countries')).card.rows;
   assert.ok(versus.length === 5 && new Set(versus.map(r => r.country)).size === 5 && versus.every(r => /^[\d\s\u2060\u00a0\u202f]+$/.test(r.value)), JSON.stringify(versus));
   assert.equal((await about('/leaderboard', q({ by: 'gains' }))).title, 'Most pp gained');

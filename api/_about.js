@@ -44,7 +44,7 @@ const face = p => ({ id: p.id, name: p.name, ...p.country && { country: p.countr
 // ---------- leaderboards. each: everyone in it with a number. say: the number, in the picture
 const SORTS = {
   pp: { title: 'Top Nordic players', there: 'Top players', text: 'The most pp', sub: async () => `By pp, a${await asOf()}`, unit: 'pp', say: n, each: async () => (await everyone()).ranked.map(p => ({ p, x: p.pp })) },
-  gains: { title: 'Most pp gained', text: 'Who gained the most pp', unit: 'pp', say: x => `+${n(x)}`, sum: true,
+  gains: { title: 'Most pp gained', text: 'Who gained the most pp', unit: 'pp', say: x => `+${n(x)}`,
     sub: async () => {
       const { gains, updated } = await load('nordic'), since = gains?.map(g => g[4]).sort()[0];
       return !since ? '' : Math.round((new Date(updated) - new Date(since)) / 864e5 - 30.5) === 0 ? 'In the last 30 days' : `Since ${day(since)}`;
@@ -59,7 +59,7 @@ const SORTS = {
       for (const [uid, , pp] of await saved()) if (!(top.get(uid) >= pp)) top.set(uid, pp);
       return (await everyone()).ranked.filter(p => top.has(p.id)).map(p => ({ p, x: top.get(p.id) }));
     } },
-  firsts: { title: 'Most global #1s', text: 'Who has the most global first places', sub: () => 'First places on osu!’s own leaderboards', unit: '', say: n, sum: true, each: async () => (await everyone()).ranked.filter(p => p.firsts).map(p => ({ p, x: p.firsts })) },
+  firsts: { title: 'Most global #1s', text: 'Who has the most global first places', sub: () => 'First places on osu!’s own leaderboards', unit: '', say: n, each: async () => (await everyone()).ranked.filter(p => p.firsts).map(p => ({ p, x: p.firsts })) },
   score: { title: 'Most ranked score', text: 'Who has the most ranked score', sub: async () => `A${await asOf()}`, unit: '', say: short,
     each: async () => { const { by } = await everyone(); return ((await load('nordic')).byScore ?? []).map(p => ({ p: { ...p, inactive: by.get(p.id)?.inactive }, x: p.score })); } },
   plays: { title: 'Highest play count', text: 'Who has played the most', sub: async () => `A${await asOf()}`, unit: 'plays', say: n, each: async () => (await everyone()).ranked.map(p => ({ p, x: p.plays })) },
@@ -67,12 +67,7 @@ const SORTS = {
 async function leaderboard(q) {
   let by = known(Object.keys(SORTS), q.get('by')) ?? 'pp';
   if (by === 'firsts' && (await now()).feedOff.includes('global')) by = 'pp'; // an admin turned them off
-  const c = known(['top100', ...Object.keys(countries)], q.get('country')), sort = SORTS[by], order = (await sort.each()).sort((a, b) => b.x - a.x), sub = await sort.sub();
-  if (c === 'top100') {
-    const top = order.slice(0, 100), teams = Object.keys(countries).map(c => { const l = top.filter(r => r.p.country === c); return { c, l, x: sort.sum ? l.reduce((a, r) => a + r.x, 0) : l.length, at: top.indexOf(l[0]) }; }).filter(t => t.l.length).sort((a, b) => b.x - a.x || a.at - b.at);
-    return { title: sort.sum ? `${sort.title}, by country` : 'Top 100 by country', text: sort.sum ? 'Added up from the 100 best Nordic players.' : 'How the 100 best Nordic players are split between the countries.',
-      card: teams.length && { kind: 'list', title: sort.sum ? `${sort.title} by country` : 'Top 100 by country', sub, rows: teams.slice(0, 5).map(t => ({ country: t.c, name: countries[t.c], value: sort.sum ? sort.say(t.x) : `${t.l.length}`, unit: sort.sum ? sort.unit : t.l.length === 1 ? 'player' : 'players' })) } };
-  }
+  const c = known(Object.keys(countries), q.get('country')), sort = SORTS[by], order = (await sort.each()).sort((a, b) => b.x - a.x), sub = await sort.sub();
   const top = order.filter(r => !c || r.p.country === c).slice(0, 5), title = c ? `${sort.there ?? sort.title} in ${inCountry(c)}` : sort.title;
   return { title, text: `${sort.text}${c ? ` in ${inCountry(c)}` : ' in the Nordics'}${by === 'gains' && sub ? ` ${sub[0].toLowerCase()}${sub.slice(1)}` : ''}.`,
     card: top.length && { kind: 'list', title, sub, plant: c, rows: top.map(r => ({ ...face(r.p), value: sort.say(r.x), unit: r.note ?? sort.unit })) } };
@@ -80,7 +75,7 @@ async function leaderboard(q) {
 
 // The one address of a page's picture, so there aren't endless others to draw
 export const plainPath = (path, q) => {
-  const parts = path.split('/').filter(Boolean), say = { by: known(Object.keys(SORTS), q.get('by')), country: known(['top100', ...Object.keys(countries)], q.get('country')) };
+  const parts = path.split('/').filter(Boolean), say = { by: known(Object.keys(SORTS), q.get('by')), country: known(Object.keys(countries), q.get('country')) };
   return ['/' + parts.slice(0, { leaderboard: 1, challenges: 1, compare: 3 }[parts[0]] ?? 2).join('/'), new URLSearchParams(parts[0] === 'leaderboard' ? Object.entries(say).filter(([, v]) => v) : [])];
 };
 
@@ -149,6 +144,7 @@ function year(y) {
 
 const TEXTS = {
   feed: ['Feed', 'New top plays, first places and milestones from Nordic players, and newly ranked maps.'],
+  stats: ['Stats', 'What the Nordic countries play, and when their top plays were set.'],
   events: ['Events', 'The yearly vote, the World Cup, tournaments and speedmapping.'],
   'events/worldcup': ['World Cup', 'The Nordic teams in the osu!catch World Cup.'],
   'events/tournaments': ['Tournaments', 'Tournaments to join, and the results of the Nordic cups.'],

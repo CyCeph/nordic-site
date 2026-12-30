@@ -11,6 +11,7 @@ import { starKey } from '../site/mods.js';
 import { traitScales } from '../site/traits.js';
 import { updateYears } from './year.mjs';
 import { savePlayed } from './played.mjs';
+import { statsOf, totalsOf } from './stats.mjs';
 
 const COUNTRIES = Object.keys(countries);
 const DATA = new URL('../site/data/', import.meta.url);
@@ -439,6 +440,15 @@ async function main() {
     try { await updateYears(now, { people: everyone(players, byScore, rest), plays, maps: allMaps, global: firsts, weeks: weekly.weeks, checked: new Set([...players.filter(p => p.tracked).map(p => p.id), ...joined]), off: (off ?? []).filter(id => !withPlays.has(id)) }); }
     catch (e) { console.error('Could not work out the year:', e.message); process.exitCode = 1; } // its page keeps the numbers it had
   }
+
+  // The Stats page. Its totals need everyone's figures, so they stay as they were when only some countries are refreshed or the database doesn't answer
+  let { totals } = await load('stats.json', {});
+  if (!only.length && token) {
+    try { totals = await totalsOf(listed, extra); }
+    catch (e) { console.log('::warning::Keeping the old totals on the Stats page:', e.message); }
+  }
+  try { await save('stats.json', statsOf({ scores: [...best, ...moreBest], maps: allMaps, people: [...players, ...rest], totals })); }
+  catch (e) { console.error('Could not work out the stats:', e.message); process.exitCode = 1; } // the page keeps the numbers it had
 
   await save('nordic.json', { updated: now.toISOString(), listed: listed.length, counts: { ...seen }, traits, players, gains, byScore, ranked, recent: lastWeek(best, maps, now), known: mapSteps(maps) });
   await save('best.json', { scores: best, maps, stars });
