@@ -20,6 +20,9 @@ export const countries = { NO: 'Norway', SE: 'Sweden', FI: 'Finland', DK: 'Denma
 export const weekLevels = week => week < '2026-W53' ? { easy: [0, 4.5], medium: [4.5, 6.2], hard: [6.2, 99] } : { easy: [0, 3], medium: [3, 6], hard: [6, 99] };
 export const levelName = (week, level) => { const [lo, hi] = weekLevels(week)[level]; return !lo ? `Under ${hi} stars` : hi === 99 ? `${lo} stars and up` : `${lo} to ${hi} stars`; };
 
+// The first year with a page of its own (/year/2027). The daily stats start just before it
+export const firstYear = 2027;
+
 // osu! ids. The owner can do everything, and gives admins, organizers and moderators their roles on the Admin page. CyCeph
 export const owners = [4586304];
 

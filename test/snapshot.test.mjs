@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { readGains, snapshotRows, writeSnapshot } from '../tools/snapshot.mjs';
+import { everyone, readGains, snapshotRows, writeSnapshot } from '../tools/snapshot.mjs';
 import { turso } from './turso.mjs';
 
 const players = [
@@ -14,6 +14,11 @@ test('rows use osu! figures, and mark players off the ranking as inactive', () =
   const [a, q] = snapshotRows(players, extra, '2027-01-01');
   assert.deepEqual(a, ['2027-01-01', 1, 'Active', 'NO', 9000.4, 12, 1, 99.12, 51, 3600, 1e6, 5e9, 0]);
   assert.deepEqual(q, ['2027-01-01', 2, 'Quiet', 'SE', 4000, null, null, 98, 10, null, null, null, 1]);
+});
+
+test('everyone on the leaderboard gets one row, also below the top 50', () => {
+  const [a, b, low] = [{ id: 1, name: 'pp list' }, { id: 2, name: 'score list' }, { id: 3, name: 'below the top 50' }];
+  assert.deepEqual(everyone([a], [{ id: 1, name: 'again' }, b], [{ id: 2, name: 'again' }, low]), [a, b, low]);
 });
 
 test('does nothing without Turso settings', async () => {

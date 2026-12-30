@@ -60,6 +60,8 @@ test('each way to sort the leaderboard has its own embed, for every country too'
     if (card) assert.ok(card.rows.length <= 5 && card.rows.every(r => c === '' || c === 'top100' || r.country === c), `${by} ${c}`);
   }
   assert.equal(seen.size, 6 * 11 + 1 + 2); // Top 100 by country, and two that are added up instead
+  const versus = (await about('/countries')).card.rows;
+  assert.ok(versus.length === 5 && new Set(versus.map(r => r.country)).size === 5 && versus.every(r => /^[\d\s\u2060\u00a0\u202f]+$/.test(r.value)), JSON.stringify(versus));
   assert.equal((await about('/leaderboard', q({ by: 'gains' }))).title, 'Most pp gained');
   assert.equal((await about('/leaderboard', q({ by: 'constructor', country: '__proto__' }))).title, 'Top Nordic players');
 });
@@ -69,6 +71,7 @@ test('a picture is a PNG of the right size, also without anything from osu!, and
     const out = await draw((await about(path)).card);
     assert.ok(png(out.png) && !out.whole, path);
   }
+  assert.ok(png((await draw((await about('/countries')).card)).png)); // only flags
   assert.ok(png((await draw({ kind: 'vote', title: 'Vote for the top 10 Nordic players of 2026', sub: 'Open until Sunday 10 January' })).png));
 });
 test('a broken picture from osu! doesn’t take the embed with it', async () => {

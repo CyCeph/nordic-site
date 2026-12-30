@@ -44,6 +44,7 @@ test('leaving sticks, also after signing in again', async () => {
   assert.equal((await visit(left.headers.get('set-cookie').split(';')[0])).user.listed, false);
   assert.equal((await visit(user(5))).user.listed, false);
   assert.deepEqual(await list(), []);
+  assert.deepEqual(await (await fetch(`${base}/api/members`, { headers: { Authorization: `Bearer ${membersKey('t')}` } })).json(), { members: [], off: [5] }); // so a finished year leaves them out too
   assert.equal((await post(user(5), true)).status, 200);
   assert.deepEqual(await list(), [5]);
   assert.equal((await post('', true)).status, 401);

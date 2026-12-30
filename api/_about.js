@@ -1,7 +1,7 @@
 // What each page is about, for the embed Discord shows with a link: { title, text, card }. card is what api/_card.js draws the picture from.
 // The leaderboards follow the same rules as the ones in site/app.js, so an embed never shows another order than the page.
 import { readFile } from 'node:fs/promises';
-import { byPp, countries, cupSlug, lastDay, remembered, tournamentsPast } from '../site/events.js';
+import { byPp, countries, cupSlug, firstYear, lastDay, remembered, tournamentsPast } from '../site/events.js';
 import { on, query as ask, settings, site } from './_events.js';
 
 export const read = name => readFile(new URL(`../site/${name}`, import.meta.url), 'utf8');
@@ -120,6 +120,18 @@ async function votes() {
   return { title, text: 'Sign in with osu! and pick your ten.', card: { kind: 'vote', title, sub: `Open until ${day(open.value, { weekday: 'long' })}` } };
 }
 
+async function lands() {
+  const teams = [...Map.groupBy((await everyone()).ranked, p => p.country)].map(([country, list]) => ({ country, x: list.slice(0, 10).reduce((a, p) => a + p.pp, 0) })).sort((a, b) => b.x - a.x);
+  return { title: 'Country against country', text: 'The pp of the 10 best osu!catch players in each Nordic country, added up.',
+    card: teams.length && { kind: 'list', title: 'Country against country', sub: 'Top 10 players, combined pp', rows: teams.slice(0, 5).map(t => ({ country: t.country, name: countries[t.country], value: n(t.x), unit: 'pp' })) } };
+}
+
+// The same years as yearIn in site/app.js
+function year(y) {
+  const last = Math.max(firstYear, new Date().getUTCFullYear()), at = y === undefined ? last : /^\d{4}$/.test(y) && y >= firstYear && y <= last ? +y : null;
+  return at && { title: `The year ${at}`, text: `What every Nordic osu!catch player did in ${at}.` };
+}
+
 const TEXTS = {
   feed: ['Feed', 'New top plays, first places and milestones from Nordic players, and newly ranked maps.'],
   events: ['Events', 'The yearly vote, the World Cup, tournaments and speedmapping.'],
@@ -142,6 +154,8 @@ export async function about(path, q = new URLSearchParams()) {
     case 'map': return map(a);
     case 'challenges': return challenges();
     case 'cup': return cup(a);
+    case 'year': return year(a);
+    case 'countries': return lands();
   }
   if (name === 'events' && a === 'votes') return votes();
   const said = [parts.join('/'), name].find(k => Object.hasOwn(TEXTS, k ?? ''));

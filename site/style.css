@@ -168,6 +168,107 @@ tbody tr.me { background: var(--you); }
 .who a:hover { text-decoration: underline; }
 .who > img { width: 2.25rem; height: 2.25rem; border-radius: 50%; background: var(--line); flex: none; object-fit: cover; }
 .up { color: var(--action); }
+/* a line under the name */
+.who:has(> .small) { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 .75rem; }
+.who:has(> .small) > img { grid-row: 1 / 3; }
+.who:has(> .small) > a { padding-block: .25rem 0; align-self: end; }
+.who > .small { overflow-wrap: anywhere; padding-bottom: .25rem; }
+.who > .small a { padding: 0; font-weight: 400; color: inherit; text-decoration: underline; text-decoration-color: var(--line); }
+
+/* a whole year */
+.facts.totals { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 1.5rem; }
+@media (min-width: 761px) { .year .r { padding-left: .5rem; } .year .r:not(:last-child) { padding-right: .5rem; } }
+.covers { margin-top: .75rem; }
+/* sorted by its column names where every column fits, else by a button each */
+.sorts { margin-block: 1rem; }
+@media (max-width: 760px) { .sorts { margin-block: .75rem; } }
+@media (min-width: 621px) and (max-width: 760px) { .sorts, .board + .tools .chips { flex: 1 0 100%; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -4px; padding: 4px; } .sorts .chip, .board + .tools .chip { flex: none; } } /* swiped sideways, as on phones */
+@media (max-width: 760px) { .chips.sorts, .board + .tools .chips { padding-right: 3rem; mask-image: linear-gradient(90deg, #000 calc(100% - 3rem), transparent); } } /* fades out where there is more to swipe to; at the end only the padding fades */
+@media (min-width: 621px) and (max-width: 911px) { .board + .tools input { width: 100%; } } /* on its own line */
+.year th a { display: none; }
+@media (min-width: 761px) and (max-width: 1071px) { .sorts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); } .sorts .chip { padding-inline: .25rem; font-size: .875rem; white-space: nowrap; } }
+@media (min-width: 1072px) {
+  .sorts, .year th a + span { display: none; }
+  .year { table-layout: fixed; } /* the columns stay put when you sort */
+  .year th:first-child { width: 3rem; }
+  .year :is(th, td):nth-child(2) { padding-right: 0; }
+  .year th.r:nth-child(n) { padding: 0; }
+  .year th.r { width: 5.5rem; }
+  .year th.r:is(:nth-child(3), :nth-child(7), :nth-child(10)) { width: 6rem; }
+  .year th.r:nth-child(4) { width: 5.75rem; }
+  .year th.r:nth-child(5) { width: 4.25rem; }
+  .year th.r:nth-child(6) { width: 5rem; }
+  .year th.r:nth-child(8) { width: 4.75rem; }
+  .year th.r:nth-child(11) { width: 3.875rem; }
+  .year th a { display: flex; align-items: center; justify-content: flex-end; gap: .35rem; padding: .75rem .5rem; color: inherit; text-decoration: none; }
+  .year th:last-child a { padding-right: 1rem; }
+  .year th a:hover { color: var(--ink); background: var(--hover); }
+  .year th a[aria-current] { color: var(--action); }
+  .year th .caret { flex: none; }
+  .totals:has(+ .sorts) { margin-bottom: 1.5rem; }
+}
+
+/* the leaderboard's tabs, with the flags at the end of their line */
+.board { display: flex; justify-content: space-between; gap: 0 1rem; border-bottom: 1px solid var(--line); }
+.tabs, .flags { display: flex; }
+.tabs { gap: 1.5rem; }
+.tabs a, .flags a { display: flex; align-items: center; justify-content: center; min-height: 2.75rem; margin-bottom: -1px; border-bottom: 3px solid transparent; font-weight: 600; color: var(--soft); text-decoration: none; white-space: nowrap; }
+.tabs a { font-size: 1.0625rem; }
+:is(.tabs, .flags) a:hover { color: var(--ink); border-color: var(--line); }
+:is(.tabs, .flags) a[aria-current=page] { color: var(--ink); border-color: var(--action); }
+.flags { gap: 1rem; }
+.flags a { position: relative; min-width: 1.5rem; }
+.flags a::after { content: ''; position: absolute; inset: 0 -.5rem; } /* a bigger place to click than the flag */
+.flags a:first-child { min-width: 0; }
+.flags .flag { margin: 0; vertical-align: 0; filter: drop-shadow(0 0 1px var(--soft)); } /* white flags have an edge on a light page */
+.board + .tools { margin-top: 1rem; }
+@media (min-width: 761px) { .board + .tools .chips { flex: none; flex-wrap: nowrap; min-width: 0; } } /* the search goes below when it doesn't fit beside them */
+.board + .totals { margin-top: 0; border-top: 0; }
+.title a { color: inherit; }
+@media (max-width: 760px) {
+  .board { display: block; border: 0; }
+  .tabs { gap: clamp(1rem, 6vw, 1.5rem); border-bottom: 1px solid var(--line); }
+  .tabs a { font-size: 1rem; }
+  .flags { gap: 0; justify-content: space-between; margin-top: .5rem; }
+  .flags a::after { inset: 0 -.25rem; }
+  .board + .tools { margin-top: .5rem; }
+}
+
+/* the countries against each other */
+.board + section { margin-top: 1.75rem; }
+.poles ol, .lands ul { margin: 0; padding: 0; list-style: none; }
+.poles ol { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-top: 1.25rem; }
+.poles a { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; color: var(--ink); text-decoration: none; }
+.poles .num { line-height: 1.25; margin-bottom: .4rem; white-space: nowrap; }
+.poles .pole { display: block; width: 62%; height: max(2px, calc(var(--share) * 16rem)); border-radius: 6px 6px 0 0; overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
+.poles svg { display: block; width: 100%; height: 100%; }
+.poles .foot { display: flex; align-items: center; justify-content: center; gap: .4rem; width: 100%; padding-top: .6rem; border-top: 1px solid var(--line); font-size: .9375rem; font-weight: 600; white-space: nowrap; }
+.poles a:hover .foot { text-decoration: underline; }
+.poles .foot .flag { margin: 0; }
+@media (max-width: 999px) { .poles .foot .opt { display: none; } } /* no room for the names */
+.lands .land { display: flex; align-items: center; gap: .5rem; font-weight: 600; color: var(--ink); text-decoration: none; }
+.lands .land:hover { text-decoration: underline; }
+.lands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 2.5rem; }
+.lands section:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.lands section { margin: 0; padding: 1rem; background: var(--panel); border-radius: 10px; }
+.lands ul { display: grid; grid-template-columns: 8.25rem minmax(0, 1fr) 4.75rem; gap: .25rem .75rem; margin-top: .75rem; }
+.lands li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; min-height: 1.75rem; font-size: .9375rem; }
+.lands .num { text-align: right; }
+.lands .bar i { min-width: 2px; }
+@media (max-width: 760px) {
+  .lands { grid-template-columns: minmax(0, 1fr); }
+  .poles ol { margin-top: 1rem; }
+  .poles .num { font-size: .8125rem; }
+  .poles .num .ph { margin: 0; }
+  .poles .pole { width: 84%; height: max(2px, calc(var(--share) * 9rem)); border-radius: 4px 4px 0 0; }
+}
+.race:has(.who > .small) { margin-top: 1.25rem; }
+.race .who > .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* one line here too */
+.race .who > .small:has(a) { display: flex; gap: .3em; } /* a long title is cut off, never the mods */
+.race:has(.who > .small) li { min-height: 4.25rem; } /* also those without that line */
+.race .who > .small a { overflow: hidden; text-overflow: ellipsis; }
+#rows + section { margin-top: 3.5rem; }
+.race .none { border-block: 1px solid var(--line); margin-top: .6rem; padding: 1.2rem 0; }
 
 .list { list-style: none; padding: 0; background: var(--panel); border-radius: 10px; margin-top: 1rem; }
 .list > li { display: flex; align-items: center; gap: 1rem; padding: .75rem 1rem; border-bottom: 1px solid var(--line); }
@@ -389,7 +490,9 @@ footer p { flex: 1 1 24rem; }
 }
 /* tables drop their extra columns before they get wider than the page */
 @media (min-width: 761px) and (max-width: 860px) { th, td { padding-inline: .625rem; } .tools + .you { padding-inline: calc(.625rem - 1px); } } /* every column just fits */
+@media (min-width: 761px) and (max-width: 999px) { .year :is(.y-tops, .y-weekly, .y-cups) { display: none; } }
 @media (max-width: 760px) {
+  .facts.totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   table .opt { display: none; }
   table .ph { display: inline; margin-left: .4rem; }
   table p.ph { display: block; margin: .15rem 0 0; overflow-wrap: anywhere; }
@@ -607,6 +710,17 @@ h4 { margin: 0; font-size: 1rem; font-weight: 700; }
   .ballot .plain { margin: 0; padding: 0; text-decoration: none; }
   .ballot .word { font-size: 0; }
   .ballot .word::before { content: "×"; font-size: 1.5rem; line-height: 1; }
+}
+@media (max-width: 620px) {
+  /* with a year: the line gets a row of its own, under the buttons too */
+  .ballot li:has(.who > .small) { grid-template-columns: 2.25rem auto minmax(0, 1fr) auto; }
+  .ballot .who:has(> .small) { display: contents; }
+  .ballot .who:has(> .small) > * { font-size: .9375rem; }
+  .ballot .who:has(> .small) > img { grid-area: 1 / 2 / 3; top: 0; align-self: center; margin-right: .15rem; }
+  .ballot .who:has(> .small) > a { grid-area: 1 / 3; }
+  .ballot .who > .small { grid-area: 3 / 3 / 4 / -1; padding: 0 0 .2rem; font-size: .875rem; }
+  .ballot .who:has(> .small) ~ .worth { grid-area: 2 / 3; margin: 0; }
+  .ballot .who:has(> .small) ~ .moves { grid-column: 4; }
 }
 @media (max-width: 380px) { .ballot .who > img { display: none; } .ballot .worth { margin-left: 0; } } /* the name needs the room */
 #pick-form { margin-top: 1rem; max-width: 24rem; }

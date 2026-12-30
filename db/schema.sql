@@ -55,3 +55,7 @@ CREATE TABLE daily_stats (
   PRIMARY KEY (day, user_id)
 );
 CREATE INDEX idx_daily_stats_user ON daily_stats (user_id, day);
+
+-- Every passed play the refresh sees, for a look back at the year (tools/played.mjs, which also makes these two tables).
+CREATE TABLE played (user_id INTEGER NOT NULL, at TEXT NOT NULL, map INTEGER NOT NULL, mods TEXT NOT NULL, PRIMARY KEY (user_id, at)) WITHOUT ROWID;
+CREATE TABLE played_maps (map INTEGER PRIMARY KEY, mapset INTEGER, title TEXT, artist TEXT, mapper TEXT, len INTEGER);

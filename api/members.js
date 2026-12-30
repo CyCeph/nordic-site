@@ -1,5 +1,5 @@
 // Nordic players who signed in get their top plays on the site, also below the top 100 of their country. Everyone else is saved in guests, only to see who uses the site.
-// GET, signed with the osu! secret: the osu! ids, for tools/update.mjs. POST { on: true|false }: join or leave, for yourself.
+// GET, signed with the osu! secret: the osu! ids, and off: those who asked us to leave their plays out, for tools/update.mjs. POST { on: true|false }: join or leave, for yourself.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { cookie, json, open, seal, setCookie } from './_session.js';
 import { NORDIC, body, on, query } from './_events.js';
@@ -28,7 +28,8 @@ export default async function handler(req, res) {
   try {
     if (req.method === 'GET') {
       if (!signed(req)) return json(res, 403, { error: 'Not for visitors' });
-      return json(res, 200, { members: (await query([['SELECT user_id FROM members WHERE listed = 1 ORDER BY user_id']]))[0].map(r => r.user_id) });
+      const [rows] = await query([['SELECT user_id, listed FROM members ORDER BY user_id']]), ids = on => rows.filter(r => !!r.listed === on).map(r => r.user_id);
+      return json(res, 200, { members: ids(true), off: ids(false) });
     }
     if (req.method !== 'POST') return json(res, 405, { error: 'Use GET or POST' });
     const me = open(cookie(req, 'session'));
