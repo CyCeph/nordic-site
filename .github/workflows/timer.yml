@@ -1,0 +1,15 @@
+name: Start the refresh when it is due
+on:
+  schedule: [{ cron: '4,19,34,49 * * * *' }] # not on the hour, when GitHub is busiest. The times of the refresh itself are in tools/due.mjs
+  workflow_dispatch:
+permissions: { actions: write, contents: read } # to start update.yml. It gets none of the osu!, Turso or Discord secrets
+concurrency: timer
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with: { sparse-checkout: tools }
+      - run: node tools/due.mjs
+        env: { GITHUB_TOKEN: '${{ github.token }}' }
