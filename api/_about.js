@@ -1,0 +1,149 @@
+// What each page is about, for the embed Discord shows with a link: { title, text, card }. card is what api/_card.js draws the picture from.
+// The leaderboards follow the same rules as the ones in site/app.js, so an embed never shows another order than the page.
+import { readFile } from 'node:fs/promises';
+import { byPp, countries, cupSlug, lastDay, remembered, tournamentsPast } from '../site/events.js';
+import { on, query as ask, settings, site } from './_events.js';
+
+export const read = name => readFile(new URL(`../site/${name}`, import.meta.url), 'utf8');
+const kept = {}; // a file is read once per server; a data refresh starts new ones
+const load = name => kept[name] ??= read(`data/${name}.json`).then(JSON.parse).catch(e => { delete kept[name]; throw e; });
+
+const n = x => Math.round(x).toLocaleString('en-US').replace(/,/g, ' ');
+const short = x => x >= 1e9 ? `${x < 1e10 ? (x / 1e9).toFixed(1) : n(x / 1e9)} bn` : x >= 1e6 ? `${n(x / 1e6)} m` : n(x);
+const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+const inCountry = c => (c === 'FO' ? 'the ' : '') + countries[c];
+const day = (d, how) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'Europe/Oslo', ...how }).replace(',', '');
+const asOf = async () => `s of ${day((await load('nordic')).updated)}`;
+const known = (list, x) => list.includes(x) ? x : null;
+const ID = /^[1-9]\d*$/;
+
+// Everyone on the site: nordic.json has the best 50 per country, players.json the others (the order of its fields: pack in tools/update.mjs)
+let people; // kept like the files
+const everyone = () => people ??= Promise.all([load('nordic'), load('players')]).then(([a, b]) => {
+  const all = [...a.players, ...b.players.map(([id, name, country, rank, nordic, pp, acc, plays, , firsts, inactive]) => ({ id, name, country, rank, nordic, pp, acc, plays, firsts, inactive: !!inactive }))];
+  return { by: new Map(all.map(p => [p.id, p])), ranked: all.filter(p => p.nordic != null).sort((a, b) => a.nordic - b.nordic) };
+}).catch(e => { people = null; throw e; });
+const saved = async () => (await Promise.all([load('best'), load('plays')])).flatMap(f => f.scores); // [player, map, pp, …]
+const face = p => ({ id: p.id, name: p.name, ...p.country && { country: p.country }, ...p.inactive && { faded: true }, ...Object.hasOwn(remembered, p.id) && { heart: true } });
+
+// ---------- leaderboards. each: everyone in it with a number. say: the number, in the picture
+const SORTS = {
+  pp: { title: 'Top Nordic players', there: 'Top players', text: 'The most pp', sub: async () => `By pp, a${await asOf()}`, unit: 'pp', say: n, each: async () => (await everyone()).ranked.map(p => ({ p, x: p.pp })) },
+  gains: { title: 'Most pp gained', text: 'Who gained the most pp', unit: 'pp', say: x => `+${n(x)}`, sum: true,
+    sub: async () => {
+      const { gains, updated } = await load('nordic'), since = gains?.map(g => g[4]).sort()[0];
+      return !since ? '' : Math.round((new Date(updated) - new Date(since)) / 864e5 - 30.5) === 0 ? 'In the last 30 days' : `Since ${day(since)}`;
+    },
+    each: async () => {
+      const { gains = [] } = await load('nordic'), { by } = await everyone(), since = gains.map(g => g[4]).sort()[0];
+      return gains.map(([id, name, country, x, from]) => ({ p: by.get(id) ?? { id, name, country }, x, ...from > since && { note: `since ${day(from, { month: 'short' })}` } }));
+    } },
+  best: { title: 'Best plays', text: 'The best single play of each player', sub: () => 'Each player’s highest pp play', unit: 'pp', say: n,
+    each: async () => {
+      const top = new Map();
+      for (const [uid, , pp] of await saved()) if (!(top.get(uid) >= pp)) top.set(uid, pp);
+      return (await everyone()).ranked.filter(p => top.has(p.id)).map(p => ({ p, x: top.get(p.id) }));
+    } },
+  firsts: { title: 'Most global #1s', text: 'Who has the most global first places', sub: () => 'First places on osu!’s own leaderboards', unit: '', say: n, sum: true, each: async () => (await everyone()).ranked.filter(p => p.firsts).map(p => ({ p, x: p.firsts })) },
+  score: { title: 'Most ranked score', text: 'Who has the most ranked score', sub: async () => `A${await asOf()}`, unit: '', say: short,
+    each: async () => { const { by } = await everyone(); return ((await load('nordic')).byScore ?? []).map(p => ({ p: { ...p, inactive: by.get(p.id)?.inactive }, x: p.score })); } },
+  plays: { title: 'Highest play count', text: 'Who has played the most', sub: async () => `A${await asOf()}`, unit: 'plays', say: n, each: async () => (await everyone()).ranked.map(p => ({ p, x: p.plays })) },
+};
+async function leaderboard(q) {
+  let by = known(Object.keys(SORTS), q.get('by')) ?? 'pp';
+  if (by === 'firsts' && (await now()).feedOff.includes('global')) by = 'pp'; // an admin turned them off
+  const c = known(['top100', ...Object.keys(countries)], q.get('country')), sort = SORTS[by], order = (await sort.each()).sort((a, b) => b.x - a.x), sub = await sort.sub();
+  if (c === 'top100') {
+    const top = order.slice(0, 100), teams = Object.keys(countries).map(c => { const l = top.filter(r => r.p.country === c); return { c, l, x: sort.sum ? l.reduce((a, r) => a + r.x, 0) : l.length, at: top.indexOf(l[0]) }; }).filter(t => t.l.length).sort((a, b) => b.x - a.x || a.at - b.at);
+    return { title: sort.sum ? `${sort.title}, by country` : 'Top 100 by country', text: sort.sum ? 'Added up from the 100 best Nordic players.' : 'How the 100 best Nordic players are split between the countries.',
+      card: teams.length && { kind: 'list', title: sort.sum ? `${sort.title} by country` : 'Top 100 by country', sub, rows: teams.slice(0, 5).map(t => ({ country: t.c, name: countries[t.c], value: sort.sum ? sort.say(t.x) : `${t.l.length}`, unit: sort.sum ? sort.unit : t.l.length === 1 ? 'player' : 'players' })) } };
+  }
+  const top = order.filter(r => !c || r.p.country === c).slice(0, 5), title = c ? `${sort.there ?? sort.title} in ${inCountry(c)}` : sort.title;
+  return { title, text: `${sort.text}${c ? ` in ${inCountry(c)}` : ' in the Nordics'}${by === 'gains' && sub ? ` ${sub[0].toLowerCase()}${sub.slice(1)}` : ''}.`,
+    card: top.length && { kind: 'list', title, sub, plant: c, rows: top.map(r => ({ ...face(r.p), value: sort.say(r.x), unit: r.note ?? sort.unit })) } };
+}
+
+// The one address of a page's picture, so there aren't endless others to draw
+export const plainPath = (path, q) => {
+  const parts = path.split('/').filter(Boolean), say = { by: known(Object.keys(SORTS), q.get('by')), country: known(['top100', ...Object.keys(countries)], q.get('country')) };
+  return ['/' + parts.slice(0, { leaderboard: 1, challenges: 1, compare: 3 }[parts[0]] ?? 2).join('/'), new URLSearchParams(parts[0] === 'leaderboard' ? Object.entries(say).filter(([, v]) => v) : [])];
+};
+
+// ---------- the other pages
+// What admins set on the site: swapped weekly maps, hidden parts of the Feed, and when the yearly vote closes
+async function rows() { return on() ? (await ask([settings]))[0] : []; }
+const now = async () => site(await rows());
+
+async function player(id) {
+  const p = ID.test(id) && (await everyone()).by.get(+id);
+  if (!p) return null;
+  const facts = [p.nordic && [`#${n(p.nordic)}`, 'in the Nordics'], p.rank && [`#${n(p.rank)}`, `in ${inCountry(p.country)}`], [n(p.pp), 'pp'], [`${p.acc.toFixed(2)}%`, 'accuracy']].filter(Boolean), ranks = facts.filter(f => f[0][0] === '#').map(f => f.join(' ')).join(', ');
+  return { title: p.name, text: `${ranks ? `${ranks}. ` : ''}${n(p.pp)} pp, ${p.acc.toFixed(2)}% accuracy.`, card: { kind: 'player', ...face(p), faded: undefined, place: countries[p.country], facts } };
+}
+async function compare(a, b) {
+  if (!ID.test(a) || !ID.test(b)) return null;
+  const { by } = await everyone(), p = by.get(+a), r = by.get(+b);
+  if (!p || !r) return null;
+  const all = await saved(), of = x => new Map(all.filter(s => s[0] === x.id).map(s => [s[1], s[2]])), [mine, theirs] = [of(p), of(r)], both = [...mine].filter(([m]) => theirs.has(m));
+  const ahead = both.filter(([m, pp]) => pp > theirs.get(m)).length, behind = both.filter(([m, pp]) => pp < theirs.get(m)).length;
+  return { title: `${p.name} vs ${r.name}`, text: `${n(p.pp)} pp against ${n(r.pp)} pp.${both.length ? ` ${both.length} ${both.length === 1 ? 'map' : 'maps'} in both top 100s.` : ''}`,
+    card: { kind: 'versus', sides: [[p, ahead], [r, behind]].map(([x, won]) => ({ ...face(x), faded: undefined, pp: `${n(x.pp)} pp`, ...both.length && { won: `ahead on ${won}` } })), shared: both.length ? `${both.length} ${both.length === 1 ? 'map' : 'maps'} in both top 100s` : '' } };
+}
+async function map(id) {
+  if (!ID.test(id)) return null;
+  const weeks = Object.values((await load('weekly')).weeks), files = await Promise.all([load('best'), load('plays')]), m = files.map(f => f.maps[id]).find(Boolean) ?? weeks.map(w => w.maps[id]).find(Boolean);
+  if (!m) return null;
+  const { by } = await everyone(), best = (await saved()).filter(s => s[1] === +id && by.has(s[0])).sort((a, b) => b[2] - a[2])[0], p = best && by.get(best[0]);
+  return { title: `${m.artist} – ${m.title}`, text: `${m.sr.toFixed(2)}★ ${m.diff}, ${clock(m.len)}, ${m.bpm} BPM, mapset by ${m.mapper}.`,
+    card: { kind: 'map', set: m.set, artist: m.artist, title: m.title, stars: m.sr.toFixed(2), diff: m.diff, ...p && { best: { ...face(p), faded: undefined, pp: `${n(best[2])} pp` } } } };
+}
+async function challenges() {
+  const { weeks } = await load('weekly'), key = Object.keys(weeks).sort().pop(), week = weeks[key], { by } = await everyone(), swaps = (await now()).weeks[key] ?? {};
+  const maps = week.picks.map(({ level, map }) => {
+    const id = swaps[level]?.map ?? map, m = swaps[level]?.info ?? week.maps[id], [s] = week.scores.filter(s => s[1] === id && by.has(s[0])).sort(byPp);
+    return { level, set: m.set, title: m.title, stars: m.sr.toFixed(2), ...s && { leader: { ...face(by.get(s[0])), faded: undefined } } };
+  });
+  return { title: 'This week’s maps', text: 'One easy, one medium and one hard. Most pp wins each map.', card: { kind: 'week', title: 'This week’s maps', sub: `Pass them by ${lastDay(key)}`, maps } };
+}
+function cup(slug) {
+  const t = tournamentsPast.find(t => slug && cupSlug(t) === slug);
+  if (!t) return null;
+  const teams = t.top.map(x => x.players ?? [x]);
+  return { title: t.name, text: `${t.year}. Won by ${teams[0].map(u => u[1]).join(', ')}. See the mappools and results.`,
+    card: { kind: 'list', title: t.name, sub: `${t.year}${t.note ? `, ${t.note}` : ''}`, rows: teams.map(l => ({ ids: l.map(u => u[0]), name: l.map(u => u[1]).join(', ') })) } };
+}
+// The yearly vote while it's open. Never anything about who is ahead
+async function votes() {
+  const open = (await rows()).filter(r => r.key.startsWith('topvote:') && r.value > new Date().toISOString()).sort((a, b) => a.key < b.key ? 1 : -1)[0];
+  if (!open) return { title: 'Top players by vote', text: 'The Nordic players the community voted for, year by year.' };
+  const title = `Vote for the top 10 Nordic players of ${open.key.slice(8)}`;
+  return { title, text: 'Sign in with osu! and pick your ten.', card: { kind: 'vote', title, sub: `Open until ${day(open.value, { weekday: 'long' })}` } };
+}
+
+const TEXTS = {
+  feed: ['Feed', 'New top plays, first places and milestones from Nordic players, and newly ranked maps.'],
+  events: ['Events', 'The yearly vote, the World Cup, tournaments and speedmapping.'],
+  'events/worldcup': ['World Cup', 'The Nordic teams in the osu!catch World Cup.'],
+  'events/tournaments': ['Tournaments', 'Tournaments to join, and the results of the Nordic cups.'],
+  'events/speedmapping': ['Speedmapping', 'Suggest songs, vote, and see the maps from earlier rounds.'],
+  discords: ['Discords', 'Discord servers for osu!catch players in the Nordic countries.'],
+  feedback: ['Feedback', 'Something wrong, or an idea for the site? Tell us here.'],
+  admin: ['Admin'],
+};
+TEXTS.community = TEXTS.feed; TEXTS.tournaments = TEXTS['events/tournaments']; // the pages' old names
+
+// null when there's no such page
+export async function about(path, q = new URLSearchParams()) {
+  const parts = path.split('/').filter(Boolean), [name, a, b] = parts;
+  switch (name) {
+    case 'leaderboard': return leaderboard(q);
+    case 'player': return player(a);
+    case 'compare': return compare(a, b);
+    case 'map': return map(a);
+    case 'challenges': return challenges();
+    case 'cup': return cup(a);
+  }
+  if (name === 'events' && a === 'votes') return votes();
+  const said = [parts.join('/'), name].find(k => Object.hasOwn(TEXTS, k ?? ''));
+  return said ? { title: TEXTS[said][0], text: TEXTS[said][1] } : null;
+}

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { due, lastDay, rankedPosts, reminderPost, send, weeklyPost } from '../tools/discord.mjs';
+import { due, rankedPosts, reminderPost, send, weeklyPost } from '../tools/discord.mjs';
+import { lastDay } from '../site/events.js';
 import { isoWeek } from '../tools/update.mjs';
 
 const map = (title, more) => ({ set: 1, title, artist: 'A', diff: 'Rain', mapper: 'M_m', sr: 4.4, len: 125, bpm: 200, ...more });

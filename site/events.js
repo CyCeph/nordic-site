@@ -67,6 +67,14 @@ export const past = [
   ] },
 ];
 
+// '2026-W53' -> 'Sunday 3 January', the last day of that week. 4 January is always in week 1
+export const lastDay = key => {
+  const d = new Date(Date.UTC(+key.slice(0, 4), 0, 4));
+  d.setUTCDate(d.getUTCDate() - (d.getUTCDay() || 7) + 7 * +key.slice(6));
+  const part = o => d.toLocaleDateString('en-GB', { ...o, timeZone: 'UTC' });
+  return `${part({ weekday: 'long' })} ${part({ day: 'numeric', month: 'long' })}`;
+};
+
 // The order on a weekly map, for scores as they are saved ([player, map, pp, accuracy, combo, misses, mods, date, grade]): most pp first, and whoever got it first when that's equal
 export const byPp = (a, b) => b[2] - a[2] || (a[7] < b[7] ? -1 : a[7] > b[7] ? 1 : 0);
 

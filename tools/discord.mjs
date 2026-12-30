@@ -6,7 +6,7 @@
 // What went out is remembered in site/data/posted.json, so nothing is posted twice.
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { byPp } from '../site/events.js';
+import { byPp, lastDay } from '../site/events.js';
 import { isoWeek } from './update.mjs';
 
 const DATA = new URL('../site/data/', import.meta.url), SITE = 'https://ctbnordic.com', DAY = 864e5;
@@ -18,13 +18,6 @@ const LEVELS = { easy: ['Easy', 0x4f8a3c], medium: ['Medium', 0xe08a1e], hard: [
 const plain = s => String(s).replace(/[\\*_~`|<>[\]#]/g, '\\$&'); // names and titles, so [ Mack ] or Himegoto*Crisisters stay as they are
 const people = n => n === 1 ? '1 person has' : `${n} people have`;
 const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-// '2026-W53' -> 'Sunday 3 January', the last day of that week. 4 January is always in week 1
-export const lastDay = key => {
-  const d = new Date(Date.UTC(+key.slice(0, 4), 0, 4));
-  d.setUTCDate(d.getUTCDate() - (d.getUTCDay() || 7) + 7 * +key.slice(6));
-  const part = o => d.toLocaleDateString('en-GB', { ...o, timeZone: 'UTC' });
-  return `${part({ weekday: 'long' })} ${part({ day: 'numeric', month: 'long' })}`;
-};
 const message = m => ({ ...m, allowed_mentions: { parse: [] } }); // never pings anyone
 
 // who: osu! id -> { name, country }. swaps: weekly maps an admin changed on the website

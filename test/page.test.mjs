@@ -3,7 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import page, { about, fill } from '../api/page.js';
+import page, { fill, pictureOf } from '../api/page.js';
+import { about } from '../api/_about.js';
+import { draw } from '../api/_card.js';
+import { tournamentsPast, cupSlug } from '../site/events.js';
 
 const data = name => JSON.parse(readFileSync(new URL(`../site/data/${name}.json`, import.meta.url)));
 const html = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
@@ -21,10 +24,10 @@ test('a player, also one further down, a map, a weekly map, a cup and a comparis
   assert.ok(await about(`/map/${w}`));
   assert.match((await about('/cup/ndcc')).text, /Won by/);
   assert.equal((await about(`/compare/${p.id}/${r.id}`)).title, `${p.name} vs ${r.name}`);
-  assert.deepEqual(await about('/events/votes'), { title: 'Events' });
+  assert.equal((await about('/events/votes')).title, 'Top players by vote'); // no vote is open in the tests
 });
 test('what isn’t there gives a 404, still with the site', async () => {
-  for (const path of ['/player/1', '/player', '/map/x', '/map/__proto__', '/cup/nope', '/nope', '/constructor', '/compare/1/2']) {
+  for (const path of ['/player/1', '/player', '/map/x', '/map/__proto__', '/cup/nope', '/nope', '/constructor', '/compare/1/2', '/player/0012863098', '/player/1e3']) {
     const r = await fetch(base + path);
     assert.equal(r.status, 404, path);
     assert.match(await r.text(), /src="\/app\.js"/);
@@ -35,8 +38,58 @@ test('names can’t break out of the page', () => {
   assert.ok(!out.includes('<script>$&'));
   assert.ok(out.includes('<meta property="og:title" content="&quot;&gt;&lt;script&gt;$&amp;&lt;/script&gt;">'));
   assert.ok(out.includes('<meta property="og:description" content="a &quot;b&quot; $1">'));
-  assert.ok(out.includes('<meta name="twitter:card" content="summary">') && !out.includes('og:image:width'));
 });
 test('the page’s own files are asked for from the top, so they load under /player/ too', () => {
   for (const [, url] of html.matchAll(/(?:src|href)="([^"]+)"/g)) assert.match(url, /^(\/|#|https:)/, url);
+});
+
+// ---------- the pictures
+const q = s => new URLSearchParams(s), png = b => b.subarray(1, 4).toString() === 'PNG' && [b.readUInt32BE(16), b.readUInt32BE(20)].join('x') === '1200x630';
+// osu! is never asked in the tests: every picture from there fails, or is what `osu` says
+let osu = async () => { throw new Error('offline'); };
+const real = globalThis.fetch;
+test.before(() => { globalThis.fetch = (url, ...rest) => /^https:\/\/(a|assets)\.ppy\.sh\//.test(url) ? osu(url) : String(url).startsWith('http://127.0.0.1') ? real(url, ...rest) : assert.fail(`asked ${url}`); });
+test.after(() => { globalThis.fetch = real; });
+
+test('each way to sort the leaderboard has its own embed, for every country too', async () => {
+  const seen = new Set();
+  for (const by of ['pp', 'gains', 'best', 'firsts', 'score', 'plays']) for (const c of ['', 'NO', 'SE', 'FI', 'DK', 'IS', 'FO', 'GL', 'AX', 'SJ', 'BV', 'top100']) {
+    const { title, text, card } = await about('/leaderboard', q({ by, country: c }));
+    seen.add(title);
+    assert.ok(text.endsWith('.') && !/undefined|NaN/.test(title + text + JSON.stringify(card)), `${by} ${c}`);
+    if (card) assert.ok(card.rows.length <= 5 && card.rows.every(r => c === '' || c === 'top100' || r.country === c), `${by} ${c}`);
+  }
+  assert.equal(seen.size, 6 * 11 + 1 + 2); // Top 100 by country, and two that are added up instead
+  assert.equal((await about('/leaderboard', q({ by: 'gains' }))).title, 'Most pp gained');
+  assert.equal((await about('/leaderboard', q({ by: 'constructor', country: '__proto__' }))).title, 'Top Nordic players');
+});
+test('a picture is a PNG of the right size, also without anything from osu!, and then it isn’t kept', async () => {
+  const [p, r] = data('nordic').players, [id] = Object.keys(data('best').maps);
+  for (const path of ['/leaderboard', `/player/${p.id}`, `/compare/${p.id}/${r.id}`, `/map/${id}`, '/challenges', ...tournamentsPast.map(cupSlug).filter(Boolean).map(s => `/cup/${s}`)]) {
+    const out = await draw((await about(path)).card);
+    assert.ok(png(out.png) && !out.whole, path);
+  }
+  assert.ok(png((await draw({ kind: 'vote', title: 'Vote for the top 10 Nordic players of 2026', sub: 'Open until Sunday 10 January' })).png));
+});
+test('a broken picture from osu! doesn’t take the embed with it', async () => {
+  osu = async () => new Response('<html>not a picture</html>', { headers: { 'Content-Type': 'image/png' } });
+  const out = await draw((await about('/leaderboard')).card);
+  assert.ok(png(out.png) && !out.whole);
+  osu = async () => { throw new Error('offline'); };
+});
+test('the page points at its picture, and only that address is drawn', async () => {
+  const path = `/player/${data('nordic').players[0].id}`, page = await (await real(base + path)).text();
+  const url = page.match(/property="og:image" content="https:\/\/ctbnordic\.com([^"]+)"/)[1];
+  assert.equal(url, pictureOf(path, q(), (await about(path)).card));
+  const r = await real(base + url);
+  assert.equal(r.headers.get('content-type'), 'image/png');
+  assert.ok(png(Buffer.from(await r.arrayBuffer())));
+  for (const other of [`/embed${path}.png`, `/embed${path}.png?v=old`, `${url}&x=1`, url.replace('.png', '/more.png')]) {
+    const r = await real(base + other, { redirect: 'manual' });
+    assert.deepEqual([r.status, r.headers.get('location')], [302, url], other);
+  }
+  for (const none of ['/embed/feed.png', '/embed/nope.png', '/embed/player/1.png']) assert.equal((await real(base + none, { redirect: 'manual' })).headers.get('location'), '/img/share.png?2', none);
+  const sorted = (await (await real(`${base}/leaderboard?country=NO&by=gains&x=1`)).text());
+  assert.match(sorted, /og:url" content="https:\/\/ctbnordic\.com\/leaderboard\?by=gains&amp;country=NO"/);
+  assert.match(sorted, /og:image" content="https:\/\/ctbnordic\.com\/embed\/leaderboard\.png\?by=gains&amp;country=NO&amp;v=[\w-]{10}"/);
 });

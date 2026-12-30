@@ -1,74 +1,56 @@
-// Every page except the home page: site/index.html, with the title, text and picture that Discord and search engines show for that address.
+// Every page except the home page: site/index.html, with the title, text and picture that Discord and search engines show for that address (api/_about.js).
 // vercel.json sends /player/123, /feed and so on here. The page itself is drawn in the browser (site/app.js), the same for all of them.
-import { readFile } from 'node:fs/promises';
-import { countries, cupSlug, tournamentsPast } from '../site/events.js';
+// The pictures come from here too, like /embed/player/123.png?v=…: Vercel's free plan takes 12 functions, and that's how many there are.
+import { createHash } from 'node:crypto';
+import { about, plainPath, read } from './_about.js';
 
-const SITE = 'https://ctbnordic.com';
-const read = name => readFile(new URL(`../site/${name}`, import.meta.url), 'utf8');
-const kept = {}; // a file is read once per server; a data refresh starts new ones
-const load = name => kept[name] ??= read(`data/${name}.json`).then(JSON.parse).catch(e => { delete kept[name]; throw e; });
-
+const SITE = 'https://ctbnordic.com', DEFAULT = '/img/share.png?2';
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const n = x => Math.round(x).toLocaleString('en-US').replace(/,/g, ' ');
-const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-async function player(id) {
-  const p = (await load('nordic')).players.find(p => p.id === +id);
-  if (p) return p;
-  const x = (await load('players')).players.find(x => x[0] === +id); // the order of the fields: pack in tools/update.mjs
-  return x && { id: x[0], name: x[1], country: x[2], rank: x[3], nordic: x[4], pp: x[5], acc: x[6] };
-}
-async function map(id) {
-  for (const w of Object.values((await load('weekly')).weeks)) if (w.maps[id]) return w.maps[id];
-  for (const name of ['best', 'plays']) { const m = (await load(name)).maps[id]; if (m) return m; }
-}
-const TITLES = { leaderboard: 'Nordic leaderboard', challenges: 'Challenges', feed: 'Feed', community: 'Feed', events: 'Events', tournaments: 'Tournaments', discords: 'Discords', feedback: 'Feedback', admin: 'Admin' };
-
-// What to show for an address: { title, text, image, wide }, only { title } for the site's own text and picture, or null when there's no such page
-export async function about(path) {
-  const [name, a, b] = path.split('/').filter(Boolean);
-  if (name === 'player') {
-    const p = await player(a);
-    const ranks = p && [p.nordic && `#${n(p.nordic)} in the Nordics`, p.rank && `#${n(p.rank)} in ${countries[p.country]}`].filter(Boolean).join(', ');
-    return p ? { title: p.name, text: `${ranks ? `${ranks}. ` : ''}${n(p.pp)} pp, ${p.acc.toFixed(2)}% accuracy.`, image: `https://a.ppy.sh/${p.id}` } : null;
-  }
-  if (name === 'compare') {
-    const [p, r] = [await player(a), await player(b)];
-    return p && r ? { title: `${p.name} vs ${r.name}`, text: `${n(p.pp)} pp against ${n(r.pp)} pp. See the maps they share.` } : null;
-  }
-  if (name === 'map') {
-    const m = /^\d+$/.test(a) ? await map(a) : null;
-    return m ? { title: `${m.artist} – ${m.title}`, text: `${m.sr.toFixed(2)}★ ${m.diff}, ${clock(m.len)}, ${m.bpm} BPM, mapset by ${m.mapper}. See which Nordic players have it.`, image: `https://assets.ppy.sh/beatmaps/${+m.set}/covers/cover.jpg`, wide: true } : null;
-  }
-  if (name === 'cup') {
-    const t = tournamentsPast.find(t => a && cupSlug(t) === a);
-    return t ? { title: t.name, text: `${t.year}. Won by ${(t.top[0].players ?? [t.top[0]]).map(u => u[1]).join(', ')}. See the mappools and results.` } : null;
-  }
-  return Object.hasOwn(TITLES, name) ? { title: TITLES[name] } : null;
+// v changes with what is in the picture, so Discord asks for a new one when there is something new, and keeps the old one otherwise
+const LOOK = 1; // one up when the design changes
+export function pictureOf(path, q, card) {
+  const [plain, keep] = plainPath(path, q);
+  keep.set('v', createHash('sha256').update(JSON.stringify([LOOK, card])).digest('base64url').slice(0, 10));
+  return `/embed${plain}.png?${keep}`;
 }
 
-export const fill = (html, path, { title, text, image, wide }) => {
+export const fill = (html, path, { title, text, image }) => { // path: with what it is sorted by, if anything
   const put = (attr, value) => { html = html.replace(new RegExp(`(<meta ${attr} content=")[^"]*`), (_, start) => start + esc(value)); };
   html = html.replace(/<title>[^<]*/, () => `<title>${esc(title)} · Nordic Catch`);
   put('property="og:title"', title);
   put('property="og:url"', SITE + path);
   if (text) { put('name="description"', text); put('property="og:description"', text); }
-  if (image) {
-    put('property="og:image"', image); put('property="og:image:alt"', '');
-    html = html.replace(/<meta property="og:image:(width|height)"[^>]*>\n?/g, '');
-    if (!wide) put('name="twitter:card"', 'summary'); // a small square beside the text
-  }
+  if (image) { put('property="og:image"', SITE + image); put('property="og:image:alt"', `${title}. ${text}`); }
   return html;
 };
 
-export default async function handler(req, res) {
-  const path = new URL(req.url, 'http://x').pathname;
-  let html = await read('index.html'), found = {};
+async function picture(url, path, q, res) {
+  const go = (to, seconds) => { res.writeHead(302, { Location: to, 'Cache-Control': `public, max-age=0, s-maxage=${seconds}` }); res.end(); };
   try {
-    found = await about(path);
-    if (found) html = fill(html, path, found);
-  } catch (e) { console.error('No preview for', path, e); } // the page itself still works
-  // Vercel keeps this until the next deployment, and every data refresh is one
-  res.writeHead(found ? 200 : 404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=0, s-maxage=3600' });
+    const card = (await about(path, q))?.card;
+    if (!card) return go(DEFAULT, 600);
+    const now = pictureOf(path, q, card);
+    if (now !== url) return go(now, 60); // an older one, or made up: only today's is ever drawn
+    const { png, whole } = await (await import('./_card.js')).draw(card);
+    res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': whole ? 'public, max-age=86400, s-maxage=604800' : 'public, max-age=60, s-maxage=60' });
+    res.end(png);
+  } catch (e) {
+    console.error('No picture for', path, e);
+    go(DEFAULT, 60);
+  }
+}
+
+export default async function handler(req, res) {
+  const { pathname, searchParams: q } = new URL(req.url, 'http://x');
+  if (pathname.startsWith('/embed/')) return picture(req.url, pathname.slice(6).replace(/\.png$/, ''), q, res);
+  const path = pathname.replace(/(.)\/+$/, '$1');
+  let html = await read('index.html'), found = {}, keep = 600;
+  try {
+    found = await about(path, q);
+    if (found) html = fill(html, [path, plainPath(path, q)[1]].filter(String).join('?'), { ...found, image: found.card && pictureOf(path, q, found.card) });
+  } catch (e) { keep = 60; console.error('No embed for', path, e); } // the page itself still works
+  // Vercel keeps this until the next deployment, and every data refresh is one. Ten minutes at most, for what admins change in between
+  res.writeHead(found ? 200 : 404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': `public, max-age=0, s-maxage=${keep}` });
   res.end(html);
 }
