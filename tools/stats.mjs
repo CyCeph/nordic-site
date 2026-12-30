@@ -3,13 +3,18 @@
 import { plain } from '../site/mods.js';
 import { turso } from './snapshot.mjs';
 
-const FEW = 10; // a country with fewer players than this says little about how a country plays
-const BEST = 5; // plays to show for each year, one per player
+const FEW = 50; // a country with fewer top plays than this says little about how a country plays: two converts would be half of Greenland's
+const BEST = 5; // plays to show for each year
 const has = (...mods) => s => (s.mods.match(/../g) ?? []).some(m => mods.includes(m));
 // In the order of the cards on the page
 const STYLE = [s => s.map.convert, s => plain(s.mods), has('HD'), has('HR'), has('DT', 'NC'), has('EZ')];
 
 // scores: rows as in best.json and plays.json, maps: by id, people: [{ id, name, country }], totals: { all: [fruit, seconds, plays], NO: … }
+// The best play of each player first, so one player doesn't fill the list, and their other plays only where there's room left
+function bestOf(plays) {
+  const seen = new Set(), first = plays.filter(s => !seen.has(s.who.id) && seen.add(s.who.id));
+  return [...first, ...plays.filter(s => !first.includes(s))].slice(0, BEST).sort((a, b) => b.pp - a.pp);
+}
 export function statsOf({ scores, maps, people, totals = {} }) {
   const by = new Map(people.map(p => [p.id, p]));
   const plays = scores.map(([uid, id, pp, , , , mods, date]) => ({ who: by.get(uid), id, pp, mods: mods ?? '', year: +date.slice(0, 4), map: maps[id] })).filter(s => s.who && s.map).sort((a, b) => b.pp - a.pp);
@@ -20,8 +25,8 @@ export function statsOf({ scores, maps, people, totals = {} }) {
   };
   for (const [c, list] of [['all', plays], ...Map.groupBy(plays, s => s.who.country)]) {
     out.players[c] = new Set(list.map(s => s.who.id)).size;
-    if (c !== 'all' && out.players[c] >= FEW) out.style[c] = STYLE.map(is => Math.round(list.filter(is).length / list.length * 1000) / 10);
-    out.years[c] = [...Map.groupBy(list, s => s.year)].sort((a, b) => a[0] - b[0]).map(([year, all]) => [year, all.length, [...Map.groupBy(all, s => s.who.id).values()].slice(0, BEST).map(([best]) => row(best))]);
+    if (c !== 'all' && list.length >= FEW) out.style[c] = STYLE.map(is => Math.round(list.filter(is).length / list.length * 1000) / 10);
+    out.years[c] = [...Map.groupBy(list, s => s.year)].sort((a, b) => a[0] - b[0]).map(([year, all]) => [year, all.length, bestOf(all).map(row)]);
   }
   return out;
 }

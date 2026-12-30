@@ -422,7 +422,7 @@ main p.soft.small, .next > p { max-width: 65ch; }
 .stats .totals + section { margin-top: 2.5rem; }
 .stats section + .soft { margin-top: 1.5rem; }
 .stats .totals { grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 2.5rem; padding: 1.5rem 0; }
-.stats .totals dd { font-size: 1.75rem; font-weight: 800; line-height: 1.2; letter-spacing: -.01em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.stats .totals dd { font-size: 1.75rem; font-weight: 800; line-height: 1.2; letter-spacing: -.01em; white-space: nowrap; font-variant-numeric: normal; }
 .stats .lands { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 1rem; }
 .stats .lands ul { grid-template-columns: 7.75rem minmax(0, 1fr) 2.75rem; }
 .stats .lands .off { opacity: .4; }

@@ -634,12 +634,12 @@ function landCharts() {
 // ---------- what everyone plays, and since when (/stats), from data/stats.json (tools/stats.mjs)
 const STYLE = ['Converts', 'No mods', 'HD', 'HR', 'DT', 'EZ']; // the order in tools/stats.mjs
 function statCharts(asked) {
-  const c = view.country, { totals, players, style, years, maps } = data.stats, mine = years[c] ?? [], from = mine[0]?.[0], to = new Date(data.updated).getUTCFullYear();
+  const c = view.country, { totals, players, style, years, maps } = data.stats, mine = years[c] ?? [], from = years.all[0]?.[0], to = new Date(data.updated).getUTCFullYear();
   const link = q => `/stats${`${new URLSearchParams({ ...c !== 'all' && { country: c }, ...q })}`.replace(/^./, '?$&')}`;
   const sums = () => { const [fruit, seconds, plays] = totals[c]; return `<dl class="facts totals">${Object.entries({ 'Fruit caught': fruit, 'Hours played': seconds / 3600, Plays: plays, 'Fruit a minute': seconds ? fruit / (seconds / 60) : 0 }).map(([k, x]) => `<div><dt>${k}</dt><dd>${x > 0 && x < 10 ? x.toFixed(1) : n(x)}</dd></div>`).join('')}</dl>`; };
   const card = (name, i) => {
-    const rows = Object.entries(style).map(([land, x]) => [land, x[i]]).sort((a, b) => b[1] - a[1]), most = rows[0][1] || 1;
-    return `<section><h3>${name}</h3><ul>${rows.map(([land, x]) => `<li${c === 'all' || c === land ? '' : ' class="off"'}><a class="land" href="/stats?country=${land}">${flag(land)}<span>${COUNTRY[land]}</span></a><span class="bar" aria-hidden="true"><i style="width:${Math.floor(x / most * 1000) / 10}%"></i></span><b class="num">${Math.round(x)}%</b></li>`).join('')}</ul></section>`;
+    const rows = lands().map(land => [land, style[land]?.[i] ?? -1]).sort((a, b) => b[1] - a[1]), most = rows[0][1]; // -1: too few top plays to say
+    return `<section><h3>${name}</h3><ul>${rows.map(([land, x]) => `<li${c === 'all' || c === land ? '' : ' class="off"'}><a class="land" href="/stats?country=${land}">${flag(land)}<span>${COUNTRY[land]}</span></a><span class="bar" aria-hidden="true">${x > 0 ? `<i style="width:${Math.floor(x / most * 1000) / 10}%"></i>` : ''}</span><b class="num">${x < 0 ? '–' : `${Math.round(x)}%`}</b></li>`).join('')}</ul></section>`;
   };
   const row = ([uid, name, land, id, pp, mods]) => { const [set, title, diff] = maps[id]; return `<li>${cover({ set })}<div class="map"><a href="/map/${id}">${esc(title)}</a><p>${esc(diff)}</p></div><span class="by">${c === 'all' ? `${flag(land)} ` : ''}<a href="/player/${uid}">${esc(name)}</a></span><span class="side"><span class="pp">${n(pp)} pp</span>${mods ? `+${modLine(mods)}` : 'No mods'}</span></li>`; };
   const at = new Map(mine.map(([year, count, best]) => [year, { count, best }])), year = at.has(+asked) ? +asked : mine.at(-1)?.[0], most = Math.max(...mine.map(y => y[1]));
@@ -649,7 +649,7 @@ function statCharts(asked) {
   };
   if (!totals?.[c] && !mine.length) return `<p class="empty">Nobody in ${inCountry(c)} is on the leaderboard yet.</p>`;
   return `${totals?.[c] ? sums() : ''}
-    ${c === 'all' || style[c] ? `<section><h2>What each country plays</h2><div class="lands">${STYLE.map(card).join('')}</div></section>` : ''}
+    <section><h2>What each country plays</h2><div class="lands">${STYLE.map(card).join('')}</div></section>
     ${mine.length ? `<section><h2>When our top plays were set</h2><ol class="when years">${Array.from({ length: to - from + 1 }, (_, i) => bar(from + i)).join('')}</ol><h3>Still in our top plays from ${year}</h3><ol class="plays">${at.get(year).best.map(row).join('')}</ol></section>` : ''}
     <p class="soft small">The charts count the top plays of ${plural(players.all, 'player')}.</p>`;
 }
@@ -1186,7 +1186,7 @@ const pages = {
     const all = view.country === 'all';
     return {
       title: all ? 'Stats' : `Stats, ${COUNTRY[view.country]}`,
-      html: `${head(all ? 'Nordic leaderboard' : COUNTRY[view.country], '', all ? 0 : [view.country])}<div class="wrap stats">${boardTabs(2, flagRow(c => `/stats${c === 'all' ? '' : `?country=${c}`}`))}${data.stats ? statCharts(q.get('year')) : `<p class="empty">${files.stats === 'failed' ? NOT_LOADED : 'Loading…'}</p>`}</div>`,
+      html: `${head(all ? 'Nordic leaderboard' : COUNTRY[view.country], '', all ? 0 : [view.country])}<div class="wrap stats">${boardTabs(2, flagRow(c => `/stats${`${new URLSearchParams({ ...c !== 'all' && { country: c }, ...q.get('year') && { year: q.get('year') } })}`.replace(/^./, '?$&')}`))}${data.stats ? statCharts(q.get('year')) : `<p class="empty">${files.stats === 'failed' ? NOT_LOADED : 'Loading…'}</p>`}</div>`,
     };
   },
 

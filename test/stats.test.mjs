@@ -10,20 +10,21 @@ const person = (id, country) => ({ id, name: `p${id}`, country });
 const play = (uid, map, pp, mods, date) => [uid, map, pp, 99, 500, 0, mods, date, 'S'];
 const maps = { 1: { set: 10, title: 'One', diff: 'Rain', convert: false }, 2: { set: 20, title: 'Two', diff: 'Insane', convert: true } };
 
-test('mods and converts per country, only where ten players have top plays', () => {
-  const people = [...Array.from({ length: 10 }, (_, i) => person(i + 1, 'NO')), person(50, 'AX')];
-  const scores = [...people.slice(0, 5).map(p => play(p.id, 1, 100, 'HDDT', '2020-05-01T00:00:00Z')), ...people.slice(5, 9).map(p => play(p.id, 2, 90, 'SD', '2021-05-01T00:00:00Z')), play(10, 1, 80, 'EZNC', '2021-06-01T00:00:00Z'), play(50, 2, 70, '', '2021-06-01T00:00:00Z')];
-  const { style, players } = statsOf({ scores, maps, people });
+test('mods and converts per country, only where there are enough top plays to say', () => {
+  const some = (k, uid, map, mods) => Array.from({ length: k }, () => play(uid, map, 100, mods, '2020-05-01T00:00:00Z'));
+  const scores = [...some(25, 1, 1, 'HDDT'), ...some(20, 2, 2, 'SD'), ...some(5, 1, 1, 'EZNC'), ...some(49, 3, 2, '')];
+  const { style, players } = statsOf({ scores, maps, people: [person(1, 'NO'), person(2, 'NO'), person(3, 'GL')] });
   assert.deepEqual(style, { NO: [40, 40, 50, 0, 60, 10] }); // converts, no mods (SD counts as none, as everywhere on the site), HD, HR, DT with NC, EZ
-  assert.deepEqual(players, { all: 11, NO: 10, AX: 1 });
+  assert.deepEqual(players, { all: 3, NO: 2, GL: 1 });
 });
 
-test('each year has its number of plays and the best of five players, for everyone and per country', () => {
-  const scores = [...[1, 2, 3, 4, 5, 6].flatMap(i => [play(i, 1, i * 10, '', '2019-12-31T23:59:59Z'), play(i, 1, i, '', '2019-01-01T00:00:00Z')]), play(7, 2, 500, 'HR', '2022-01-01T00:00:00Z'), play(99, 1, 900, '', '2022-01-01T00:00:00Z'), play(1, 77, 900, '', '2022-01-01T00:00:00Z')]; // 99 is off the list, 77 is a map we know nothing about
-  const { years, maps: used } = statsOf({ scores, maps, people: [...[1, 2, 3, 4, 5, 6].map(i => person(i, 'SE')), person(7, 'FI')] });
-  assert.deepEqual(years.all.map(([y, k, best]) => [y, k, best.length]), [[2019, 12, 5], [2022, 1, 1]]);
-  assert.deepEqual(years.all[0][2].map(s => s[4]), [60, 50, 40, 30, 20]);
-  assert.deepEqual(years.FI, [[2022, 1, [[7, 'p7', 'FI', 2, 500, 'HR']]]]);
+test('each year has its number of plays and five of them: the best of each player first, and more from the same one only to fill up', () => {
+  const at = (uid, pp, year) => play(uid, 1, pp, '', `${year}-12-31T23:59:59Z`);
+  const scores = [at(1, 90, 2019), at(1, 80, 2019), at(1, 70, 2019), at(2, 20, 2019), at(3, 10, 2019), at(1, 60, 2019), ...[1, 2, 3, 4, 5, 6].flatMap(i => [at(i, i * 10, 2020), at(6, 100 + i, 2020)]),
+    play(2, 2, 500, 'HR', '2022-01-01T00:00:00Z'), at(99, 900, 2022), play(1, 77, 900, '', '2022-01-01T00:00:00Z')]; // 99 is off the list, 77 is a map we know nothing about
+  const { years, maps: used } = statsOf({ scores, maps, people: [...[1, 3, 4, 5, 6].map(i => person(i, 'SE')), person(2, 'FI')] });
+  assert.deepEqual(years.all.map(([y, k, best]) => [y, k, best.map(s => s[4])]), [[2019, 6, [90, 80, 70, 20, 10]], [2020, 12, [106, 50, 40, 30, 20]], [2022, 1, [500]]]);
+  assert.deepEqual(years.FI.at(-1), [2022, 1, [[2, 'p2', 'FI', 2, 500, 'HR']]]);
   assert.deepEqual(used, { 1: [10, 'One', 'Rain'], 2: [20, 'Two', 'Insane'] });
 });
 
