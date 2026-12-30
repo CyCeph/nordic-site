@@ -36,7 +36,7 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.5 Schib
 :focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
 .top { --ring: #e08a12; } /* the top bar is dark in both themes */
 main { flex: 1; padding-bottom: 5rem; }
-main:focus, h1:focus, #top-plays:focus, #to-try:focus, #help:focus, #conv-left:focus, #cast-said:focus, #poll-said:focus { outline: none; }
+main:focus, h1:focus, #top-plays:focus, #to-try:focus, #help:focus, #conv-left:focus, #voted:focus, #how:focus, #round-title:focus, #poll-said:focus { outline: none; }
 #help, #conv-left, #top-plays, #to-try { scroll-margin-top: 1rem; }
 .wrap { width: min(1040px, 100% - 2rem); margin-inline: auto; }
 a { color: var(--action); text-underline-offset: .2em; text-decoration-thickness: 1px; }
@@ -517,6 +517,7 @@ h4 { margin: 0; font-size: 1rem; font-weight: 700; }
 .miss { scroll-margin-block: 1rem; }
 .miss:empty { display: none; }
 #songs > .miss, #songs > .btn { margin-top: 1rem; }
+#songs:has(> [data-start]) { margin-top: 0; }
 #song-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem 1rem; margin-top: 1.25rem; max-width: 36rem; }
 #song-form h4, #song-form label:nth-of-type(3) { grid-column: 1 / -1; }
 #song-form label { font-size: .875rem; font-weight: 600; }
@@ -614,7 +615,8 @@ h4 { margin: 0; font-size: 1rem; font-weight: 700; }
 .cast { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-top: 1rem; }
 .next > p + .btn { margin-top: .75rem; }
 .next #manage { margin-top: 1rem; }
-#staff section > p + .btn { margin-top: .75rem; }
+#staff section > p + .btn, #vote-admin > p + .btn { margin-top: .75rem; }
+#vote-admin > #poll-said:not(:empty) { margin-top: .75rem; }
 #voters { margin-top: 1rem; }
 #voters summary { cursor: pointer; font-weight: 600; padding: .5rem 0; }
 #poll-form + p, .cast + p:not(:empty) { margin-top: .75rem; }

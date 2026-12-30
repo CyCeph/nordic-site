@@ -592,7 +592,7 @@ const roundRows = () => [...vote?.finished ?? [], ...past].map(roundRow).join(''
 const roundNo = () => vote?.round ?? next.round;
 function speedmapping() {
   return `<section><h2>Speedmapping</h2><p>Everyone maps the same song for 90 minutes in a Discord voice chat. Afterwards we play all the difficulties together in multiplayer.</p>
-    <div class="next"><h3 id="round-title">${vote ? `Round ${roundNo()}` : 'Next round'}</h3><p id="round-now">&nbsp;</p>
+    <div class="next"><h3 id="round-title" tabindex="-1">${vote && !noRound() ? `Round ${roundNo()}` : 'Next round'}</h3><p id="round-now">&nbsp;</p>
     <ul class="soft small" id="round-rules" hidden><li>Map the part you think is the peak, or more if you have time. Any difficulty, any AR and CS, any gimmick.</li><li>Put your name in the difficulty name, like a guest difficulty.</li><li>You must be willing to have your map submitted to osu!.</li></ul>
     <div id="songs"></div></div>
     <h3 class="gap">Earlier rounds</h3><ul class="rounds">${roundRows()}</ul></section>`;
@@ -644,12 +644,15 @@ function cupStage(c, g, last) {
 }
 // ---------- the yearly vote (api/ballot.js)
 let idle; // data/idle.json: who hasn't played osu!catch in a year, since 2027
+let editing = false; // someone who has voted opened their list again
 let poll, picks, best; // its last answer, the list being made: [[osu! id, name], …], best first, and what's typed for each specialty: { hr: 'name' }
 const PICKS = 10, sameAs = (a, b) => String(a.map(x => x[0])) === String(b.map(x => x[0]));
+// The list the site has, without what was changed since
+function asSent() { picks = poll.now?.mine ?? []; best = Object.fromEntries(Object.entries(poll.now?.best ?? {}).map(([k, x]) => [k, x[1]])); editing = false; }
 async function askPoll(body) {
   try {
     const r = await fetch('/api/ballot', body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), d = await r.json();
-    if (r.ok) { if (!picks || body?.do === 'vote' || d.now?.year !== poll?.now?.year) { picks = d.now?.mine ?? []; best = Object.fromEntries(Object.entries(d.now?.best ?? {}).map(([k, x]) => [k, x[1]])); } poll = d; watchClosing(); }
+    if (r.ok) { const fresh = !picks || body?.do === 'vote' || d.now?.year !== poll?.now?.year || d.now && sent(poll.now); poll = d; if (fresh) asSent(); watchClosing(); }
     return d.error ?? '';
   } catch { return 'That didn’t go through. Check your connection and try again.'; }
 }
@@ -678,8 +681,9 @@ const pickRow = ([id, name], i) => `<li><span class="nth">${nth(i + 1)}</span>${
 const filled = () => { const some = Object.values(best).filter(x => x.trim()).length; return some ? `${some} of ${Object.keys(specialists).length} filled in` : ''; };
 function pollForm(now, miss) {
   if (!session.user) return session.ready ? `<p>Anyone with an osu! account can vote. Your picks are secret.</p><a class="btn main" href="/api/login" style="margin-top:.75rem">Sign in with osu! to vote</a>${signNote()}` : '';
+  if (now.mine.length && !editing) return '<h3 id="voted" tabindex="-1">You’ve voted</h3><p>Changed your mind? You can edit your picks until voting closes.</p><button class="btn" type="button" data-edit>Edit my picks</button>';
   const left = PICKS - picks.length;
-  return `<p class="soft small">Pick up to ${PICKS} players, best first. Your picks are secret.</p>
+  return `<p class="soft small" id="how" tabindex="-1">Pick up to ${PICKS} players, best first. Your picks are secret.</p>
     ${picks.length ? `<ol class="ballot">${picks.map(pickRow).join('')}</ol>` : ''}
     ${left ? `<form id="pick-form"><label for="pick">${picks.length ? `Your ${nth(picks.length + 1)} place` : 'Your 1st place'}</label><div><input id="pick" data-list="voted" autocomplete="off" placeholder="Player name"${miss ? ' aria-describedby="pick-miss"' : ''}><button class="btn">Add</button></div>${miss ? `<p id="pick-miss" class="miss" role="alert">${miss.html ?? esc(miss)}</p>` : ''}</form>` : ''}
     <details id="specialists"><summary>Specialists (optional) <span class="soft small" id="filled">${filled()}</span></summary><div class="fields">${Object.entries(specialists).map(([k, label]) => `<label>${label}<input data-best="${k}" data-list="others" autocomplete="off" maxlength="40" placeholder="Player name" value="${esc(best[k] ?? '')}"></label>`).join('')}</div></details>
@@ -687,7 +691,7 @@ function pollForm(now, miss) {
 }
 const castRow = now => {
   const voted = now.mine.length, saved = sent(now);
-  return `<button class="btn main" type="button" data-cast${saved ? ' disabled' : ''}>${!picks.length && voted ? 'Take back my vote' : voted ? 'Save changes' : 'Send my vote'}</button><span class="soft small" id="cast-said" tabindex="-1">${!saved ? !picks.length && voted ? 'This takes back your specialists too.' : voted ? 'You have changes that aren’t saved.' : 'Not sent yet.' : voted ? 'Your vote is in. You can change it until voting closes.' : ''}</span>`;
+  return `<button class="btn main" type="button" data-cast${saved ? ' disabled' : ''}>${!picks.length && voted ? 'Take back my vote' : voted ? 'Save changes' : 'Send my vote'}</button>${voted ? '<button class="btn" type="button" data-keep>Cancel</button>' : ''}<span class="soft small" id="cast-said" tabindex="-1">${!saved ? !picks.length && voted ? 'This takes back your specialists too.' : voted ? 'You have changes that aren’t saved.' : 'Not sent yet.' : ''}</span>`;
 };
 // Someone who isn't part of the vote any more: a few kind words instead of an error
 const missed = id => remembered[id]?.last < poll?.now?.year;
@@ -708,26 +712,38 @@ function castVote() {
     if (!id) return drawPoll(`${specialists[k]}: ${same(session.user.name) ? 'you can’t vote for yourself.' : loading('players') ? 'still loading the players. Try again in a moment.' : `“${name}” isn’t in the top ${n(1000)} of a Nordic country. Check the spelling.`}`, '', `[data-best="${k}"]`);
     ids[k] = id;
   }
-  changePoll({ do: 'vote', year: now.year, picks: picks.map(x => x[0]), best: ids }, back ? 'Your vote is taken back.' : '', back ? '#poll-said' : '#cast-said');
+  changePoll({ do: 'vote', year: now.year, picks: picks.map(x => x[0]), best: ids }, back ? 'Your vote is taken back.' : '', back ? '#poll-said' : '#voted');
 }
-const showButton = year => `<button class="btn main" type="button" data-show="${year}">Show the results to everyone</button>`;
-const pollAdmin = now => `<details id="manage"><summary>Manage the vote</summary><form id="poll-form" class="fields">
-    ${now ? '' : `<label>Year<select name="year">${poll.years.map(y => `<option${y === (new Date().getMonth() < 6 ? poll.years[1] : poll.years[0]) ? ' selected' : ''}>${y}</option>`).join('')}</select></label>`}
-    <label>Closes, in your own time zone<input name="closes" type="datetime-local" required value="${now ? localTime(now.closes) : ''}"></label>
-    <button class="btn main">${now ? 'Save closing time' : 'Open the vote'}</button></form>
-    <p class="soft small">${now ? `It closes by itself. After that only admins see the results, until you show them to everyone. <button class="plain" type="button" data-close="${now.year}">Close it now</button>` : 'Only one vote can be open at a time. Opening a year that has results hides them again, and keeps its votes.'}</p></details>`;
+// Opening and closing it, on the Admin page under Events
+function voteAdmin(error = '', said = '') {
+  if (!poll?.admin) return `<p class="${error ? 'miss' : 'soft small'}" role="status">${error ? 'The vote didn’t load. Refresh the page to try again.' : 'Loading…'}</p>`;
+  const { now, years, waiting: [waits] } = poll;
+  return `<p>${now ? `The vote for ${now.year} is <a href="/events/votes">open</a> and closes in <b><time id="closes-in" datetime="${esc(now.closes)}" title="${untilWhen(now.closes)}">${countdown(now.closes)}</time></b>. ${now.votes ? plural(now.votes, 'vote') : 'No votes yet'}.`
+      : waits ? `Voting for ${waits.year} has closed. ${plural(waits.votes, 'person', 'people')} voted. Only admins can see <a href="/events/votes">the results</a>, until you show them to everyone.` : 'No vote is open right now.'}</p>
+    ${waits && !now ? `<button class="btn main" type="button" data-show="${waits.year}">Show the results to everyone</button>` : ''}
+    <p class="${error ? 'miss' : 'soft'}" role="status" id="poll-said" tabindex="-1">${esc(error || said)}</p>
+    <form id="poll-form" class="fields">${now ? '' : `<h3>Open a vote</h3><label>Year<select name="year">${years.map(y => `<option${y === (new Date().getMonth() < 6 ? years[1] : years[0]) ? ' selected' : ''}>${y}</option>`).join('')}</select></label>`}
+      <label>Closes, in your own time zone<input name="closes" type="datetime-local" required value="${now ? localTime(now.closes) : ''}"></label>
+      <button class="btn main">${now ? 'Save closing time' : 'Open the vote'}</button></form>
+    <p class="soft small">${now ? `It closes by itself. After that only admins see the results, until you show them to everyone. <button class="plain" type="button" data-close="${now.year}">Close it now</button>` : 'Only one vote can be open at a time. Opening a year that has results hides them again, and keeps its votes.'}</p>`;
+}
+function drawVoteAdmin(error, said, focus) {
+  const box = document.getElementById('vote-admin'), typed = document.querySelector('#poll-form [name=closes]')?.value;
+  if (!box) return;
+  box.innerHTML = voteAdmin(error, said);
+  if (error && typed) document.querySelector('#poll-form [name=closes]').value = typed;
+  if (focus) box.querySelector(focus)?.focus({ preventScroll: true });
+}
 // miss: what's wrong with the name in the box, said right under it
 const missPick = miss => drawPoll('', '', '#pick', miss);
 function drawPoll(error = '', said = '', focus, miss = '') {
   const box = document.getElementById('poll');
-  if (!box) return;
+  if (!box) return drawVoteAdmin(error, said, focus);
   closeOptions(); // they belong to a text box that is about to be replaced
-  const typed = document.getElementById('pick')?.value ?? '', managing = document.getElementById('manage')?.open, special = document.getElementById('specialists')?.open, { now, admin, waiting: [waits] = [] } = poll ?? {}, voting = now && session.user;
-  if (voting) { restoreDraft(now); keepDraft(now); }
-  box.innerHTML = `${now ? `<section><h2>Top 10 Nordic players of ${now.year}</h2><p>Closes in <b><time id="closes-in" datetime="${esc(now.closes)}" title="${untilWhen(now.closes)}">${countdown(now.closes)}</time></b> (${new Date(now.closes).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}). ${now.votes ? plural(now.votes, 'vote') : 'No votes yet'}.</p><div class="next">${pollForm(now, miss)}<p class="${error ? 'miss' : 'soft small'}" role="status" id="poll-said" tabindex="-1">${said.html ?? esc(error || said)}</p>${admin ? pollAdmin(now) : ''}</div></section>`
-    : admin || waits ? `<section><h2>The yearly vote</h2><p id="poll-closed" tabindex="-1">${waits ? `Voting for ${waits.year} has closed. ${plural(waits.votes, 'person', 'people')} voted. ${admin ? 'Only admins can see the results, in the list below.' : `The results come out in a video first, and show here after that. ${esc(said)}`}` : 'No vote is open right now.'}</p>
-      ${admin ? `<div class="next">${waits ? showButton(waits.year) : ''}<p class="${error ? 'miss' : 'soft small'}" role="status" id="poll-said" tabindex="-1">${esc(error || said)}</p>${pollAdmin()}</div>` : error ? `<p class="miss" role="status" id="poll-said" tabindex="-1">${esc(error)}</p>` : ''}</section>` : error ? '<section><h2>The yearly vote</h2><p class="empty" role="alert">The vote didn’t load. Refresh the page to try again.</p></section>' : said ? `<section><h2>The yearly vote</h2><p role="status" id="poll-said" tabindex="-1">${esc(said)}</p></section>` : ''}`;
-  if (managing && document.getElementById('manage')) document.getElementById('manage').open = true;
+  const typed = document.getElementById('pick')?.value ?? '', special = document.getElementById('specialists')?.open, { now, admin, waiting: [waits] = [] } = poll ?? {}, voting = now && session.user;
+  if (voting) { restoreDraft(now); keepDraft(now); if (!sent(now)) editing = true; }
+  box.innerHTML = `${now ? `<section><h2>Top 10 Nordic players of ${now.year}</h2><p>Closes in <b><time id="closes-in" datetime="${esc(now.closes)}" title="${untilWhen(now.closes)}">${countdown(now.closes)}</time></b> (${new Date(now.closes).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}). ${now.votes ? plural(now.votes, 'vote') : 'No votes yet'}.</p><div class="next">${pollForm(now, miss)}<p class="${error ? 'miss' : 'soft small'}" role="status" id="poll-said" tabindex="-1">${said.html ?? esc(error || said)}</p></div></section>`
+    : waits ? `<section><h2>The yearly vote</h2><p id="poll-closed" tabindex="-1">Voting for ${waits.year} has closed. ${plural(waits.votes, 'person', 'people')} voted. ${admin ? 'Only admins can see the results, in the list below.' : 'The results come out in a video first, and show here after that.'} ${esc(said)}</p>${error ? `<p class="miss" role="status" id="poll-said" tabindex="-1">${esc(error)}</p>` : ''}</section>` : error ? '<section><h2>The yearly vote</h2><p class="empty" role="alert">The vote didn’t load. Refresh the page to try again.</p></section>' : said ? `<section><h2>The yearly vote</h2><p role="status" id="poll-said" tabindex="-1">${esc(said)}</p></section>` : ''}`;
   if (special && document.getElementById('specialists')) document.getElementById('specialists').open = true;
   if (document.getElementById('pick')) document.getElementById('pick').value = typed;
   const list = document.getElementById('tops');
@@ -741,8 +757,6 @@ async function showPoll() {
   const error = await askPoll();
   if (poll?.now?.year >= 2027) idle ??= await json('/data/idle.json').catch(() => undefined);
   drawPoll(error);
-  const manage = /\?manage$/.test(address()) && document.getElementById('manage'); // from the Admin page
-  if (manage) { manage.open = true; manage.scrollIntoView(); }
 }
 // A page left open: when the vote closes, say so instead of keeping a form that no longer works, and take down the notice about it (api/_events.js does that for new pages)
 let closing;
@@ -755,15 +769,16 @@ async function voteClosed(pressed = false) {
   const { now } = poll, unsent = session.user && !sent(now), error = await askPoll();
   if (error) watchClosing(); // no answer: ask again later
   else if (!pressed && poll.now?.closes === now.closes) return;
-  if (!poll.now && /#\/events\/votes\b/.test(site.notice?.url)) drawNotice(site = { ...site, notice: null });
+  if (!poll.now && /\/events\/votes\b/.test(site.notice?.url)) drawNotice(site = { ...site, notice: null });
   const focus = pressed || document.getElementById('poll')?.contains(document.activeElement) ? poll.waiting?.length ? '#poll-closed' : '#poll-said' : null;
   drawPoll(error, error || poll.now ? '' : [!poll.waiting?.length && `Voting for ${now.year} has closed.`, unsent && 'What you hadn’t sent doesn’t count.'].filter(Boolean).join(' '), focus);
 }
 async function changePoll(body, said, focus) {
-  for (const b of main.querySelectorAll('#poll button')) b.disabled = true;
+  for (const b of main.querySelectorAll(':is(#poll, #tops, #vote-admin) button')) b.disabled = true;
   const error = await askPoll(body);
   if (error === 'Voting has closed.') return voteClosed(true); // from api/ballot.js
   drawPoll(error, error ? '' : said, error && body.do === 'vote' ? '[data-cast]' : focus);
+  if (body.do !== 'vote') showVoters();
 }
 function addPick(name) {
   const same = x => x.toLowerCase() === name.trim().toLowerCase();
@@ -812,7 +827,7 @@ const teamsNow = () => {
 const EVENTS = {
   tournaments: ['Tournaments', () => `<section><h2>Now and coming up</h2><div id="coming">${comingUp()}</div></section>${cups()}${elsewhere()}`, async () => { await askSongs(); const box = document.getElementById('coming'); if (box) box.innerHTML = comingUp(); }],
   worldcup: ['World Cup', () => teamsNow() + world()],
-  votes: ['Top players by vote', () => tops(), () => { if (poll) drawPoll(); showPoll(); }],
+  votes: ['Top players by vote', () => tops(), () => { editing = false; if (poll) drawPoll(); showPoll(); }],
   speedmapping: ['Speedmapping', () => speedmapping(), () => showSongs()],
 };
 // Events opens on the first one: the yearly vote while it's open, otherwise the World Cup
@@ -820,6 +835,8 @@ const voteOpen = () => !!poll?.now && new Date(poll.now.closes) > new Date();
 const eventTabs = () => ['worldcup', 'tournaments', 'votes', 'speedmapping'].sort((a, b) => voteOpen() * ((b === 'votes') - (a === 'votes')));
 
 let vote; // the last answer from /api/event
+let starting = false; // an organizer is setting up a new round, which nobody else sees until it's saved
+const noRound = () => !!vote?.ready && !vote.people.length && !Object.values(vote.now).some(Boolean); // nothing planned: no date, nobody in it and everything closed
 let found; // the set an organizer looked up to finish the round, until it's finished
 async function askSongs(body) {
   try {
@@ -829,7 +846,9 @@ async function askSongs(body) {
   } catch { return 'That didn’t go through. Check your connection and try again.'; }
 }
 async function showSongs() {
+  starting = false;
   const error = await askSongs();
+  if (/\?manage$/.test(address())) starting = noRound();
   drawSongs(error);
   const manage = /\?manage$/.test(address()) && document.getElementById('manage'); // from the Admin page
   if (manage) { manage.open = true; manage.scrollIntoView(); }
@@ -837,60 +856,66 @@ async function showSongs() {
 const localTime = iso => { const d = new Date(iso); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); }; // for <input type="datetime-local">
 // only admins and event organizers get this; the server checks it again
 const askingNow = () => vote.people.filter(p => p.removed === 2);
-const roundForm = (now, songs, people, said, runs, miss) => `<details id="manage"><summary>Manage round ${roundNo()}${askingNow().length ? ` · ${askingNow().length} asking to join` : ''}</summary>${askingNow().length ? `<h4>Asking to join</h4><p class="soft small">Not Nordic, and no earlier round. Letting them in counts for this round.</p><ul class="people">${askingNow().map(p => `<li>${userLink(p.id, p.name)}<button class="plain" data-let="${p.id}" data-on="1">Let in<span class="sr"> ${esc(p.name)}</span></button><button class="plain" data-let="${p.id}" data-on="">Say no<span class="sr"> to ${esc(p.name)}</span></button></li>`).join('')}</ul>` : ''}${runs ? `<form id="round-form"><p class="soft small">Only admins and event organizers see this.</p>
+const roundSettings = (now, said, miss, setup) => `<form id="round-form">${setup ? '' : '<p class="soft small">Only admins and event organizers see this.</p>'}
     <label>Start, in your own time zone<input name="date" type="datetime-local" value="${now.date ? localTime(now.date) : ''}"></label>
-    <label class="check"><input name="signups" type="checkbox" ${now.signups ? 'checked' : ''}> Sign-ups are open</label>
-    <label class="check"><input name="suggestions" type="checkbox" ${now.suggestions ? 'checked' : ''}> Song suggestions are open</label>
-    <label class="check"><input name="voting" type="checkbox" ${now.voting ? 'checked' : ''}> Voting is open</label>
+    <label class="check"><input name="signups" type="checkbox" ${now.signups || setup ? 'checked' : ''}> Sign-ups are open</label>
+    <label class="check"><input name="suggestions" type="checkbox" ${now.suggestions || setup ? 'checked' : ''}> Song suggestions are open</label>
+    ${setup ? `<p class="soft small">Everyone who joins can suggest one song. Open voting, and fill in the winning song and the starter file, under “Manage round ${roundNo()}” later.</p>` : `<label class="check"><input name="voting" type="checkbox" ${now.voting ? 'checked' : ''}> Voting is open</label>
     <label>Winning song<input name="song" maxlength="200" data-list="songs" autocomplete="off" value="${esc(now.song ?? '')}"></label>
     <p class="soft small">Leave empty until it’s decided. Filling it in closes suggestions and voting.</p>
     <label>Link to the starter file<input name="file" type="url" maxlength="500" autocomplete="off" placeholder="https://" value="${esc(now.file ?? '')}"></label>
-    <p class="soft small">The .osz everyone starts from. It shows on this page as soon as you save. Links to files on Discord stop working after a day, so link to the message instead.</p>
-    <button class="btn main">Save round</button>${miss.round ?? `<p role="status">${esc(said)}</p>`}</form>` : ''}
+    <p class="soft small">The .osz everyone starts from. It shows on this page as soon as you save. Links to files on Discord stop working after a day, so link to the message instead.</p>`}
+    <div class="cast"><button class="btn main">${setup ? `Start round ${roundNo()}` : 'Save round'}</button>${setup ? '<button class="btn" type="button" data-start="">Cancel</button>' : ''}</div>${miss.round ?? `<p role="status">${esc(said)}</p>`}</form>`;
+const reopenLine = () => vote.reopen ? `<p class="soft small">Something wrong with round ${vote.reopen}? <button class="plain" data-reopen="${vote.reopen}">Reopen round ${vote.reopen}</button></p>` : '';
+const roundForm = (now, songs, people, said, runs, miss) => `<details id="manage"><summary>Manage round ${roundNo()}${askingNow().length ? ` · ${askingNow().length} asking to join` : ''}</summary>${askingNow().length ? `<h4>Asking to join</h4><p class="soft small">Not Nordic, and no earlier round. Letting them in counts for this round.</p><ul class="people">${askingNow().map(p => `<li>${userLink(p.id, p.name)}<button class="plain" data-let="${p.id}" data-on="1">Let in<span class="sr"> ${esc(p.name)}</span></button><button class="plain" data-let="${p.id}" data-on="">Say no<span class="sr"> to ${esc(p.name)}</span></button></li>`).join('')}</ul>` : ''}${runs ? `${roundSettings(now, said, miss)}` : ''}
     ${people.length ? `<h4>Who takes part</h4><ul class="people">${people.map(p => `<li>${userLink(p.id, p.name)}${p.removed ? ' <span class="soft small">off the list</span>' : ''}<button class="plain" data-let="${p.id}" data-on="${p.removed ? 1 : ''}">${p.removed ? 'Let back in' : 'Take off'}<span class="sr"> ${esc(p.name)}</span></button></li>`).join('')}</ul>` : runs ? '' : '<p class="soft small">Nobody has joined yet.</p>'}${runs ? finishForms(miss) : ''}</details>`;
 const finishForms = miss => `<h4>Finish the round</h4>
     <form id="look-form"><label>Link to the finished set on osu!<input name="set" type="url" required maxlength="300" autocomplete="off" placeholder="https://osu.ppy.sh/beatmapsets/…" value="${found ? `https://osu.ppy.sh/beatmapsets/${found.set}` : ''}"></label><button class="btn${found ? '' : ' main'}">Look it up</button>${miss.look ?? ''}</form>
     ${found ? `<form id="finish-form"><p><b>${esc(found.artist)} – ${esc(found.title)}</b></p><p class="soft small">Check who mapped what. osu! often names the uploader for every difficulty, so some are a guess from the difficulty name.</p>
       <ul>${found.maps.map(m => `<li><label><span>${esc(m.diff)} <span class="soft">${stars(m)}</span></span><select name="${m.id}" required><option value="">Pick a mapper</option>${found.names.map(p => `<option value="${p.id}"${p.id === m.mapper ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label></li>`).join('')}</ul>
       <p class="soft small">Someone missing? Set them as the difficulty’s mapper on osu!, then look it up again.</p><button class="btn main">Finish round ${roundNo()}</button>${miss.finish ?? ''}</form>`
-    : vote.reopen ? `<p class="soft small">Something wrong with round ${vote.reopen}? <button class="plain" data-reopen="${vote.reopen}">Reopen round ${vote.reopen}</button></p>` : ''}`;
+    : reopenLine()}`;
 function drawSongs(error = '', said = '', from = '') {
   const box = document.getElementById('songs');
   if (!box) return;
   const now = vote?.now ?? next;
-  document.getElementById('round-title').textContent = `Round ${roundNo()}`;
+  const idle = noRound(), setup = idle && starting && vote.admin;
+  document.getElementById('round-title').textContent = !idle || setup ? `Round ${roundNo()}` : vote.admin ? 'Start a new round?' : 'Next round';
   const rows = main.querySelector('.rounds'), fresh = JSON.stringify(vote?.finished ?? []);
   if ((rows.dataset.finished ?? '[]') !== fresh) { rows.dataset.finished = fresh; rows.innerHTML = roundRows(); } // only when it changed, so opened rounds stay open
   const when = now.date && new Date(now.date).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });
-  document.getElementById('round-now').innerHTML = `${when ? `${new Date(now.date) < new Date() ? 'Started' : 'Starts'} ${when}.` : 'The date isn’t set yet.'} ${now.song ? `The song is <b>${esc(now.song)}</b>.` : vote?.ready && now.signups ? 'Sign-ups are open.' : ''}`;
-  const quiet = vote?.ready && !now.date && !now.song && !now.file && !now.signups && !now.suggestions && !now.voting && !vote.people.length && !vote.songs.length; // nothing to join, read or vote on yet
-  document.getElementById('round-rules').hidden = quiet;
+  document.getElementById('round-now').innerHTML = setup ? 'Nobody else sees this until you start it.' : idle ? `No round is planned right now.${vote.admin && vote.songs.length ? ` ${plural(vote.songs.length, 'song')} saved for the next one.` : ''}` : `${when ? `${new Date(now.date) < new Date() ? 'Started' : 'Starts'} ${when}.` : 'The date isn’t set yet.'} ${now.song ? `The song is <b>${esc(now.song)}</b>.` : vote?.ready && now.signups ? 'Sign-ups are open.' : ''}`;
+  document.getElementById('round-rules').hidden = idle;
   if (!vote?.ready) { box.innerHTML = error ? `<p class="soft" role="alert">${esc(error)}</p>` : '<p class="soft">Sign-ups open soon.</p>'; return; }
+  if (idle && !setup) { box.innerHTML = `${error ? `<p class="miss" role="alert">${esc(error)}</p>` : said ? `<p role="status">${esc(said)}</p>` : ''}${vote.admin ? `<button class="btn main" type="button" data-start="1">Set up round ${roundNo()}</button>${reopenLine()}` : ''}`; return; }
   const { songs, joins, removes, admin, taking, off, asking, people } = vote, me = session.user, can = now.voting && taking, listed = now.voting || now.suggestions, counts = now.voting || now.song || songs.some(s => s.votes), top = Math.max(1, ...songs.map(s => s.votes));
   const mine = songs.some(s => s.user_id === me?.id && !s.by_admin), here = people.filter(p => !p.removed);
-  const round = quiet ? '' : `${now.file ? `<p class="starter"><a class="btn main" href="${esc(now.file)}" rel="noopener">Get the starter file</a></p>` : ''}<h4>Taking part${here.length ? ` (${here.length})` : ''}</h4><p>${here.length ? here.map(p => userLink(p.id, p.name)).join(', ') : `<span class="soft">Nobody yet.${now.signups ? ' Be the first!' : ''}</span>`}</p>
+  const list = `${songs.length ? `<ul class="songs">${songs.map(s => `<li><div class="map"><b>${esc(s.artist)} – ${esc(s.title)}</b><p>${s.by_admin ? 'Added' : 'Suggested'} by ${userLink(s.user_id, s.username)}${s.url ? `. <a href="${esc(s.url)}" rel="nofollow noopener">Listen</a>` : ''}${me && (removes || listed && s.user_id === me.id) ? ` <button class="plain" data-drop="${s.id}">Remove<span class="sr"> ${esc(s.title)}</span></button>` : ''}</p>${counts ? `<span class="bar" aria-hidden="true"><i style="width:${s.votes / top * 100}%"></i></span>` : ''}</div>
+      ${can ? `<button class="chip" data-vote="${s.id}" aria-pressed="${!!s.voted}" aria-label="${s.voted ? 'Take back your vote for' : 'Vote for'} ${esc(s.title)}, ${plural(s.votes, 'vote')}">${s.voted ? '✓ ' : ''}${plural(s.votes, 'vote')}</button>` : counts ? `<span class="num">${plural(s.votes, 'vote')}</span>` : ''}</li>`).join('')}</ul>` : '<p class="soft">No songs yet.</p>'}`;
+  const round = `${now.file ? `<p class="starter"><a class="btn main" href="${esc(now.file)}" rel="noopener">Get the starter file</a></p>` : ''}<h4>Taking part${here.length ? ` (${here.length})` : ''}</h4><p>${here.length ? here.map(p => userLink(p.id, p.name)).join(', ') : `<span class="soft">Nobody yet.${now.signups ? ' Be the first!' : ''}</span>`}</p>
     ${!now.signups && !taking && !off && !asking ? '<p class="soft small">Sign-ups aren’t open right now.</p>' : !me ? '<a class="btn main" href="/api/login?to=events/speedmapping">Sign in with osu! to join</a>' + signNote() : off ? `<p class="soft small">${joins ? 'An admin has taken you off the list for this round.' : 'You can’t take part in this round.'}</p>` : asking ? '<p class="soft small">You’ve asked to join. You’re in once an organizer says yes. <button class="plain" data-join="" data-asking>Stop asking</button></p>' : taking ? '<p class="soft small">You’re in. <button class="plain" data-join="">Leave the round</button></p>' : joins ? `<button class="btn main" data-join="1">Join round ${roundNo()}</button>` : `<p class="soft small">Nordic players and people who mapped in an earlier round can join right away. Everyone else is welcome to ask, and an organizer decides.</p><button class="btn main" data-join="1">Ask to join round ${roundNo()}</button>`}
     <h4 class="gap">${now.voting ? 'Vote for the song' : now.song ? 'How the vote ended' : 'Songs'}</h4><p class="soft small">${now.voting ? `Only people taking part can vote, and votes are anonymous. Vote for as many as you like${now.suggestions ? ', and suggest one of your own' : ''}.` : now.suggestions ? 'Everyone taking part can suggest one song. Voting opens afterwards.' : now.song ? '' : 'Voting is closed.'}</p>
-    ${songs.length ? `<ul class="songs">${songs.map(s => `<li><div class="map"><b>${esc(s.artist)} – ${esc(s.title)}</b><p>${s.by_admin ? 'Added' : 'Suggested'} by ${userLink(s.user_id, s.username)}${s.url ? `. <a href="${esc(s.url)}" rel="nofollow noopener">Listen</a>` : ''}${me && (removes || listed && s.user_id === me.id) ? ` <button class="plain" data-drop="${s.id}">Remove<span class="sr"> ${esc(s.title)}</span></button>` : ''}</p>${counts ? `<span class="bar" aria-hidden="true"><i style="width:${s.votes / top * 100}%"></i></span>` : ''}</div>
-      ${can ? `<button class="chip" data-vote="${s.id}" aria-pressed="${!!s.voted}" aria-label="${s.voted ? 'Take back your vote for' : 'Vote for'} ${esc(s.title)}, ${plural(s.votes, 'vote')}">${s.voted ? '✓ ' : ''}${plural(s.votes, 'vote')}</button>` : counts ? `<span class="num">${plural(s.votes, 'vote')}</span>` : ''}</li>`).join('')}</ul>` : '<p class="soft">No songs yet.</p>'}`;
+    ${list}`;
   // What went wrong shows by the button they pressed: these forms are far down the page
   const near = error && admin && ['round', 'look', 'finish'].includes(from), miss = `<p class="miss" role="alert">${esc(error)}</p>`;
-  box.innerHTML = `${round}${quiet && !error || near ? '' : miss}
+  box.innerHTML = `${setup ? `${roundSettings(now, said, near ? { [from]: miss } : {}, true)}<h4 class="gap">Songs</h4>${list}` : round}${near ? '' : miss}
     ${admin || now.suggestions && taking && !mine ? `<form id="song-form"><h4>${admin ? 'Add a song' : 'Suggest a song'}</h4><label>Artist<input name="artist" required maxlength="100" autocomplete="off"></label><label>Title<input name="title" required maxlength="100" autocomplete="off"></label><label>Link to listen (optional)<input name="url" type="url" maxlength="300" placeholder="https://youtu.be/…" autocomplete="off"></label><button class="btn main">${admin ? 'Add song' : 'Suggest song'}</button></form>` : ''}
-    ${removes ? roundForm(now, songs, people.filter(p => p.removed !== 2), said, admin, near ? { [from]: miss } : {}) : ''}`.trim();
+    ${removes && !setup ? roundForm(now, songs, people.filter(p => p.removed !== 2), said, admin, near ? { [from]: miss } : {}) : ''}`.trim();
 }
 async function changeSongs(body, focus) {
   const buttons = main.querySelectorAll('#songs button');
   for (const b of buttons) b.disabled = true;
-  const sent = { suggest: 'song-form', round: 'round-form', look: 'finish-form' }[body.do], managing = document.getElementById('manage')?.open, was = roundNo();
+  const sent = { suggest: 'song-form', round: 'round-form', look: 'finish-form' }[body.do], managing = document.getElementById('manage')?.open, was = roundNo(), setup = noRound() && starting;
   const typed = [...main.querySelectorAll('#songs form :is(input, select)')].map(i => [i.form.id, i.name, i.value, i.checked]);
   const error = await askSongs(body);
   const moved = roundNo() !== was; // finished or reopened: what was typed belongs to the other round
-  drawSongs(error, error ? '' : body.do === 'round' ? 'Saved. Everyone sees it now.' : body.do === 'finish' && moved ? `Round ${was} is under Earlier rounds now. This is round ${roundNo()}.` : '', body.do);
-  if (managing && document.getElementById('manage')) document.getElementById('manage').open = true;
+  if (!error && body.do !== 'suggest' && body.do !== 'remove') starting = false;
+  drawSongs(error, error ? '' : body.do === 'round' ? noRound() ? 'Saved.' : 'Saved. Everyone sees it now.' : body.do === 'finish' && moved ? `Round ${was} is under Earlier rounds now.` : '', body.do);
+  if (setup && !starting && !noRound()) { const title = document.getElementById('round-title'); title.focus({ preventScroll: true }); title.scrollIntoView({ block: 'nearest' }); return; } // it's on: show it as everyone sees it
+  if ((managing || body.do === 'reopen') && document.getElementById('manage')) document.getElementById('manage').open = true;
   if (!moved) for (const [form, k, v, on] of typed) { const i = (form !== sent || error) && main.querySelector(`#${form} [name="${k}"]`); if (i) { i.value = v; i.checked = on; } } // keep what was being typed
-  main.querySelector(focus)?.focus({ preventScroll: true });
-  if (error) main.querySelector('#manage .miss')?.scrollIntoView({ block: 'nearest' }); // the button may be at the very bottom of the screen
+  (main.querySelector(focus) ?? main.querySelector('#songs [data-start]'))?.focus({ preventScroll: true });
+  if (error) main.querySelector(':is(#manage, #round-form) .miss')?.scrollIntoView({ block: 'nearest' }); // the button may be at the very bottom of the screen
 }
 
 // ---------- the Admin page. The server checks every change again (api/admin.js)
@@ -976,8 +1001,8 @@ function drawStaff(where = '', error = '') {
       <ul class="list">${week.picks.map(p => { const m = week.maps[p.map]; return `<li>${cover(m)}${mapText(p.map, m, `. ${levelName(week.key, p.level)}`)}${p.map !== p.auto ? `<button class="plain" data-unmap="${p.level}">Undo<span class="sr"> the swap of ${esc(m.title)}</span></button>` : ''}</li>`; }).join('')}</ul>
       ${said('map')}
       <form id="map-form" class="fields"><h3>Swap a map</h3>${choice('Level', 'level', week.picks.map(p => [p.level, levelName(week.key, p.level)]), week.picks[0].level)}${field('Link to the new map', 'name="map" type="url" required placeholder="https://osu.ppy.sh/beatmapsets/…"')}<button class="btn main">Swap map</button></form></section>`,
-    events: () => `<section><h2>Speedmapping round ${roundNo()}</h2><p id="round-state">${roundState()}</p><a class="btn" href="/events/speedmapping?manage">Manage the round</a></section>
-    ${staff.owners ? '<section><h2>Top players by vote</h2><p>Open or close the yearly vote for the top Nordic players.</p><a class="btn" href="/events/votes?manage">Manage the vote</a><div id="voters"></div></section>' : ''}
+    events: () => `<section><h2>Speedmapping round ${roundNo()}</h2><p id="round-state">${roundState()}</p>${noRound() && !vote.admin ? '' : `<a class="btn" href="/events/speedmapping?manage">${noRound() ? 'Start a new round' : 'Manage the round'}</a>`}</section>
+    ${manages() ? `<section><h2>Top players by vote</h2><div id="vote-admin">${voteAdmin()}</div><div id="voters"></div></section>` : ''}
     <section><h2>Tournaments coming up</h2>
       ${staff.tournaments.length ? `<ul class="list">${staff.tournaments.map(t => cupRow(t.date < today ? { ...t, note: `${t.note ? `${t.note} · ` : ''}Over, no longer shown` } : t, `<button class="plain" data-uncup="${t.id}" data-name="${esc(t.name)}">Remove<span class="sr"> ${esc(t.name)}</span></button>`)).join('')}</ul>` : '<p class="empty">None added yet.</p>'}
       ${said('tournament')}
@@ -1021,11 +1046,12 @@ function drawNotice(s) {
   box.hidden = !said;
   box.innerHTML = said ? `<p class="wrap">${/^https:\/\//.test(s.notice.url) ? `<a href="${esc(s.notice.url)}" rel="noopener">${said}<svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><circle cx="14" cy="14" r="14"/><path d="M8 14h12M15 9l5 5-5 5"/></svg></a>` : said}</p>` : '';
 }
-const roundState = () => vote?.ready ? `${vote.now.date ? `Starts ${new Date(vote.now.date).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })}` : 'No date yet'}. Sign-ups are ${vote.now.signups ? 'open' : 'closed'}, suggestions are ${vote.now.suggestions ? 'open' : 'closed'}, voting is ${vote.now.voting ? 'open' : 'closed'}, ${plural(vote.people.filter(p => !p.removed).length, 'person', 'people')} taking part${askingNow().length ? `, ${askingNow().length} asking to join` : ''}.` : '';
+const roundState = () => noRound() ? 'No round is planned right now.' : vote?.ready ? `${vote.now.date ? `Starts ${new Date(vote.now.date).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })}` : 'No date yet'}. Sign-ups are ${vote.now.signups ? 'open' : 'closed'}, suggestions are ${vote.now.suggestions ? 'open' : 'closed'}, voting is ${vote.now.voting ? 'open' : 'closed'}, ${plural(vote.people.filter(p => !p.removed).length, 'person', 'people')} taking part${askingNow().length ? `, ${askingNow().length} asking to join` : ''}.` : '';
 async function showStaff() {
   if (staff) drawStaff(); // what we know already, so the tabs don't blink
-  const [error] = await Promise.all([askStaff(), askSongs()]);
+  const [error, , noVote] = await Promise.all([askStaff(), askSongs(), view.staff === 'events' && askPoll()]);
   drawStaff('', error);
+  drawVoteAdmin(noVote);
   showVoters();
 }
 const sureAdmin = name => confirm(`Make ${name} an admin? Admins can give others roles and change the Discord invites.`);
@@ -1572,14 +1598,17 @@ main.addEventListener('click', e => {
   else if ('join' in b.dataset) { if (b.dataset.join || 'asking' in b.dataset || confirm('Leave the round? Your votes won’t count any more.')) changeSongs({ do: 'join', on: !!b.dataset.join }, '[data-join]'); }
   else if (b.dataset.let) changeSongs({ do: 'let', user: +b.dataset.let, on: !!b.dataset.on }, `[data-let="${b.dataset.let}"]`);
   else if (b.dataset.drop) { if (confirm('Remove this song and its votes?')) changeSongs({ do: 'remove', song: +b.dataset.drop }, '#song-form input, [data-vote]'); }
+  else if ('start' in b.dataset) { starting = !!b.dataset.start; drawSongs(); main.querySelector(starting ? '#round-form input' : '#songs [data-start]')?.focus({ preventScroll: true }); }
   else if (b.dataset.reopen) { if (confirm(`Reopen round ${b.dataset.reopen}? It leaves Earlier rounds until you finish it again.`)) changeSongs({ do: 'reopen', round: roundNo() }, '#look-form input'); }
   else if (b.dataset.unrole) { if (confirm(`Take the role away from ${b.dataset.name}?`)) changeStaff({ do: 'unrole', user: +b.dataset.unrole }, '#role-form input'); }
   else if (b.dataset.unblock) changeStaff({ do: 'unblock', user: +b.dataset.unblock }, '#block-form input');
   else if ('unnotice' in b.dataset) { if (confirm('Take the notice down for everyone?')) changeStaff({ do: 'notice', text: '', url: '' }, '#notice-form input'); }
   else if ('cast' in b.dataset) castVote();
+  else if ('edit' in b.dataset) { editing = true; drawPoll('', '', '#how'); }
+  else if ('keep' in b.dataset) { asSent(); drawPoll('', '', '[data-edit]'); }
   else if (b.dataset.unpick) { picks = picks.filter((_, i) => i !== +b.dataset.unpick); drawPoll('', '', '#pick'); }
   else if (b.dataset.move) { const i = +b.dataset.move, to = i + +b.dataset.by, list = [...picks]; [list[i], list[to]] = [list[to], list[i]]; picks = list; const at = by => `[data-move="${to}"][data-by="${by}"]:not(:disabled)`; drawPoll('', '', at(b.dataset.by)); if (document.activeElement === document.body) main.querySelector(at(-b.dataset.by))?.focus({ preventScroll: true }); }
-  else if (b.dataset.close) { if (confirm(`Close the vote for ${b.dataset.close}? Only admins see the results until you show them to everyone.`)) changePoll({ do: 'close', year: +b.dataset.close }, `The vote for ${b.dataset.close} is closed.`, '#manage summary'); }
+  else if (b.dataset.close) { if (confirm(`Close the vote for ${b.dataset.close}? Only admins see the results until you show them to everyone.`)) changePoll({ do: 'close', year: +b.dataset.close }, `The vote for ${b.dataset.close} is closed.`, '#poll-said'); }
   else if (b.dataset.show) { if (confirm(`Show the results of the ${b.dataset.show} vote to everyone?`)) changePoll({ do: 'show', year: +b.dataset.show }, `Everyone can see the results for ${b.dataset.show} now.`, '#poll-said'); }
   else if (b.dataset.unmap) changeStaff({ do: 'map', week: latestWeek().key, level: b.dataset.unmap, map: '' }, '#map-form input');
   else if (b.dataset.signup) { if (b.matches('.switch')) b.setAttribute('aria-checked', b.dataset.show); changeStaff({ do: 'signup', slug: b.dataset.signup, show: b.dataset.show === 'true' }, `[data-signup="${CSS.escape(b.dataset.signup)}"]`); }
@@ -1641,9 +1670,9 @@ main.addEventListener('submit', e => {
   }
   if (e.target.id === 'feedback-form') { e.preventDefault(); sendFeedback(e.target); return; }
   if (e.target.id === 'pick-form') { e.preventDefault(); addPick(e.target.elements.pick.value); return; }
-  if (e.target.id === 'poll-form') { e.preventDefault(); const f = e.target.elements, year = poll.now?.year ?? +f.year.value; changePoll({ do: 'open', year, closes: new Date(f.closes.value).toISOString() }, `Saved. Voting for ${year} is open.`, '#manage summary'); return; }
+  if (e.target.id === 'poll-form') { e.preventDefault(); const f = e.target.elements, year = poll.now?.year ?? +f.year.value; changePoll({ do: 'open', year, closes: new Date(f.closes.value).toISOString() }, `Saved. Voting for ${year} is open.`, '#poll-said'); return; }
   if (e.target.id === 'song-form') { e.preventDefault(); changeSongs({ do: 'suggest', ...Object.fromEntries(new FormData(e.target)) }, '#song-form input, [data-vote]'); return; }
-  if (e.target.id === 'round-form') { e.preventDefault(); const f = e.target.elements; changeSongs({ do: 'round', round: roundNo(), date: f.date.value ? new Date(f.date.value).toISOString() : '', signups: f.signups.checked, suggestions: f.suggestions.checked, voting: f.voting.checked, song: f.song.value, file: f.file.value }, '#round-form button'); return; }
+  if (e.target.id === 'round-form') { e.preventDefault(); const f = e.target.elements; if (noRound() && !f.date.value && !f.signups.checked && !f.suggestions.checked) { drawSongs('Set a start time or open sign-ups first.', '', 'round'); for (const k of ['signups', 'suggestions']) main.querySelector(`#round-form [name=${k}]`).checked = false; main.querySelector('#round-form input').focus({ preventScroll: true }); return; } changeSongs({ do: 'round', round: roundNo(), date: f.date.value ? new Date(f.date.value).toISOString() : '', signups: f.signups.checked, suggestions: f.suggestions.checked, voting: !!f.voting?.checked, song: f.song?.value ?? '', file: f.file?.value ?? '' }, '#round-form button'); return; }
   if (e.target.id === 'look-form') { e.preventDefault(); changeSongs({ do: 'look', round: roundNo(), set: e.target.elements.set.value }, '#look-form input').then(() => main.querySelector('#finish-form select')?.focus({ preventScroll: true })); return; }
   if (e.target.id === 'finish-form') { e.preventDefault(); changeSongs({ do: 'finish', round: roundNo(), set: `https://osu.ppy.sh/beatmapsets/${found.set}`, mappers: Object.fromEntries([...new FormData(e.target)].map(([k, v]) => [k, +v])) }, '#round-form button'); return; }
   if (e.target.id === 'role-form') { e.preventDefault(); const to = Object.fromEntries(new FormData(e.target)); if (to.role !== 'admin' || sureAdmin(to.who.trim())) changeStaff({ do: 'role', ...to }, '#role-form input'); return; }
