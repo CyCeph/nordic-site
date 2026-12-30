@@ -251,3 +251,18 @@ test('an organizer finishes a round from its osu! link, and can take it back', a
   assert.equal((await get(user(1, 'US'))).joins, false);
   await role(8);
 });
+
+test('songs saved before a round is planned are only for organizers', async () => {
+  const admin = user(4586304), { round } = await get(), was = { ...next };
+  await query([['DELETE FROM participants WHERE round = ?', round], ['DELETE FROM songs WHERE round = ?', round]]);
+  Object.assign(next, { voting: false, signups: false, suggestions: false });
+  try {
+    const plan = b => post(admin, { do: 'round', round, date: '', signups: false, suggestions: false, voting: false, song: '', file: '', ...b });
+    await plan();
+    assert.deepEqual((await post(admin, song('Secret'))).songs.map(s => s.title), ['Secret']);
+    assert.deepEqual((await get(admin)).songs.map(s => s.title), ['Secret']);
+    for (const c of ['', user(1)]) assert.deepEqual((await get(c)).songs, []);
+    await plan({ signups: true });
+    for (const c of ['', user(1)]) assert.deepEqual((await get(c)).songs.map(s => s.title), ['Secret']);
+  } finally { Object.assign(next, was); }
+});

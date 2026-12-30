@@ -473,7 +473,7 @@ main p.soft.small, .next > p { max-width: 65ch; }
 .server > span { text-align: right; }
 .server b .small { display: block; font-weight: 400; }
 .loading { padding: 4rem 0; color: var(--soft); }
-body:has(main > .loading, #land-load) footer { visibility: hidden; } /* until what goes above it is there */
+body.busy footer, body:has(main > .loading, #land-load) footer { visibility: hidden; } /* until what goes above it is there */
 footer { border-top: 1px solid var(--line); color: var(--soft); font-size: .875rem; padding: 1.5rem 0; }
 footer .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; }
 footer p { flex: 1 1 24rem; }
@@ -753,7 +753,7 @@ h4 { margin: 0; font-size: 1rem; font-weight: 700; }
 .rounds { list-style: none; padding: 0; margin-top: .75rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
 .rounds > li { background: var(--panel); border-radius: 10px; overflow: hidden; }
 .rounds > li > img { display: block; width: 100%; height: 6rem; object-fit: cover; }
-.rounds > li > div { padding: .875rem 1rem; }
+.rounds > li > div { padding: .875rem 1.25rem; } /* the text lines up with .next above it */
 .rounds summary { cursor: pointer; font-weight: 600; padding: .5rem 0; margin-top: .25rem; }
 .rounds details ul { list-style: none; padding: 0; }
 .rounds details li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 1rem; padding: .4rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }

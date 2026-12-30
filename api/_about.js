@@ -23,6 +23,16 @@ const everyone = () => people ??= Promise.all([load('nordic'), load('players')])
   const all = [...a.players, ...b.players.map(([id, name, country, rank, nordic, pp, acc, plays, , firsts, inactive]) => ({ id, name, country, rank, nordic, pp, acc, plays, firsts, inactive: !!inactive }))];
   return { by: new Map(all.map(p => [p.id, p])), ranked: all.filter(p => p.nordic != null).sort((a, b) => a.nordic - b.nordic) };
 }).catch(e => { people = null; throw e; });
+// Only what one page shows of the two big files, for site/app.js: a map with everyone's plays on it, and everyone's best play
+export async function mapPlays(id) {
+  const files = await Promise.all([load('best'), load('plays')]);
+  return { id: +id, map: files.map(f => f.maps[id]).find(Boolean) ?? null, scores: files.flatMap(f => f.scores.filter(s => s[1] === +id)), stars: Object.fromEntries(files.flatMap(f => Object.entries(f.stars).filter(([k]) => k.startsWith(`${id}:`)))) };
+}
+export async function bestPlays() {
+  const files = await Promise.all([load('best'), load('plays')]), top = new Map();
+  for (const s of files.flatMap(f => f.scores)) if (!(top.get(s[0])?.[2] >= s[2])) top.set(s[0], s);
+  return { plays: [...top.values()].map(([uid, map, pp, , , , mods]) => [uid, map, pp, mods, files.map(f => f.maps[map]).find(Boolean).title]) };
+}
 const saved = async () => (await Promise.all([load('best'), load('plays')])).flatMap(f => f.scores); // [player, map, pp, …]
 const face = p => ({ id: p.id, name: p.name, ...p.country && { country: p.country }, ...p.inactive && { faded: true }, ...Object.hasOwn(remembered, p.id) && { heart: true } });
 
@@ -158,6 +168,7 @@ export async function about(path, q = new URLSearchParams()) {
     case 'countries': return lands();
   }
   if (name === 'events' && a === 'votes') return votes();
+  if (name === 'events' && a && !Object.hasOwn(TEXTS, parts.join('/'))) return null;
   const said = [parts.join('/'), name].find(k => Object.hasOwn(TEXTS, k ?? ''));
   return said ? { title: TEXTS[said][0], text: TEXTS[said][1] } : null;
 }

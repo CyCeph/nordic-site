@@ -12,15 +12,16 @@ export default async function handler(req, res) {
   const q = new URL(req.url, 'http://x').searchParams;
   if (q.get('error')) return fail('cancelled');
   if (!q.get('code') || !state || q.get('state') !== state) return fail('expired');
+  const signal = AbortSignal.timeout(8000); // for both questions together
   try {
     const t = await fetch(`${osu()}/oauth/token`, {
-      method: 'POST',
+      method: 'POST', signal,
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ client_id: process.env.OSU_CLIENT_ID, client_secret: process.env.OSU_CLIENT_SECRET, code: q.get('code'), grant_type: 'authorization_code', redirect_uri: `${origin(req)}/api/callback` }),
     });
     if (!t.ok) throw new Error(`token ${t.status}`);
     const { access_token } = await t.json();
-    const u = await fetch(`${osu()}/api/v2/me`, { headers: { Authorization: `Bearer ${access_token}`, Accept: 'application/json' } });
+    const u = await fetch(`${osu()}/api/v2/me`, { signal, headers: { Authorization: `Bearer ${access_token}`, Accept: 'application/json' } });
     if (!u.ok) throw new Error(`me ${u.status}`);
     const { id, username, country_code } = await u.json();
     const listed = await join({ id, name: username, country: country_code });

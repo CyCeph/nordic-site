@@ -160,3 +160,12 @@ test('weekly maps: most pp first, then whoever got it first, and plays without p
   const s = (id, pp, date) => [id, 10, pp, 100, 50, 0, '', date, 'S'];
   assert.deepEqual([s(1, 0, '2026-12-21T01:00'), s(2, 300, '2026-12-23T01:00'), s(3, 300, '2026-12-22T01:00'), s(4, 310.5, '2026-12-24T01:00')].sort(byPp).map(x => x[0]), [4, 3, 2, 1]);
 });
+
+test('osu! not answering ends the sign-in with a message, instead of waiting for ever', async t => {
+  const wait = AbortSignal.timeout, was = process.env.OSU_URL, silent = createServer(() => {});
+  process.env.OSU_URL = await listen(silent);
+  AbortSignal.timeout = ms => { assert.equal(ms, 8000); return wait.call(AbortSignal, 50); };
+  t.after(() => { AbortSignal.timeout = wait; process.env.OSU_URL = was; silent.closeAllConnections(); silent.close(); });
+  const r = await go('/api/callback?code=c&state=abc.home', 'login_state=abc.home');
+  assert.deepEqual([r.status, r.headers.get('location')], [302, '/discords?login=failed']);
+});

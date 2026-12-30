@@ -153,8 +153,9 @@ export default async function handler(req, res) {
     }
     const [rows, round, all, songs, tournaments] = (await query([...sql, kept, saved(at.round), people(at.round), list(me?.id ?? 0, at.round), coming])).slice(-5);
     at = { ...read(rows), round: at.round };
-    const admin = !!me && runs(me), mine = all.find(p => p.id === me?.id);
-    json(res, 200, { ready: true, round: at.round, joins: !!me && joins(me, at), removes: !!me && removes(me), admin, taking: mine?.removed === 0, off: mine?.removed === 1, asking: mine?.removed === 2, now: current(round, at), people: all.filter(p => me && removes(me) || !p.removed), songs, tournaments,
+    const admin = !!me && runs(me), mine = all.find(p => p.id === me?.id), now = current(round, at);
+    const planned = Object.values(now).some(Boolean) || all.some(p => !p.removed); // until then only organizers see the songs saved for it
+    json(res, 200, { ready: true, round: at.round, joins: !!me && joins(me, at), removes: !!me && removes(me), admin, taking: mine?.removed === 0, off: mine?.removed === 1, asking: mine?.removed === 2, now, people: all.filter(p => me && removes(me) || !p.removed), songs: planned || admin ? songs : [], tournaments,
       finished: at.finished, ...admin && { reopen: at.reopen }, ...found && { found } });
   } catch (e) {
     console.error(e);

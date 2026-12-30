@@ -96,3 +96,26 @@ test('the page points at its picture, and only that address is drawn', async () 
   assert.match(sorted, /og:url" content="https:\/\/ctbnordic\.com\/leaderboard\?by=gains&amp;country=NO"/);
   assert.match(sorted, /og:image" content="https:\/\/ctbnordic\.com\/embed\/leaderboard\.png\?by=gains&amp;country=NO&amp;v=[\w-]{10}"/);
 });
+
+// ---------- the plays for one page, in place of the two big files
+test('a map gets everyone’s plays on it, and Best play the highest of each player', async () => {
+  const best = data('best'), plays = data('plays'), all = [...best.scores, ...plays.scores], get = async path => { const r = await real(base + path); return [r.status, await r.json()]; };
+  const count = Map.groupBy(all, s => s[1]), id = [...count].sort((a, b) => b[1].length - a[1].length)[0][0];
+  const [status, x] = await get(`/embed/map/${id}.json`);
+  assert.equal(status, 200);
+  assert.deepEqual([x.id, x.map, x.scores.length], [id, best.maps[id] ?? plays.maps[id], count.get(id).length]);
+  assert.ok(Object.keys(x.stars).every(k => k.startsWith(`${id}:`)));
+  assert.deepEqual(await get('/embed/map/1.json'), [200, { id: 1, map: null, scores: [], stars: {} }]);
+  const [, { plays: top }] = await get('/embed/best.json');
+  assert.equal(top.length, new Set(all.map(s => s[0])).size);
+  for (const [uid, map, pp, , title] of top.slice(0, 50)) { assert.equal(pp, Math.max(...all.filter(s => s[0] === uid).map(s => s[2]))); assert.equal(title, (best.maps[map] ?? plays.maps[map]).title); }
+  for (const none of ['/embed/map/x.json', '/embed/map/__proto__.json', '/embed/plays.json']) assert.equal((await get(none))[0], 404, none);
+});
+test('Events has no other pages than its own, and the sitemap only lists what is there', async () => {
+  assert.equal(await about('/events/nope'), null);
+  assert.equal(await about('/events/constructor'), null);
+  for (const path of ['/events', '/events/votes', '/events/speedmapping', '/admin/events']) assert.ok(await about(path), path);
+  const listed = [...readFileSync(new URL('../site/sitemap.xml', import.meta.url), 'utf8').matchAll(/<loc>https:\/\/ctbnordic\.com([^<]+)/g)].map(m => new URL(m[1], 'http://x'));
+  assert.ok(listed.length > 10);
+  for (const u of listed) assert.ok(u.pathname === '/' || await about(u.pathname, u.searchParams), u.href);
+});

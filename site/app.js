@@ -14,7 +14,7 @@ const store = {
 
 let data, weekly, session = { ready: false, user: null };
 let byId, plays, boards; // player by id, scores by player, scores by map
-let extra = { plays: new Map(), boards: new Map() }; // the same from plays.json, see need()
+let extra = { plays: new Map() }; // the same from plays.json, see need()
 const playsOf = id => plays.get(id) ?? extra.plays.get(id) ?? [];
 let live = { ready: false }; // CatchLog's live feed from /api/live, see db/schema.sql
 // Maps to try without any filters
@@ -171,8 +171,8 @@ const sorts = {
       all: gained(),
       value: r => `+${n(r.x)}${r.from > since ? `<br><span class="soft small">since ${dayMonth(r.from, 'short')}</span>` : ''}` };
   },
-  best: () => ({ wait: until('players', 'plays'), note: COLLECTED, none: 'has a top play here yet',
-    all: data.players.map(p => ({ p, s: playsOf(p.id)[0] })).filter(r => r.s).map(r => ({ ...r, x: r.s.pp })), value: r => n(r.x) }),
+  best: () => ({ wait: until('players', 'best-plays'), note: COLLECTED, none: 'has a top play here yet',
+    all: data.players.map(p => ({ p, s: data.tops?.get(p.id) })).filter(r => r.s).map(r => ({ ...r, x: r.s.pp })), value: r => n(r.x) }),
   firsts: () => ({ wait: until('players'), note: COLLECTED, none: 'has a global #1 yet',
     all: data.players.filter(p => p.firsts).map(p => ({ p, x: p.firsts })), value: r => n(r.x) }),
   plays: () => ({ wait: until('players'), note: `Covers the top ${n(1000)} in each country.`, none: 'is on the list yet', all: data.players.map(p => ({ p, x: p.plays })), value: r => n(r.x) }),
@@ -182,7 +182,7 @@ function sortedRows() {
   if (wait) return `<p class="empty">${wait}</p>`;
   const here = all.filter(r => every || r.p.country === view.country).sort((a, b) => b.x - a.x).map((r, i) => ({ ...r, i: i + 1 })), list = here.filter(r => !q || r.p.name.toLowerCase().includes(q));
   if (!list.length) return q ? nobody(all.map(r => r.p), note) : `<p class="empty">Nobody ${every ? 'here' : `in ${inCountry(view.country)}`} ${none}.</p>`;
-  const map = s => `<a href="/map/${s.map}">${esc(data.maps[s.map].title)}</a>${s.mods ? ` <span class="soft">+${modLine(s.mods)}</span>` : ''}`;
+  const map = s => `<a href="/map/${s.map}">${esc(s.title)}</a>${s.mods ? ` <span class="soft">+${modLine(s.mods)}</span>` : ''}`;
   return `<p class="soft small">${note}</p><table><thead><tr><th>#</th><th>Player</th>${every ? '<th class="opt">Country</th>' : ''}${best ? '<th class="opt">Map</th>' : ''}<th class="r">${SORTS[view.by]}</th><th class="r opt">${best ? 'Total pp' : 'pp'}</th>${best ? '' : '<th class="r opt">Accuracy</th>'}${best || view.by === 'plays' ? '' : '<th class="r opt">Plays</th>'}</tr></thead><tbody>
     ${list.slice(0, size).map(r => { const { p } = r; return `<tr class="${rowClass(p, me)}"><td class="pos">${r.i}</td><td>${who(p, marked(p) + phoneFlag(p))}${best ? `<p class="ph small">${map(r.s)}</p>` : ''}</td>${every ? `<td class="opt land">${place(p.country)}</td>` : ''}${best ? `<td class="opt">${map(r.s)}</td>` : ''}<td class="r pp">${value(r)}</td><td class="r opt">${p.pp == null ? '–' : n(p.pp)}</td>${best ? '' : `<td class="r pct opt">${p.acc == null ? '–' : `${p.acc.toFixed(2)}%`}</td>`}${best || view.by === 'plays' ? '' : `<td class="r opt">${p.plays == null ? '–' : n(p.plays)}</td>`}</tr>`; }).join('')}
     </tbody></table>${more(list.length, size, 'Show more players')}`;
@@ -492,10 +492,10 @@ function pastWeeks(now) {
     `<ul class="past">${maps.map(p => `<li><h4>${levelName(k, p.level)}</h4>${mapText(p.map, p.m)}${p.passed.length ? `<ol>${p.passed.slice(0, 5).map((s, i) => `<li><span class="nth">${nth(i + 1)}</span><span>${userLink(s.uid, byId.get(s.uid).name)}${side(s)}</span></li>`).join('')}</ol>${p.passed.length > 5 ? `<p class="soft small">${plural(p.passed.length - 5, 'more player', 'more players')} passed it.</p>` : ''}` : '<p class="soft small">Nobody passed it.</p>'}</li>`).join('')}</ul>`)).join('')}</ul>${more(list.length, size, 'Show older')}</section>` : '';
 }
 function weeklyCards() {
-  const week = latestWeek();
-  return `<section class="weekly"><div class="heading"><h2>This week’s maps</h2><a href="/challenges">Challenges</a></div><ul>${week.picks.map(({ map }) => {
+  const week = latestWeek(), over = weekOver(week.key);
+  return `<section class="weekly"><div class="heading"><h2>${over ? 'Last' : 'This'} week’s maps</h2><a href="/challenges">Challenges</a></div><ul>${week.picks.map(({ map }) => {
     const m = week.maps[map], [s] = passesOn(week, map);
-    return `<li><img src="https://assets.ppy.sh/beatmaps/${m.set}/covers/card.jpg" alt=""><div class="map"><a href="/map/${map}">${esc(m.title)}</a><p>${stars(m)} ${s ? `<img src="https://a.ppy.sh/${s.uid}" alt="" width="20" height="20"><b>${esc(byId.get(s.uid).name)}</b> leads, ${n(s.pp)} pp` : 'No passes yet, be the first'}</p></div></li>`;
+    return `<li><img src="https://assets.ppy.sh/beatmaps/${m.set}/covers/card.jpg" alt=""><div class="map"><a href="/map/${map}">${esc(m.title)}</a><p>${stars(m)} ${s ? `<img src="https://a.ppy.sh/${s.uid}" alt="" width="20" height="20"><b>${esc(byId.get(s.uid).name)}</b> leads, ${n(s.pp)} pp` : over ? 'No passes yet' : 'No passes yet, be the first'}</p></div></li>`;
   }).join('')}</ul></section>`;
 }
 
@@ -1074,6 +1074,7 @@ function signIns(all) {
   return `<section><h2>Signed in</h2><p>${total ? `${plural(total, 'player')}, each counted once. ${others ? `${n(others)} from outside the Nordics.` : 'Nobody from outside the Nordics yet.'}` : 'Nobody yet.'}</p>
     ${total ? `<div class="pie">${flagPie([...home, ...others ? [{ n: others }] : []])}<ul>${home.map(x => `<li><span>${place(x.country)}</span><b>${n(x.n)}</b></li>`).join('')}${others ? `<li class="rest"><span><i></i> Other countries</span></li>${away.map(x => `<li><span>${homeOf(x.country)}</span><b>${n(x.n)}</b></li>`).join('')}` : ''}</ul></div>` : ''}</section>`;
 }
+const liveState = () => live.plays ? live.plays.length ? `Working. The newest was set ${stamp(live.plays[0].set_at)}.` : 'Working, but nothing in the last 30 days.' : liveTried ? 'Not answering right now. The Feed shows the leaderboard’s own data.' : 'Checking…';
 function drawStaff(where = '', error = '') {
   const box = document.getElementById('staff');
   if (!box) return;
@@ -1094,7 +1095,7 @@ function drawStaff(where = '', error = '') {
       <section><h2>What the Feed shows</h2><form id="feed-form">${Object.entries(FEED_PARTS).map(([k, label]) => `<label class="check"><input name="${k}" type="checkbox" ${site.feedOff.includes(k) ? '' : 'checked'}> ${label}</label>`).join('')}<button class="btn main">Save</button></form>${said('feed')}</section>` : ''}
       <section><h2>How the site is doing</h2><dl class="can">
         <dt>Leaderboard</dt><dd>${n(data.listed)} players, updated ${stamp(data.updated)}.${Date.now() - new Date(data.updated) > 864e5 ? ' That’s over a day old: new data is waiting for the next push.' : ''}</dd>
-        <dt>Live scores</dt><dd>${live.plays ? live.plays.length ? `Working. The newest was set ${stamp(live.plays[0].set_at)}.` : 'Working, but nothing in the last 30 days.' : 'Not answering right now. The Feed shows the leaderboard’s own data.'}</dd></dl></section>
+        <dt>Live scores</dt><dd id="live-said">${liveState()}</dd></dl></section>
       ${signIns(staff.members)}`,
     roles: () => `<section><h2>Roles</h2>
       <ul class="list staff">${staff.owners.map(id => `<li>${face(id, byId.get(id)?.name ?? 'Owner')}<span class="soft">Owner</span></li>`).join('')}${staff.people.map(p => `<li>${face(p.id, p.name)}${p.role === 'admin' && !owner ? '<span class="soft">Admin</span>' : `<span class="chips" role="group" aria-label="Role for ${esc(p.name)}">${roles.map(r => `<button class="chip" data-give="${r}" data-user="${p.id}" aria-pressed="${r === p.role}">${ROLE[r]}</button>`).join('')}</span><button class="plain" data-unrole="${p.id}" data-name="${esc(p.name)}">Remove<span class="sr"> ${esc(p.name)}</span></button>`}</li>`).join('')}</ul>
@@ -1128,6 +1129,7 @@ const weekSpan = key => {
   const from = weekMonday(key), to = new Date(+from + 6 * 864e5), month = d => d.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' });
   return from.getUTCMonth() === to.getUTCMonth() ? `${from.getUTCDate()}–${to.getUTCDate()} ${month(to)}` : `${from.getUTCDate()} ${month(from)} – ${to.getUTCDate()} ${month(to)}`;
 };
+const nextMonday = key => new Date(+weekMonday(key) + 7 * 864e5), weekOver = key => Date.now() >= nextMonday(key); // the new maps come with the first refresh of the week, hours into Monday
 const latestWeek = () => { const key = Object.keys(weekly.weeks).sort().pop(); return { key, ...weekly.weeks[key] }; };
 // the notice and swapped weekly maps, from /api/site
 let site = { notice: null, weeks: {}, feedOff: [], signups: {} };
@@ -1241,7 +1243,7 @@ const pages = {
     return {
       title: 'Challenges',
       html: `${head('Challenges', '', 2)}<div class="wrap">
-        <section><h2>Maps of week ${+key.slice(6)} <span class="soft">· ${weekSpan(key)}</span></h2><p>Most pp wins. New maps on ${longDay(new Date(+weekMonday(key) + 7 * 864e5))}.</p><div class="week">${week.picks.map(card).join('')}</div><p class="soft small gap">Last checked ${stampToday(data.updated)}. New passes can take up to 12 hours.</p>
+        <section><h2>Maps of week ${+key.slice(6)} <span class="soft">· ${weekSpan(key)}</span></h2><p>${weekOver(key) ? 'This week is over. New maps come with the next update.' : `Most pp wins. New maps on ${longDay(nextMonday(key))}.`}</p><div class="week">${week.picks.map(card).join('')}</div><p class="soft small gap">Last checked ${stampToday(data.updated)}. New passes can take up to a day.</p>
         <details class="rest"><summary>Which passes count</summary><ul class="soft small"><li>Set this week, without NoFail. It’s fine if you’ve passed the map before.</li><li>By the top 25 in each country, and Nordic players who ${session.ready && !session.user ? '<a href="/api/login">sign in here</a>' : 'sign in here'}.</li><li>If it’s a tie, whoever got it first wins.</li></ul></details></section>
         ${pastWeeks(key)}
         <div id="done">${done && !loading('best') ? completion() : '<section><h2>Clearing every ranked map</h2><p class="soft">Loading…</p></section>'}</div>
@@ -1443,17 +1445,17 @@ const pages = {
   },
 
   map: (q, id) => {
-    const m = data.maps[id] ?? Object.values(weekly.weeks).map(w => w.maps[id]).find(Boolean);
-    if (!m) return loading('plays') ? wait : missing(files.plays === 'failed' ? NOT_LOADED : 'No Nordic player has this map in their top plays.');
-    const list = [...boards.get(+id) ?? [], ...extra.boards.get(+id) ?? []].sort((a, b) => b.pp - a.pp);
+    const file = `map/${id}`, m = data.maps[id] ?? Object.values(weekly.weeks).map(w => w.maps[id]).find(Boolean);
+    if (!m) return MAP_ID.test(id) && loading(file) ? wait : missing(files[file] === 'failed' ? NOT_LOADED : 'No Nordic player has this map in their top plays.');
+    const list = (mapScores.get(+id) ?? []).filter(s => byId.has(s.uid)).sort((a, b) => b.pp - a.pp), late = until(file, 'players');
     const table = l => `<table class="played"><thead><tr><th>#</th><th>Player</th><th class="opt">Score</th><th class="r">pp</th></tr></thead><tbody>${l.map((s, i) => `<tr${s.uid === myId() ? ' class="me"' : ''}><td class="pos">${i + 1}</td><td>${who(byId.get(s.uid))}<p class="ph soft small">${scoreLine(s)}</p></td><td class="opt">${starKey(s.mods) && data.stars[`${s.map}:${starKey(s.mods)}`] ? stars(starsOf(s)) + ' ' : ''}${scoreLine(s)}</td><td class="r pp">${n(s.pp)}</td></tr>`).join('')}</tbody></table>`;
     // Was it one of the weekly maps? Then who passed it that week, also those who don't have it in their top 100
-    const week = Object.keys(weekly.weeks).sort().reverse().find(k => weekly.weeks[k].picks.some(p => p.map === +id)), passed = week ? passesOn(weekly.weeks[week], +id) : [], now = week === latestWeek().key;
+    const week = Object.keys(weekly.weeks).sort().reverse().find(k => weekly.weeks[k].picks.some(p => p.map === +id)), passed = week ? passesOn(weekly.weeks[week], +id) : [], now = week === latestWeek().key && !weekOver(week);
     return {
       title: m.title,
       html: `${banner(`<div class="title"><h1>${esc(m.title)}</h1><p>${esc(m.artist)}. ${stars(m)} ${esc(m.diff)}, mapset by ${esc(m.mapper)}. ${clock(m.len)}, ${m.bpm} BPM${m.convert ? ', convert' : ''}.</p></div>`, `<img class="song" src="https://assets.ppy.sh/beatmaps/${m.set}/covers/cover.jpg" alt="">`)}<div class="wrap"><a class="btn main" href="${osuMap(m.set, id)}">Open on osu!</a>
         ${week ? `<section><h2>${now ? 'Passed this week' : `Passed in week ${+week.slice(6)}, ${week.slice(0, 4)}`}</h2><p>${now ? 'One of <a href="/challenges">this week’s maps</a>.' : 'It was one of the <a href="/challenges">weekly maps</a>.'}</p>${passed.length ? table(passed) : '<p class="empty">Nobody yet.</p>'}</section>` : ''}
-        <section><h2>Nordic players with this in their top 100</h2>${list.length ? table(list) : `<p class="empty">${loading('plays') ? 'Loading…' : 'Nobody yet.'}</p>`}</section>
+        <section><h2>Nordic players with this in their top 100</h2>${late || !list.length ? `<p class="empty">${late || 'Nobody yet.'}</p>` : table(list)}</section>
         <section><h2>Which mods farm best</h2><p>Mods on this map that get FC’d most for their pp, across all players.</p><div id="modstats" role="status"><p class="empty">Loading…</p></div></section></div>`,
       after: () => showModStats(id),
     };
@@ -1466,7 +1468,7 @@ const json = async (url, how) => { const r = await fetch(url, how); if (!r.ok) t
 const noPlays = p => {
   const file = p.more ? 'plays' : p.tracked && 'best';
   if (file) return `<p class="empty">${loading(file) ? 'Loading…' : 'The top plays didn’t load. Refresh the page to try again.'}</p>`;
-  if (p.id === session.user?.id && session.user.listed) return '<p class="empty">Your top plays show up here after the next update, within about 12 hours.</p>';
+  if (p.id === session.user?.id && session.user.listed) return '<p class="empty">Your top plays show up here after the next update, within about a day.</p>';
   return `<p class="empty">Top plays are shown for the top 100 in each country, and for Nordic players who sign in here.${p.id === session.user?.id ? '' : ` ${esc(p.name)} can sign in to add theirs.`}</p>`;
 };
 // Below the top 100 it's your own choice
@@ -1498,7 +1500,7 @@ function go(to) { if (to !== address()) { history.pushState(null, '', to); dispa
 const files = {}; // name -> 'loading', 'ready' or 'failed'
 const loading = name => files[name] !== 'ready' && files[name] !== 'failed';
 const wait = { title: 'Loading', html: '<div class="wrap loading" role="status"><h1 class="sr">Loading</h1>Loading…</div>' };
-const collect = (list, plays, boards) => {
+const collect = (list, plays, boards = new Map()) => {
   const add = (m, k, s) => m.has(k) ? m.get(k).push(s) : m.set(k, [s]);
   for (const s of list.map(score)) { add(plays, s.uid, s); add(boards, s.map, s); }
   for (const l of [...plays.values(), ...boards.values()]) l.sort((a, b) => b.pp - a.pp);
@@ -1516,15 +1518,20 @@ const take = {
   },
   firsts: x => { data.maps = { ...x.maps, ...data.maps }; data.stars = { ...x.stars, ...data.stars }; data.firsts = { global: x.global.map(score), nordic: x.nordic.map(s => ({ ...score(s), from: s.at(-1) })) }; },
   best: x => { data.maps = { ...data.maps, ...x.maps }; data.stars = { ...data.stars, ...x.stars }; collect(x.scores, plays, boards); },
-  plays: x => { data.maps = { ...x.maps, ...data.maps }; data.stars = { ...x.stars, ...data.stars }; collect(x.scores, extra.plays, extra.boards); },
+  'best-plays': x => { data.tops = new Map(x.plays.map(([uid, map, pp, mods, title]) => [uid, { map, pp, mods, title }])); },
+  map: x => { if (x.map) data.maps[x.id] ??= x.map; data.stars = { ...x.stars, ...data.stars }; mapScores.set(x.id, x.scores.map(score)); },
+  plays: x => { data.maps = { ...x.maps, ...data.maps }; data.stars = { ...x.stars, ...data.stars }; collect(x.scores, extra.plays); },
 };
+const MAP_ID = /^[1-9]\d{0,9}$/, mapScores = new Map(); // everyone's plays on a map, by its id, for the map's page
+// Two pages show a few plays out of best.json and plays.json, and get only those (api/page.js)
+const fileAt = name => name === 'best-plays' ? '/embed/best.json' : name.startsWith('map/') ? `/embed/${name}.json` : `/data/${name}.json`;
 const asks = {};
 // plays.json leaves out the maps that are in best.json, so it's no use without it
-const need = name => asks[name] ??= (files[name] = 'loading', Promise.all([json(`/data/${name}.json`), name === 'plays' && need('best').then(() => { if (files.best !== 'ready') throw new Error('plays.json needs best.json'); })]).then(([x]) => { take[name.split('/')[0]](x); files[name] = 'ready'; }, e => { console.error(e); files[name] = 'failed'; }));
+const need = name => asks[name] ??= (files[name] = 'loading', Promise.all([json(fileAt(name)), name === 'plays' && need('best').then(() => { if (files.best !== 'ready') throw new Error('plays.json needs best.json'); })]).then(([x]) => { take[name.split('/')[0]](x); files[name] = 'ready'; }, e => { console.error(e); files[name] = 'failed'; }));
 // What this page is still missing. plays.json is only useful together with players.json
 function missingFiles(name, args) {
   const who = id => { const p = byId.get(+id); return !p || p.more ? ['players', 'plays'] : p.tracked ? ['best'] : []; };
-  const want = { events: { votes: ['players'], tournaments: ['signups', 'entries'] }[args[0] || eventTabs()[0]] ?? [], leaderboard: ['players', ...new URLSearchParams(address().split('?')[1]).get('by') === 'best' ? ['plays'] : []], feed: ['players', 'firsts', 'best', ...feedFilter().pp ? ['plays'] : []], admin: args[0] === 'events' ? ['signups'] : [], feedback: [], countries: ['players', 'completion'], cup: ['cups', 'players'], year: thisYear() >= yearIn(args[0]) && yearIn(args[0]) ? [yearFile(yearIn(args[0])), 'players', 'entries'] : [], map: ['best', 'players', 'plays'], player: who(args[0]), compare: args.slice(0, 2).flatMap(who), challenges: ['players', 'best', ...myId() ? who(myId()) : []] }[name] ?? (session.user && !byId.has(session.user.id) ? ['players'] : []);
+  const want = { events: { votes: ['players'], tournaments: ['signups', 'entries'] }[args[0] || eventTabs()[0]] ?? [], leaderboard: ['players', ...new URLSearchParams(address().split('?')[1]).get('by') === 'best' ? ['best-plays'] : []], feed: ['players', 'firsts', 'best', ...feedFilter().pp ? ['plays'] : []], admin: args[0] === 'events' ? ['signups'] : [], feedback: [], countries: ['players', 'completion'], cup: ['cups', 'players'], year: thisYear() >= yearIn(args[0]) && yearIn(args[0]) ? [yearFile(yearIn(args[0])), 'players', 'entries'] : [], map: MAP_ID.test(args[0]) ? [`map/${args[0]}`, 'players'] : [], player: who(args[0]), compare: args.slice(0, 2).flatMap(who), challenges: ['players', 'best', ...myId() ? who(myId()) : []] }[name] ?? (session.user && !byId.has(session.user.id) ? ['players'] : []);
   return [...new Set(want)].filter(loading);
 }
 
@@ -1571,6 +1578,7 @@ function render() {
   lastPath = path;
   if (name !== 'feedback') cameFrom(path || 'home');
   const want = missingFiles(name, args);
+  document.body.classList.toggle('busy', want.length > 0); // hides the footer, or it would jump down when they are in
   // The best plays first, on their own: they fill most of the page, and on a slow connection the other files would hold them up. Drawing the page again asks for the rest
   if (want.length) (want.includes('best') ? need('best') : Promise.all(want.map(need))).then(() => { if (path === lastPath) again(); });
   const page = (Object.hasOwn(pages, name) ? pages[name] : () => missing('That page doesn’t exist.'))(new URLSearchParams(query), ...args);
@@ -1825,24 +1833,23 @@ document.getElementById('theme').addEventListener('click', () => {
 });
 document.querySelector('.skip').addEventListener('click', e => { e.preventDefault(); main.focus(); });
 
+// The settings are small and usually here before the rest. The notice is drawn together with the page, so it doesn't push that down
+const settings = json('/api/site').catch(() => null);
 try {
-  // The settings are small and usually here long before the rest, so the notice doesn't push the page down later
-  const settings = json('/api/site').catch(() => null);
-  settings.then(s => { if (s) drawNotice(s); });
-  if (address() === '/') json('/data/nordic-map.json').then(m => { atlas = m; }, () => {}); // so the map is drawn with the rest of the home page
+  const outlines = address() === '/' && json('/data/nordic-map.json').then(m => { atlas = m; }, () => {}); // so the map is drawn with the rest of the home page
   [data, weekly, session] = await Promise.all([json('/data/nordic.json'), json('/data/weekly.json'), json('/api/me').catch(() => session),
-    Promise.race([firstPoll(), new Promise(r => setTimeout(r, /^\/events\b/.test(address()) ? 2000 : 0))])]); // Events needs it for the order of its tabs
+    Promise.race([firstPoll(), new Promise(r => setTimeout(r, /^\/events\b/.test(address()) ? 2000 : 0))]), outlines]); // Events needs it for the order of its tabs
   byId = new Map(data.players.map(p => [p.id, p]));
   plays = new Map(); boards = new Map();
   data.maps = {}; data.stars = {}; // filled by need()
   document.getElementById('updated').textContent = `Updated ${new Date(data.updated).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.`;
   document.getElementById('account').innerHTML = session.user ? `<a class="me-name icon" ${guest() ? `href="https://osu.ppy.sh/users/${+session.user.id}/fruits" title="Your osu! profile"` : `href="/player/${session.user.id}" title="Your profile"`}><img src="https://a.ppy.sh/${+session.user.id}" alt="" width="28" height="28"><span>${esc(session.user.name)}</span></a> <form action="/api/login" method="post"><button class="icon">Sign out</button></form>` : session.ready ? '<a class="icon" href="/api/login">Sign in</a>' : '';
   document.getElementById('feedback').hidden = !session.feedback;
-  const early = await Promise.race([settings, new Promise(r => setTimeout(r, 0))]);
+  const early = await Promise.race([settings, new Promise(r => setTimeout(r, 300))]);
   if (early) applySite(early);
   render();
   addEventListener('popstate', render); // go() too
-  getLive().catch(() => {}).finally(() => { liveTried = true; if (onFeed() && !live.plays) again(); });
+  getLive().catch(() => {}).finally(() => { liveTried = true; const said = document.getElementById('live-said'); if (said) said.textContent = liveState(); if (onFeed() && !live.plays) again(); });
   if (!early) settings.then(s => { if (!s) return; applySite(s); if (Object.keys(s.weeks).length && /^\/(challenges)?$/.test(address()) && !main.querySelector('input:focus')) again(); });
   if (session.user) askStaff().then(() => { if (looksAfter()) document.getElementById('account').insertAdjacentHTML('afterbegin', '<a class="icon" href="/admin">Admin</a> '); });
   setInterval(checkLive, EVERY);
@@ -1851,6 +1858,7 @@ try {
   document.addEventListener('visibilitychange', checkLive);
 } catch (e) {
   console.error(e);
+  settings.then(s => { if (s) drawNotice(s); }); // it may say why
   main.innerHTML = '<div class="wrap loading" role="alert">The leaderboard didn’t load. Refresh the page to try again.</div>';
 }
 

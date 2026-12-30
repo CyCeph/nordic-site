@@ -2,7 +2,7 @@
 // vercel.json sends /player/123, /feed and so on here. The page itself is drawn in the browser (site/app.js), the same for all of them.
 // The pictures come from here too, like /embed/player/123.png?v=…: Vercel's free plan takes 12 functions, and that's how many there are.
 import { createHash } from 'node:crypto';
-import { about, plainPath, read } from './_about.js';
+import { about, bestPlays, mapPlays, plainPath, read } from './_about.js';
 
 const SITE = 'https://ctbnordic.com', DEFAULT = '/img/share.png?2';
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -41,8 +41,18 @@ async function picture(url, path, q, res) {
   }
 }
 
+// /embed/map/123.json and /embed/best.json: the few plays a page shows, instead of all of them (need() in site/app.js). Kept until the next deployment, like the pictures
+async function plays(path, res) {
+  const id = path.match(/^\/map\/([1-9]\d{0,9})$/)?.[1];
+  let status = 200, body = {};
+  try { if (id) body = await mapPlays(id); else if (path === '/best') body = await bestPlays(); else status = 404; } catch (e) { status = 500; console.error('No plays for', path, e); }
+  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': status === 200 ? 'public, max-age=0, s-maxage=86400' : 'no-store' });
+  res.end(JSON.stringify(body));
+}
+
 export default async function handler(req, res) {
   const { pathname, searchParams: q } = new URL(req.url, 'http://x');
+  if (/^\/embed\/.+\.json$/.test(pathname)) return plays(pathname.slice(6, -5), res);
   if (pathname.startsWith('/embed/')) return picture(req.url, pathname.slice(6).replace(/\.png$/, ''), q, res);
   const path = pathname.replace(/(.)\/+$/, '$1');
   let html = await read('index.html'), found = {}, keep = 600;
