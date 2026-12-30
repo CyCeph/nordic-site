@@ -106,10 +106,17 @@ test('a map gets everyone’s plays on it, and Best play the highest of each pla
   assert.deepEqual([x.id, x.map, x.scores.length], [id, best.maps[id] ?? plays.maps[id], count.get(id).length]);
   assert.ok(Object.keys(x.stars).every(k => k.startsWith(`${id}:`)));
   assert.deepEqual(await get('/embed/map/1.json'), [200, { id: 1, map: null, scores: [], stars: {} }]);
+  for (const f of [best, plays]) {
+    const uid = f.scores[0][0], [, mine] = await get(`/embed/player/${uid}.json`), ids = [...new Set(mine.scores.map(s => `${s[1]}`))];
+    assert.deepEqual([mine.id, mine.scores], [uid, f.scores.filter(s => s[0] === uid)]);
+    assert.deepEqual(mine.maps, Object.fromEntries(ids.map(m => [m, best.maps[m] ?? plays.maps[m]])));
+    assert.ok(Object.keys(mine.stars).every(k => ids.includes(k.split(':')[0])));
+  }
+  assert.deepEqual(await get('/embed/player/1.json'), [200, { id: 1, scores: [], maps: {}, stars: {} }]);
   const [, { plays: top }] = await get('/embed/best.json');
   assert.equal(top.length, new Set(all.map(s => s[0])).size);
   for (const [uid, map, pp, , title] of top.slice(0, 50)) { assert.equal(pp, Math.max(...all.filter(s => s[0] === uid).map(s => s[2]))); assert.equal(title, (best.maps[map] ?? plays.maps[map]).title); }
-  for (const none of ['/embed/map/x.json', '/embed/map/__proto__.json', '/embed/plays.json']) assert.equal((await get(none))[0], 404, none);
+  for (const none of ['/embed/map/x.json', '/embed/player/x.json', '/embed/map/__proto__.json', '/embed/plays.json']) assert.equal((await get(none))[0], 404, none);
 });
 test('Events has no other pages than its own, and the sitemap only lists what is there', async () => {
   assert.equal(await about('/events/nope'), null);

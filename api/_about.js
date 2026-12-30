@@ -23,10 +23,15 @@ const everyone = () => people ??= Promise.all([load('nordic'), load('players')])
   const all = [...a.players, ...b.players.map(([id, name, country, rank, nordic, pp, acc, plays, , firsts, inactive]) => ({ id, name, country, rank, nordic, pp, acc, plays, firsts, inactive: !!inactive }))];
   return { by: new Map(all.map(p => [p.id, p])), ranked: all.filter(p => p.nordic != null).sort((a, b) => a.nordic - b.nordic) };
 }).catch(e => { people = null; throw e; });
-// Only what one page shows of the two big files, for site/app.js: a map with everyone's plays on it, and everyone's best play
+// Only what one page shows of the two big files, for site/app.js: a map with everyone's plays on it, one player's top plays, and everyone's best play
 export async function mapPlays(id) {
   const files = await Promise.all([load('best'), load('plays')]);
   return { id: +id, map: files.map(f => f.maps[id]).find(Boolean) ?? null, scores: files.flatMap(f => f.scores.filter(s => s[1] === +id)), stars: Object.fromEntries(files.flatMap(f => Object.entries(f.stars).filter(([k]) => k.startsWith(`${id}:`)))) };
+}
+export async function playerPlays(id) {
+  const files = await Promise.all([load('best'), load('plays')]), scores = files.map(f => f.scores.filter(s => s[0] === +id)).find(l => l.length) ?? [], ids = new Set(scores.map(s => `${s[1]}`));
+  const pick = (k, of) => Object.fromEntries(files.toReversed().flatMap(f => Object.entries(f[k]).filter(([x]) => ids.has(of(x))))); // best.json goes first, as on the site
+  return { id: +id, scores, maps: pick('maps', x => x), stars: pick('stars', x => x.split(':')[0]) };
 }
 export async function bestPlays() {
   const files = await Promise.all([load('best'), load('plays')]), top = new Map();

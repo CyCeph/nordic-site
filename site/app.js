@@ -1404,12 +1404,14 @@ const pages = {
   compare: (q, a, b) => {
     const [p, r] = [byId.get(+a), byId.get(+b)];
     if (!p || !r) return loading('players') ? wait : missing(files.players === 'failed' ? NOT_LOADED : `One of those players isn’t in the top ${n(1000)} of a Nordic country.`);
-    if ([p, r].some(x => !playsOf(x.id).length && (x.tracked && loading('best') || x.more && loading('plays')))) return wait;
-    const theirs = new Map(playsOf(r.id).map(s => [s.map, s]));
-    const both = playsOf(p.id).filter(s => theirs.has(s.map)).map(s => [s, theirs.get(s.map)]);
+    const file = x => `player/${x.id}`, late = [p, r].filter(x => !topOf(x.id).length && (x.tracked || x.more));
+    if (late.some(x => loading(file(x)))) return wait;
+    if (late.some(x => files[file(x)] === 'failed')) return missing(NOT_LOADED);
+    const theirs = new Map(topOf(r.id).map(s => [s.map, s]));
+    const both = topOf(p.id).filter(s => theirs.has(s.map)).map(s => [s, theirs.get(s.map)]);
     const won = both.filter(([x, y]) => x.pp > y.pp).length, lost = both.filter(([x, y]) => x.pp < y.pp).length, tied = both.length - won - lost;
-    const none = [p, r].filter(x => !playsOf(x.id).length);
-    const mine = new Set(playsOf(p.id).map(s => s.map));
+    const none = [p, r].filter(x => !topOf(x.id).length);
+    const mine = new Set(topOf(p.id).map(s => s.map));
     // Each one's maps the other doesn't have in their top plays, best first; the first 10 open, the rest behind a button
     const only = (x, y, list) => {
       const row = s => `<tr><td>${mapText(s.map, data.maps[s.map], `, ${scoreLine(s)}`, starsOf(s))}</td><td class="r pp">${n(s.pp)}</td></tr>`;
@@ -1426,7 +1428,7 @@ const pages = {
       title: `${p.name} vs ${r.name}`,
       html: `${head(`${named(p)} vs ${named(r)}`, none.length ? `We don’t have ${and(none.map(x => esc(x.name)))}’s top plays, so only the totals can be compared.` : both.length ? `${plural(both.length, 'map')} in both top 100s. ${esc(p.name)} is ahead on ${won}, ${esc(r.name)} on ${lost}${tied ? `, tied on ${tied}` : ''}.` : 'They have no maps in common in the top plays we collect.', [p.country, r.country])}<div class="wrap">
         ${firstFew([`<tr><td><b>Total pp</b></td>${cells(p.pp, r.pp)}</tr>`, ...rows], 'both', 11, shared)}
-        ${playsOf(p.id).length && playsOf(r.id).length ? only(p, r, playsOf(p.id).filter(s => !theirs.has(s.map))) + only(r, p, playsOf(r.id).filter(s => !mine.has(s.map))) : ''}<a class="back" href="/player/${p.id}">Back to ${esc(p.name)}</a><a class="back" href="/player/${r.id}">Go to ${esc(r.name)}</a></div>`,
+        ${topOf(p.id).length && topOf(r.id).length ? only(p, r, topOf(p.id).filter(s => !theirs.has(s.map))) + only(r, p, topOf(r.id).filter(s => !mine.has(s.map))) : ''}<a class="back" href="/player/${p.id}">Back to ${esc(p.name)}</a><a class="back" href="/player/${r.id}">Go to ${esc(r.name)}</a></div>`,
     };
   },
 
@@ -1446,7 +1448,7 @@ const pages = {
 
   map: (q, id) => {
     const file = `map/${id}`, m = data.maps[id] ?? Object.values(weekly.weeks).map(w => w.maps[id]).find(Boolean);
-    if (!m) return MAP_ID.test(id) && loading(file) ? wait : missing(files[file] === 'failed' ? NOT_LOADED : 'No Nordic player has this map in their top plays.');
+    if (!m) return ID.test(id) && loading(file) ? wait : missing(files[file] === 'failed' ? NOT_LOADED : 'No Nordic player has this map in their top plays.');
     const list = (mapScores.get(+id) ?? []).filter(s => byId.has(s.uid)).sort((a, b) => b.pp - a.pp), late = until(file, 'players');
     const table = l => `<table class="played"><thead><tr><th>#</th><th>Player</th><th class="opt">Score</th><th class="r">pp</th></tr></thead><tbody>${l.map((s, i) => `<tr${s.uid === myId() ? ' class="me"' : ''}><td class="pos">${i + 1}</td><td>${who(byId.get(s.uid))}<p class="ph soft small">${scoreLine(s)}</p></td><td class="opt">${starKey(s.mods) && data.stars[`${s.map}:${starKey(s.mods)}`] ? stars(starsOf(s)) + ' ' : ''}${scoreLine(s)}</td><td class="r pp">${n(s.pp)}</td></tr>`).join('')}</tbody></table>`;
     // Was it one of the weekly maps? Then who passed it that week, also those who don't have it in their top 100
@@ -1520,18 +1522,21 @@ const take = {
   best: x => { data.maps = { ...data.maps, ...x.maps }; data.stars = { ...data.stars, ...x.stars }; collect(x.scores, plays, boards); },
   'best-plays': x => { data.tops = new Map(x.plays.map(([uid, map, pp, mods, title]) => [uid, { map, pp, mods, title }])); },
   map: x => { if (x.map) data.maps[x.id] ??= x.map; data.stars = { ...x.stars, ...data.stars }; mapScores.set(x.id, x.scores.map(score)); },
+  player: x => { data.maps = { ...x.maps, ...data.maps }; data.stars = { ...x.stars, ...data.stars }; playerScores.set(x.id, x.scores.map(score).sort((a, b) => b.pp - a.pp)); },
   plays: x => { data.maps = { ...x.maps, ...data.maps }; data.stars = { ...x.stars, ...data.stars }; collect(x.scores, extra.plays); },
 };
-const MAP_ID = /^[1-9]\d{0,9}$/, mapScores = new Map(); // everyone's plays on a map, by its id, for the map's page
-// Two pages show a few plays out of best.json and plays.json, and get only those (api/page.js)
-const fileAt = name => name === 'best-plays' ? '/embed/best.json' : name.startsWith('map/') ? `/embed/${name}.json` : `/data/${name}.json`;
+const ID = /^[1-9]\d{0,9}$/, mapScores = new Map(), playerScores = new Map(); // everyone's plays on a map, for the map's page, and one player's top plays, for comparing two
+const topOf = id => playsOf(id).length ? playsOf(id) : playerScores.get(id) ?? [];
+// Some pages show a few plays out of best.json and plays.json, and get only those (api/page.js)
+const fileAt = name => name === 'best-plays' ? '/embed/best.json' : /^(map|player)\//.test(name) ? `/embed/${name}.json` : `/data/${name}.json`;
 const asks = {};
 // plays.json leaves out the maps that are in best.json, so it's no use without it
 const need = name => asks[name] ??= (files[name] = 'loading', Promise.all([json(fileAt(name)), name === 'plays' && need('best').then(() => { if (files.best !== 'ready') throw new Error('plays.json needs best.json'); })]).then(([x]) => { take[name.split('/')[0]](x); files[name] = 'ready'; }, e => { console.error(e); files[name] = 'failed'; }));
 // What this page is still missing. plays.json is only useful together with players.json
 function missingFiles(name, args) {
   const who = id => { const p = byId.get(+id); return !p || p.more ? ['players', 'plays'] : p.tracked ? ['best'] : []; };
-  const want = { events: { votes: ['players'], tournaments: ['signups', 'entries'] }[args[0] || eventTabs()[0]] ?? [], leaderboard: ['players', ...new URLSearchParams(address().split('?')[1]).get('by') === 'best' ? ['best-plays'] : []], feed: ['players', 'firsts', 'best', ...feedFilter().pp ? ['plays'] : []], admin: args[0] === 'events' ? ['signups'] : [], feedback: [], countries: ['players', 'completion'], cup: ['cups', 'players'], year: thisYear() >= yearIn(args[0]) && yearIn(args[0]) ? [yearFile(yearIn(args[0])), 'players', 'entries'] : [], map: MAP_ID.test(args[0]) ? [`map/${args[0]}`, 'players'] : [], player: who(args[0]), compare: args.slice(0, 2).flatMap(who), challenges: ['players', 'best', ...myId() ? who(myId()) : []] }[name] ?? (session.user && !byId.has(session.user.id) ? ['players'] : []);
+  const only = id => { const p = byId.get(+id); return [...!p ? ['players'] : [], ...ID.test(id) && !topOf(+id).length && (!p || p.tracked || p.more) ? [`player/${id}`] : []]; };
+  const want = { events: { votes: ['players'], tournaments: ['signups', 'entries'] }[args[0] || eventTabs()[0]] ?? [], leaderboard: ['players', ...new URLSearchParams(address().split('?')[1]).get('by') === 'best' ? ['best-plays'] : []], feed: ['players', 'firsts', 'best', ...feedFilter().pp ? ['plays'] : []], admin: args[0] === 'events' ? ['signups'] : [], feedback: [], countries: ['players', 'completion'], cup: ['cups', 'players'], year: thisYear() >= yearIn(args[0]) && yearIn(args[0]) ? [yearFile(yearIn(args[0])), 'players', 'entries'] : [], map: ID.test(args[0]) ? [`map/${args[0]}`, 'players'] : [], player: who(args[0]), compare: args.slice(0, 2).flatMap(only), challenges: ['players', 'best', ...myId() ? who(myId()) : []] }[name] ?? (session.user && !byId.has(session.user.id) ? ['players'] : []);
   return [...new Set(want)].filter(loading);
 }
 

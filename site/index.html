@@ -20,8 +20,8 @@
 <link rel="icon" href="/icon.svg?2" type="image/svg+xml">
 <link rel="preload" href="/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<!-- What only this page needs: the top plays, the plays on one map, or the outlines for the home page (missingFiles in app.js). Above the stylesheet, or it would wait for that -->
-<script>{ const at = location.hash.startsWith('#/') ? location.hash.slice(1) : location.pathname, map = /^\/map\/[1-9]\d*/.exec(at), href = map ? `/embed${map[0]}.json` : at === '/' ? '/data/nordic-map.json' : /^\/(feed|community|challenges|player|compare)\b/.test(at) && '/data/best.json'; if (href) document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href })); }</script>
+<!-- What only this page needs: the top plays, only those of a map or of two players, or the outlines for the home page (missingFiles in app.js). Above the stylesheet, or it would wait for that -->
+<script>{ const at = location.hash.startsWith('#/') ? location.hash.slice(1) : location.pathname, map = /^\/map\/[1-9]\d*/.exec(at), two = /^\/compare\/([1-9]\d*)\/([1-9]\d*)/.exec(at); for (const href of map ? [`/embed${map[0]}.json`] : two ? new Set(two.slice(1).map(id => `/embed/player/${id}.json`)) : at === '/' ? ['/data/nordic-map.json'] : /^\/(feed|community|challenges|player)\b/.test(at) ? ['/data/best.json'] : []) document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href })); }</script>
 <link rel="stylesheet" href="/style.css">
 <!-- Fetched together with app.js, instead of after it -->
 <link rel="modulepreload" href="/app.js">
