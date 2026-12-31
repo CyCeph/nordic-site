@@ -28,7 +28,7 @@ test('each year has its number of plays and five of them: the best of each playe
   assert.deepEqual(used, { 1: [10, 'One', 'Rain'], 2: [20, 'Two', 'Insane'] });
 });
 
-test('totals add up, and someone osu! says nothing about counts with their last saved day', async () => {
+test('totals add up, and whoever osu! gives no figures for counts once, with their last saved day', async () => {
   const figures = (hits, playTime, plays) => ({ pp: 1, plays, playTime, hits }), people = [person(1, 'NO'), person(2, 'SE'), person(3, 'NO'), person(4, 'DK')];
   const now = new Map([[1, figures(1000, 60, 5)], [3, figures(10, null, 1)]]);
   assert.deepEqual(await totalsOf(people, now, {}), { all: [1010, 60, 6], NO: [1010, 60, 6] });
@@ -37,10 +37,14 @@ test('totals add up, and someone osu! says nothing about counts with their last 
   const env = { TURSO_URL: `http://localhost:${server.address().port}`, TURSO_WRITE_TOKEN: 'w' };
   try {
     const save = (day, list, x) => writeSnapshot(snapshotRows(list, x, day), env);
-    await save('2026-12-01', [people[1]], new Map([[2, figures(100, 30, 2)]]));
-    await save('2026-12-02', [people[1]], new Map([[2, figures(200, 40, 3)]]));
-    await save('2026-12-03', [people[1]], new Map()); // no figures that day
-    assert.deepEqual(await totalsOf(people, now, env), { all: [1210, 100, 9], NO: [1010, 60, 6], SE: [200, 40, 3] });
+    const left = person(5, 'FI'), back = person(1, 'DK'); // 5 is off the leaderboard, 1 was in Denmark before
+    await save('2026-12-01', [people[1], left, back], new Map([[2, figures(100, 30, 2)], [5, figures(5000, 90, 7)], [1, figures(900, 50, 4)]]));
+    await save('2026-12-02', [people[1], left], new Map([[2, figures(200, 40, 3)], [5, figures(6000, 100, 8)]]));
+    await save('2026-12-03', [people[1], person(6, 'IS')], new Map()); // no figures that day
+    const all = { all: [7210, 200, 17], NO: [1010, 60, 6], SE: [200, 40, 3], FI: [6000, 100, 8] };
+    assert.deepEqual(await totalsOf(people, now, env), all);
+    // 5 comes back, now from Sweden: their old day no longer counts
+    assert.deepEqual(await totalsOf([...people, person(5, 'SE')], new Map([...now, [5, figures(6100, 101, 9)]]), env), { all: [7310, 201, 18], NO: [1010, 60, 6], SE: [6300, 141, 12] });
   } finally { server.close(); }
 });
 

@@ -31,20 +31,23 @@ export function statsOf({ scores, maps, people, totals = {} }) {
   return out;
 }
 
-// What everyone on the leaderboard has caught, their seconds and their plays, per country and together. osu! says nothing about players it stopped
-// ranking, so those count with their last saved day
+// What everyone has caught, their seconds and their plays, per country and together. Whoever osu! gave no figures for this time counts with their last
+// saved day: also those who left the leaderboard, so a total doesn't fall when someone stops playing
 export async function totalsOf(people, figures, env = process.env) {
-  const gone = people.filter(p => figures.get(p.id)?.hits == null).map(p => p.id), last = gone.length ? await lastSaved(gone, env) : new Map(), out = { all: [0, 0, 0] };
-  for (const p of people) {
-    const f = figures.get(p.id), row = f?.hits != null ? [f.hits, f.playTime ?? 0, f.plays ?? 0] : last.get(p.id);
-    if (row) for (const k of ['all', p.country]) out[k] = (out[k] ?? [0, 0, 0]).map((x, i) => x + row[i]);
-  }
+  const now = people.filter(p => figures.get(p.id)?.hits != null), home = new Map(people.map(p => [p.id, p.country])), out = { all: [0, 0, 0] };
+  const add = (country, row) => { for (const k of ['all', country]) out[k] = (out[k] ?? [0, 0, 0]).map((x, i) => x + row[i]); };
+  for (const p of now) { const f = figures.get(p.id); add(p.country, [f.hits, f.playTime ?? 0, f.plays ?? 0]); }
+  for (const [id, country, ...row] of await lastSaved(now.map(p => p.id), env)) add(home.get(id) ?? country, row);
   return out;
 }
-const LAST = `SELECT d.user_id, d.total_hits, d.play_time, d.play_count FROM json_each(?) AS j JOIN daily_stats d ON d.user_id = j.value
-  AND d.day = (SELECT day FROM daily_stats WHERE user_id = j.value AND total_hits IS NOT NULL ORDER BY day DESC LIMIT 1)`;
+// The last saved day of everyone but `ids`. It steps from player to player through the index: reading all rows would soon be a million at a time
+const LAST = `WITH RECURSIVE saved(id) AS (SELECT min(user_id) FROM daily_stats
+  UNION ALL SELECT (SELECT min(user_id) FROM daily_stats WHERE user_id > saved.id) FROM saved WHERE saved.id IS NOT NULL)
+ SELECT d.user_id, d.country, d.total_hits, d.play_time, d.play_count FROM saved JOIN daily_stats d ON d.user_id = saved.id
+  AND d.day = (SELECT day FROM daily_stats WHERE user_id = saved.id AND total_hits IS NOT NULL ORDER BY day DESC LIMIT 1)
+ WHERE saved.id NOT IN (SELECT value FROM json_each(?))`;
 async function lastSaved(ids, env) {
-  if (!env.TURSO_URL || !env.TURSO_WRITE_TOKEN) return new Map();
+  if (!env.TURSO_URL || !env.TURSO_WRITE_TOKEN) return [];
   const [{ response }] = await turso([{ sql: LAST, args: [{ type: 'text', value: JSON.stringify(ids) }] }], env);
-  return new Map(response.result.rows.map(row => row.map(v => v.type === 'null' ? 0 : Number(v.value))).map(([id, ...x]) => [id, x]));
+  return response.result.rows.map(row => row.map(v => v.type === 'null' ? 0 : v.type === 'text' ? v.value : Number(v.value)));
 }
