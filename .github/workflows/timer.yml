@@ -1,15 +1,24 @@
 name: Start the refresh when it is due
+run-name: ${{ inputs.wait && 'Next check' || 'Check' }} # tools/due.mjs looks for the first one
 on:
-  schedule: [{ cron: '4,19,34,49 * * * *' }] # not on the hour, when GitHub is busiest. The times of the refresh itself are in tools/due.mjs
-  workflow_dispatch:
-permissions: { actions: write, contents: read } # to start update.yml. It gets none of the osu!, Turso or Discord secrets
-concurrency: timer
+  workflow_dispatch: # each check starts the next one, which first waits
+    inputs: { wait: { type: boolean, default: false } }
+  schedule: [{ cron: '4,19,34,49 * * * *' }] # only a backup that gets the checks going again: GitHub starts about two of these a day
+permissions: { actions: write, contents: read } # to start update.yml and the next check. It gets none of the osu!, Turso or Discord secrets
 jobs:
-  check:
+  wait:
+    if: inputs.wait
+    environment: { name: timer, deployment: false } # its wait timer, 30 minutes, is a setting on GitHub: Settings > Environments > timer
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    steps:
+      - run: 'true'
+  check:
+    needs: wait
+    if: ${{ !cancelled() }} # also when there was nothing to wait for
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with: { sparse-checkout: tools }
       - run: node tools/due.mjs
-        env: { GITHUB_TOKEN: '${{ github.token }}' }
+        env: { GITHUB_TOKEN: '${{ github.token }}', WAITED: '${{ inputs.wait }}' }

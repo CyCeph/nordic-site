@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { due, lastTime, main } from '../tools/due.mjs';
+import { due, lastTime, main, next } from '../tools/due.mjs';
 
 const run = (created_at, conclusion = 'success', status = 'completed') => ({ id: created_at, created_at, conclusion, status });
 const MIN = 6e4;
@@ -28,7 +28,7 @@ test('only when due: not twice, not while one runs, and one more try after a fai
   assert.equal(go(run('2026-12-30T11:45:00Z'), run('2026-12-30T11:34:00Z', 'failure')), false);
 });
 
-// Every check of a year, with some skipped. works: does a refresh started then succeed
+// Every quarter of a year, with some skipped. works: does a refresh started then succeed
 function year({ skip = () => false, works = () => true }) {
   const runs = [];
   for (let at = Date.parse('2027-01-01T00:04Z'), i = 0; at < Date.parse('2028-01-01T00:00Z'); at += 15 * MIN, i++) {
@@ -48,22 +48,47 @@ test('a whole year: three a day, also with skipped checks, and never more than s
   assert.ok(Math.abs(failing.length - days * 2) <= 2, `${failing.length}`);
 });
 
-test('starts the refresh once, and leaves GitHub alone when it has trouble', async t => {
-  let runs = [run('2026-12-30T01:34:00Z')], started = [], status = 200, auth;
+const check = (id, status = 'waiting', display_title = 'Next check', created_at = '2026-12-30T11:00:00Z') => ({ id, status, display_title, created_at });
+test('one next check at a time, and none when the wait timer is gone', () => {
+  const now = Date.parse('2026-12-30T11:30Z'), me = check(5, 'in_progress');
+  assert.equal(next([me], 5, true, now), true);
+  assert.equal(next([check(6), me], 5, true, now), false); // someone else's is already waiting
+  assert.equal(next([me, check(4, 'completed')], 5, true, now), true);
+  const both = [check(6, 'in_progress'), me]; // two at the same moment: exactly one goes on
+  assert.deepEqual([next(both, 5, true, now), next(both, 6, true, now)], [false, true]);
+  const backup = check(9, 'in_progress', 'Check'); // started by GitHub's schedule
+  assert.equal(next([backup], 9, false, now), true);
+  assert.equal(next([backup, me], 9, false, now), false);
+  assert.equal(next([backup, me], 5, true, now), true);
+  assert.throws(() => next([me], 5, true, Date.parse('2026-12-30T11:00:20Z')), /didn’t wait/);
+  assert.throws(() => next([], 5, true, now), /didn’t wait/);
+});
+
+test('starts the refresh once and the next check once, also when GitHub has trouble', async t => {
+  let runs, checks, started, down, auth;
   const server = createServer((req, res) => {
     auth = req.headers.authorization;
-    if (status !== 200) return res.writeHead(status).end();
-    if (req.method === 'GET') return res.end(JSON.stringify({ workflow_runs: runs }));
-    let body = ''; req.on('data', d => body += d).on('end', () => { started.push([req.url, JSON.parse(body)]); runs = [run('2026-12-30T11:34:05Z', null, 'queued'), ...runs]; res.writeHead(204).end(); });
+    const file = req.url.match(/workflows\/(\w+)\.yml/)[1];
+    if (down[file]) { down[file]--; return res.writeHead(down.status ?? 503).end(); }
+    if (req.method === 'GET') return res.end(JSON.stringify({ workflow_runs: file === 'update' ? runs : checks }));
+    let body = ''; req.on('data', d => body += d).on('end', () => {
+      started.push([file, JSON.parse(body)]);
+      if (file === 'update') runs = [run('2026-12-30T11:34:05Z', null, 'queued'), ...runs]; else checks = [check(6), ...checks];
+      res.writeHead(204).end();
+    });
   });
   await new Promise(r => server.listen(0, r)); t.after(() => server.close());
-  const env = { GITHUB_API_URL: `http://localhost:${server.address().port}`, GITHUB_REPOSITORY: 'a/b', GITHUB_TOKEN: 'temporary' }, check = more => main({ now: Date.parse('2026-12-30T11:34Z'), pause: 1, env, ...more });
   t.mock.method(console, 'log', () => {}); t.mock.method(console, 'warn', () => {});
-  assert.equal(await check({ dry: true }), true); assert.equal(started.length, 0);
-  assert.equal(await check(), true); assert.equal(await check(), false);
-  assert.deepEqual(started, [['/repos/a/b/actions/workflows/update.yml/dispatches', { ref: 'main' }]]);
-  assert.equal(auth, 'Bearer temporary');
-  status = 503; assert.equal(await check(), false);
-  status = 403; await assert.rejects(check(), /403/);
-  assert.equal(started.length, 1);
+  const env = { GITHUB_API_URL: `http://localhost:${server.address().port}`, GITHUB_REPOSITORY: 'a/b', GITHUB_TOKEN: 'temporary', GITHUB_RUN_ID: '5', GITHUB_REF_NAME: 'main', WAITED: 'true' };
+  const go = more => main({ now: Date.parse('2026-12-30T11:34Z'), pause: 1, env, ...more });
+  const fresh = (trouble = {}) => { runs = [run('2026-12-30T01:34:00Z')]; checks = [check(5, 'in_progress')]; started = []; down = trouble; };
+  const both = [['timer', { ref: 'main', inputs: { wait: 'true' } }], ['update', { ref: 'main' }]];
+  fresh(); assert.equal(await go({ dry: true }), true); assert.deepEqual(started, []);
+  assert.equal(await go(), true); assert.equal(await go(), false);
+  assert.deepEqual(started, both); assert.equal(auth, 'Bearer temporary');
+  fresh({ timer: 4, update: 4 }); await go(); assert.deepEqual(started, both); // answers the fifth time
+  fresh({ timer: 99 }); await assert.rejects(go(), /503/); assert.deepEqual(started, [both[1]]); // one failing doesn't stop the other
+  fresh({ update: 99 }); await assert.rejects(go(), /503/); assert.deepEqual(started, [both[0]]);
+  fresh({ timer: 1, status: 403 }); await assert.rejects(go(), /403/); // wrong set-up isn't tried again
+  fresh(); checks[0].created_at = '2026-12-30T11:33:50Z'; await assert.rejects(go(), /didn’t wait/); assert.deepEqual(started, [both[1]]); // no endless loop
 });

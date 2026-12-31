@@ -18,7 +18,7 @@ Run it locally with `npm run dev` (Node 22, nothing to install), then open http:
    | `INVITES` | `{"NO":"https://discord.gg/…","SE":"https://discord.gg/…"}` (leave out countries without a server; `"NORDIC"` is the osu!catch nordic server, shown first) |
 
 3. **Fresh data.** Add `OSU_CLIENT_ID` and `OSU_CLIENT_SECRET` as repository secrets on GitHub too.
-   The "Refresh osu! data" action then updates the leaderboard, and Vercel publishes it. It starts at 02:30, 12:30 and 22:00 Nordic time (`TIMES` in `tools/due.mjs`). GitHub starts scheduled jobs late and skips some, so `.github/workflows/timer.yml` checks every 15 minutes if one is due. After a failure it gets one more try, then waits for the next set time.
+   The "Refresh osu! data" action then updates the leaderboard, and Vercel publishes it. It starts at 02:30, 12:30 and 22:00 Nordic time (`TIMES` in `tools/due.mjs`). GitHub starts scheduled jobs hours late and skips most, so `.github/workflows/timer.yml` checks every half hour if one is due, and each check starts the next one. The half hour is the wait timer of the environment `timer` in the repository's settings on GitHub; without it the checks stop. After a failure it gets one more try, then waits for the next set time.
 
 Never put the secret or the invite links in the code.
 
