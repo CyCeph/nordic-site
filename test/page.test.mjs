@@ -26,6 +26,7 @@ test('a player, also one further down, a map, a weekly map, a cup and a comparis
   assert.match((await about('/bounties/3')).alt, /Won by Veeti\.$/);
   assert.match((await about('/bounties/19')).alt, /Won by Phob and Kyako\.$/); // two winners
   assert.equal((await about(`/compare/${p.id}/${r.id}`)).title, `${p.name} vs ${r.name}`);
+  assert.equal(await about(`/compare/${p.id}/${p.id}`), null);
   assert.equal((await about('/events/votes')).title, 'Top players by vote'); // no vote is open in the tests
 });
 test('what isn’t there gives a 404, still with the site', async () => {

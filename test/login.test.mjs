@@ -8,7 +8,7 @@ import invites from '../api/invites.js';
 import me from '../api/me.js';
 import { seal } from '../api/_session.js';
 import { byPp, levelName } from '../site/events.js';
-import { addPasses, goneQuiet, isoWeek, keepLower, keepPlayer, keepScores, idleIn, looksBroken, pickWeekly, yearStarts } from '../tools/update.mjs';
+import { addPasses, goneQuiet, isoWeek, keepLower, keepPlayer, keepScores, idleIn, looksBroken, pickWeekly, useSwaps, yearStarts } from '../tools/update.mjs';
 
 const routes = { login, callback, invites, me };
 const listen = s => new Promise(r => s.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${s.address().port}`)));
@@ -140,6 +140,14 @@ test('who has not played in a year is counted from the last update before New Ye
   const y28 = yearStarts(y27, at(10, 21, 31), '2027-12-31T22:30:00Z', now('2028-01-01T05:17:00Z'));
   assert.deepEqual(idleIn(y28, at(11, 21, 31)), { 2027: [1], 2028: [2, 3] }); // 1 came back in 2028, too late for 2027
   assert.deepEqual(Object.keys(yearStarts(y28, at(1), '2028-12-31T22:30:00Z', now('2029-01-01T05:00:00Z'))), ['2028', '2029']);
+});
+
+test('a week remembers the maps an admin swapped in, until they undo it', () => {
+  const weeks = { '2026-W53': { picks: [{ level: 'easy', map: 10 }], maps: { 10: {} }, scores: [] } };
+  useSwaps(weeks, { '2026-W53': { easy: { map: 11, info: { title: 'New' } } }, '2020-W01': { easy: { map: 12, info: {} } } });
+  assert.deepEqual([weeks['2026-W53'].swaps, weeks['2026-W53'].maps], [{ easy: 11 }, { 10: {}, 11: { title: 'New' } }]);
+  useSwaps(weeks, {});
+  assert.equal(weeks['2026-W53'].swaps, undefined);
 });
 
 test('a weekly pass counts for the week it was set in, also when the refresh runs after midnight', () => {

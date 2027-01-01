@@ -8,7 +8,7 @@
 import { askOsu, cookie, json, open } from './_session.js';
 import { changeBounty, isBounty } from './_bounties.js';
 import { FEED, PLACES, ROLES, body, invites, looksAfter, managers, manages, on, query, roleOf, runsBounties, settings, site, text, toVote } from './_events.js';
-import { owners, weekLevels } from '../site/events.js';
+import { cupStatus, owners, weekLevels } from '../site/events.js';
 import { make } from './members.js';
 
 const lists = [
@@ -21,7 +21,9 @@ const lists = [
 // osu! knows the name and id for sure, so a typo can't give a role to the wrong person unseen
 async function player(who) {
   const key = who.match(/^(?:https?:\/\/)?osu\.ppy\.sh\/u(?:sers)?\/([^/?#]+)/)?.[1];
-  const id = key && /^\d+$/.test(key) ? key : `@${key ? decodeURIComponent(key) : who}`; // a name can be all digits too
+  let name = who;
+  if (key) try { name = decodeURIComponent(key); } catch { return null; } // a broken link, like /users/%E0%A4%A
+  const id = key && /^\d+$/.test(key) ? key : `@${name}`; // a name can be all digits too
   const u = await askOsu(`users/${encodeURIComponent(id)}/fruits`);
   return u && { id: u.id, name: u.username };
 }
@@ -57,6 +59,7 @@ async function change(b, me, role) {
     if (!name || name.length > 100) return [400, 'Give the tournament a name, up to 100 characters.'];
     if (note.length > 200) return [400, 'Keep the note under 200 characters.'];
     if (!/^20\d\d-\d\d-\d\d$/.test(date) || Number.isNaN(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) return [400, 'Pick the day it starts.'];
+    if (!cupStatus({ start: date })) return [400, 'That day is too long ago, so it wouldn’t show on the site.'];
     if (url && !web(url)) return [400, 'Use a link that starts with https://'];
     return { sql: ['INSERT INTO tournaments (name, url, date, note, added_by, added_at) VALUES (?, ?, ?, ?, ?, ?)', name, url, date, note, me.id, now], did: `${name} is on the list.` };
   }

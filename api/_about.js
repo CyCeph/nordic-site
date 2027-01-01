@@ -99,7 +99,7 @@ async function player(id) {
   return { title: p.name, text: `${ranks ? `${ranks}. ` : ''}${n(p.pp)} pp, ${p.acc.toFixed(2)}% accuracy.`, card: { kind: 'player', ...face(p), faded: undefined, place: countries[p.country], facts } };
 }
 async function compare(a, b) {
-  if (!ID.test(a) || !ID.test(b)) return null;
+  if (!ID.test(a) || !ID.test(b) || a === b) return null;
   const { by } = await everyone(), p = by.get(+a), r = by.get(+b);
   if (!p || !r) return null;
   const all = await saved(), of = x => new Map(all.filter(s => s[0] === x.id).map(s => [s[1], s[2]])), [mine, theirs] = [of(p), of(r)], both = [...mine].filter(([m]) => theirs.has(m));
@@ -109,7 +109,8 @@ async function compare(a, b) {
 }
 async function map(id) {
   if (!ID.test(id)) return null;
-  const weeks = Object.values((await load('weekly')).weeks), files = await Promise.all([load('best'), load('plays')]), m = files.map(f => f.maps[id]).find(Boolean) ?? weeks.map(w => w.maps[id]).find(Boolean);
+  const weeks = Object.values((await load('weekly')).weeks), files = await Promise.all([load('best'), load('plays')]), m = files.map(f => f.maps[id]).find(Boolean) ?? weeks.map(w => w.maps[id]).find(Boolean)
+    ?? Object.values((await now().catch(() => ({}))).weeks ?? {}).flatMap(w => Object.values(w)).find(x => x.map === +id)?.info; // swapped in by an admin since the last refresh
   if (!m) return null;
   const { by } = await everyone(), best = (await saved()).filter(s => s[1] === +id && by.has(s[0])).sort((a, b) => b[2] - a[2])[0], p = best && by.get(best[0]);
   return { title: `${m.artist} – ${m.title}`, text: `${m.sr.toFixed(2)}★ ${m.diff}, ${clock(m.len)}, ${m.bpm} BPM, mapset by ${m.mapper}.`,

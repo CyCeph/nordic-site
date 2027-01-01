@@ -33,7 +33,8 @@ const list = (me, round) => [`SELECT s.id, s.user_id, s.username, s.artist, s.ti
 // removed: 0 = taking part, 1 = taken off or not let in, 2 = asking to join
 const people = round => ['SELECT user_id AS id, username AS name, removed FROM participants WHERE round = ? ORDER BY joined_at, user_id', round];
 
-const coming = ["SELECT name, url, date, note FROM tournaments WHERE date >= date('now') ORDER BY date, id"];
+// Until 3 days after the first day, as cupStatus in site/events.js
+const coming = ["SELECT name, url, date, note FROM tournaments WHERE date > date('now', '-3 days') ORDER BY date, id"];
 const saved = round => ['SELECT starts_at, signups, voting, song FROM rounds WHERE round = ?', round];
 function current([r], { round, extra }) {
   const start = round === next.round ? next : { date: null, signups: false, suggestions: false, voting: false, song: null };

@@ -434,7 +434,7 @@ main p.soft.small, .next > p { max-width: 65ch; }
   .actions + .facts { margin-top: .25rem; }
 }
 @media (max-width: 860px) { .main-col .heading .btn { display: none; } .two { grid-template-columns: minmax(0, 1fr); gap: 2.5rem; padding-top: 1.75rem; } .side-col { position: static; } }
-@media (min-width: 761px) { .played th:nth-child(2) { width: 34%; } .played th:nth-child(3) { width: 12%; } } /* a map's page: the two lists' scores start on the same line */
+@media (min-width: 761px) { .played th:nth-child(2) { width: 34%; } .played .stars-col { width: 12%; } } /* a map's page: the two lists' scores start on the same line */
 .jump { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-bottom: .5rem; } /* phones: past the facts and playstyle, straight to the maps */
 .jump.always { grid-template-columns: auto auto; margin-bottom: 0; } .jump + section { margin-top: 1.75rem; }
 @media (min-width: 861px) { .jump { display: none; } .jump.always { display: flex; } }
@@ -890,15 +890,15 @@ section:has(> .matches) > h2 + h3 { margin-top: .75rem; }
 .inside ul li p { margin: .1rem 0 0; }
 .inside ul a:not(:hover) { text-decoration: none; }
 .past { display: grid; gap: 1.5rem; }
-.past li:has(> h4) { padding: 0; min-width: 0; }
-.past h4 { color: var(--soft); font-size: .875rem; font-weight: 400; }
+.past li:has(> h3) { padding: 0; min-width: 0; }
+.past h3 { color: var(--soft); font-size: .875rem; font-weight: 400; }
 .past ol { margin: .5rem 0 0; }
 .past ol li { padding: .2rem 0; }
 .past ol .small { display: block; } /* always under the name, so the places line up across the maps */
 .inside .past li > p { margin-top: .8rem; }
 .inside .past ol + p { margin-top: .4rem; }
 @media (min-width: 861px) { .log:has(.past) summary { grid-template-columns: 3rem minmax(0, 1fr) calc((100% - 6.75rem) / 3 - 1.35rem) .6rem; } /* the winners start where the third map does */
-  .past { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 0; } .past li:has(> h4) { display: grid; grid-row: span 4; grid-template-rows: subgrid; align-content: start; } }
+  .past { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 0; } .past li:has(> h3) { display: grid; grid-row: span 4; grid-template-rows: subgrid; align-content: start; } }
 @media (max-width: 760px) { .log summary { grid-template-columns: 3rem minmax(0, 1fr) .6rem; } .log .won { grid-column: 2; grid-row: 2; color: var(--soft); } .log summary::after { grid-column: 3; grid-row: 1 / 3; } }
 
 @media (max-width: 350px) { .card { padding: 1rem; } .podium li, .podium .who { gap: .4rem; } .podium .pos { width: 1rem; } .podium .who > img { width: 1.75rem; height: 1.75rem; } }

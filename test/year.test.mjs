@@ -49,7 +49,7 @@ test('the daily stats of a year: from just before New Year, or the first day aft
 test('only what was done in the year counts, and who we know nothing about gets no 0', () => {
   const y = buildYear(2027, { ...base, stats: new Map([[1, stat()], [2, stat({ plays: 0 })], [3, stat({ pp: -5.2, was: null })]]), checked: new Set([1]),
     plays: [play(1, 1, 500, '2026-12-31T23:59'), play(1, 2, 300, '2027-01-01T00:00', 'HDHR'), play(1, 5, 200, '2027-12-31T23:59', 'NC'), play(1, 3, 400, '2028-01-01T00:00')],
-    global: [play(1, 1, 5, '2027-02-02T10:00'), play(1, 2, 5, '2026-02-02T10:00')], weeks: { '2026-W53': { scores: [play(1, 4, 9, '2026-12-31T10:00'), play(1, 3, 9, '2027-01-02T10:00')] } } });
+    global: [play(1, 1, 5, '2027-02-02T10:00'), play(1, 2, 5, '2026-02-02T10:00')], weeks: { '2026-W53': { picks: [{ level: 'easy', map: 3 }, { level: 'hard', map: 4 }], swaps: { hard: 5 }, scores: [play(1, 3, 9, '2026-12-31T10:00'), play(1, 4, 9, '2027-01-02T10:00'), play(1, 5, 9, '2027-01-02T10:00')] } } }); // 4 was swapped for 5
   assert.deepEqual(y.players, [[1, 'p1', 'NO', 100, 500, 400, 2, 10, 2, [2, 300, 'HDHR'], 1, 1], [3, 'p3', 'NO', -5, null, 400, 2, 10, null, 0, null, null]]); // 2 didn't play
   assert.deepEqual(Object.fromEntries(Object.entries(y.kinds).map(([k, l]) => [k, l.map(s => s[1])])), { nm: [], hd: [2], hr: [2], dt: [5], fl: [], convert: [5] });
   assert.deepEqual([y.maps, y.to, y.final], [{ 2: ['m2', 20], 5: ['m5', 50] }, '2027-06-01', undefined]);

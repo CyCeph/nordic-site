@@ -128,6 +128,14 @@ export function rankedSets(sets, now) {
   }).filter(s => s.sr.length);
 }
 
+// swaps: as in /api/site. A week remembers which maps are swapped in, for the page of the year when the site doesn’t answer
+export function useSwaps(weeks, swaps) {
+  for (const [k, w] of Object.entries(weeks)) {
+    delete w.swaps;
+    for (const [level, x] of Object.entries(swaps[k] ?? {})) { w.maps[x.map] = x.info; (w.swaps ??= {})[level] = x.map; }
+  }
+}
+
 // Puts passes of the weekly maps in the week they were set, the one with the most pp per player and map. Late on a Sunday
 // that is the week before the refresh's own, so every week we have can still get them.
 export function addPasses(weeks, recent) {
@@ -397,8 +405,9 @@ async function main() {
   }
   // Maps an admin swapped in on the website count too. The page itself shows them instead of the pick
   try {
-    const swaps = (await (await fetch('https://ctbnordic.com/api/site', { signal: AbortSignal.timeout(10e3) })).json()).weeks ?? {};
-    for (const [k, w] of Object.entries(weekly.weeks)) for (const x of Object.values(swaps[k] ?? {})) w.maps[x.map] = x.info;
+    const swaps = (await (await fetch('https://ctbnordic.com/api/site', { signal: AbortSignal.timeout(10e3) })).json()).weeks;
+    if (!swaps) throw new Error('the settings didn’t answer');
+    useSwaps(weekly.weeks, swaps);
   }
   catch (e) { console.error('No swapped weekly maps this time:', e.message); }
   addPasses(weekly.weeks, recent);

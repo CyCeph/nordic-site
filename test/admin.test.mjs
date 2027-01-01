@@ -5,6 +5,7 @@ import admin from '../api/admin.js';
 import event from '../api/event.js';
 import invites from '../api/invites.js';
 import site from '../api/site.js';
+import { about } from '../api/_about.js';
 import { join } from '../api/members.js';
 import { query } from '../api/_events.js';
 import { seal } from '../api/_session.js';
@@ -64,7 +65,7 @@ test('people are found by name, a name of digits, or a profile link', async () =
   assert.equal((await post(owner, give('0115', 'moderator'))).did, '0115 is now a moderator.');
   assert.equal((await post(owner, give('https://osu.ppy.sh/users/11/fruits', 'organizer'))).did, 'Eleven is now an organizer.');
   assert.equal((await post(owner, give('https://osu.ppy.sh/users/99', 'organizer'))).status, 404);
-  for (const b of [give('nobody', 'moderator')]) assert.equal((await post(owner, b)).status, 404);
+  for (const b of [give('nobody', 'moderator'), give('https://osu.ppy.sh/users/%E0%A4%A', 'moderator')]) assert.equal((await post(owner, b)).status, 404);
   for (const b of [give('', 'moderator'), give('Eleven', 'owner'), give('Eleven')]) assert.equal((await post(owner, b)).status, 400);
   assert.equal((await post(owner, give('CyCeph', 'moderator'))).status, 409);
   assert.equal((await get(owner)).people.length, 3);
@@ -91,11 +92,14 @@ test('admins give roles, but only the owner touches admins', async () => {
   assert.equal((await post(11, cup)).status, 403); // at once
 });
 
-test('tournaments reach the Tournaments page until their day has passed', async () => {
-  for (const bad of [{ name: ' ' }, { date: '2099-02-31' }, { date: '' }, { url: 'javascript:alert(1)' }, { url: 'http://x.com' }, { note: 'x'.repeat(201) }]) assert.equal((await post(owner, { ...cup, ...bad })).status, 400);
+const ago = days => new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
+test('tournaments reach the Tournaments page until 3 days after they start', async () => {
+  for (const bad of [{ name: ' ' }, { date: '2099-02-31' }, { date: '' }, { url: 'javascript:alert(1)' }, { url: 'http://x.com' }, { note: 'x'.repeat(201) }, { date: '2020-01-01' }, { date: ago(3) }]) assert.equal((await post(owner, { ...cup, ...bad })).status, 400);
   await post(12, cup);
-  const r = await post(owner, { ...cup, name: 'Old Cup', date: '2020-01-01', url: '' });
+  const r = await post(owner, { ...cup, name: 'Old Cup', date: ago(2), url: '' });
   assert.deepEqual(r.tournaments.map(t => t.name), ['Old Cup', 'Nordic Cup']);
+  assert.deepEqual((await get(0, '/event')).tournaments.map(t => t.name), ['Old Cup', 'Nordic Cup']); // still going on
+  await query([['UPDATE tournaments SET date = ? WHERE name = ?', ago(3), 'Old Cup']]);
   assert.deepEqual((await get(0, '/event')).tournaments, [{ name: 'Nordic Cup', url: cup.url, date: cup.date, note: '2v2' }]);
   await post(owner, { do: 'untournament', id: r.tournaments[1].id });
   assert.deepEqual((await get(0, '/event')).tournaments, []);
@@ -122,10 +126,12 @@ test('the notice, Discord invites and weekly maps can be changed, and everyone b
   for (const [map, level] of [['https://osu.ppy.sh/beatmapsets/5'], ['https://osu.ppy.sh/beatmaps/51'], ['https://osu.ppy.sh/beatmaps/52'], ['https://osu.ppy.sh/beatmaps/50', 'hard'], ['https://osu.ppy.sh/beatmaps/50', 'constructor']]) assert.equal((await swap(map, level)).status, 400, map);
   assert.equal((await swap('https://osu.ppy.sh/beatmaps/404')).status, 404);
   assert.equal((await swap('https://osu.ppy.sh/beatmapsets/5#fruits/50')).site.weeks['2026-W52'].medium.map, 50);
+  assert.equal((await about('/map/50')).title, 'A – Song'); // at once, not after the next refresh
   const open = JSON.stringify(await get(0, '/site'));
   assert.ok(open.includes('Round 5 soon') && open.includes('"map":50') && !open.includes('discord.gg'));
   assert.deepEqual(JSON.parse(open).servers, ['NO']); // that there is one, not where
   await swap(''); await post(owner, { do: 'notice', text: '' });
+  assert.equal(await about('/map/50'), null);
   assert.deepEqual(await get(0, '/site'), { bounties: {}, bountyManagers: [], notice: null, weeks: {}, feedOff: [], signups: { 'some-cup': 'hide' }, servers: ['NO'] });
   assert.equal((await post(99, { do: 'notice', text: 'hacked' })).status, 403);
 });

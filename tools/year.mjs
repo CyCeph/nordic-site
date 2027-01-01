@@ -23,7 +23,10 @@ export function buildYear(year, { stats, people, plays, maps, global, weeks, che
   const got = Object.fromEntries(Object.entries(old.got ?? {}).filter(([id]) => !off.includes(+id)));
   for (const [id, list] of mine) { const [count, last] = got[id] ?? [0, '']; got[id] = [count + list.filter(s => s[7] > last).length, list.reduce((a, s) => s[7] > a ? s[7] : a, last)]; }
   const passed = new Map();
-  for (const w of Object.values(weeks)) for (const s of w.scores) if (during(s[7])) passed.set(s[0], (passed.get(s[0]) ?? 0) + 1);
+  for (const w of Object.values(weeks)) {
+    const on = new Set(w.picks.map(p => w.swaps?.[p.level] ?? p.map)); // not a map an admin swapped away
+    for (const s of w.scores) if (during(s[7]) && on.has(s[1])) passed.set(s[0], (passed.get(s[0]) ?? 0) + 1);
+  }
   // Someone's best play stays after it drops out of their top 100. While it is in there, osu!'s newest pp for it counts
   const key = (id, map, mods) => `${id} ${map} ${mods}`, held = new Set(plays.map(s => key(s[0], s[1], s[6])));
   const before = new Map((old.players ?? []).map(p => [p[0], p])), players = [], titles = {};

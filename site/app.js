@@ -443,7 +443,7 @@ function pastWeeks(now) {
   const side = s => ` <span class="soft small">${n(s.pp)} pp${s.mods ? `, +${modLine(s.mods)}` : ''}, ${s.acc.toFixed(2)}%</span>`;
   return list.length ? `<section><h2>Past weeks</h2><ul class="log">${list.slice(0, size).map(([k, maps]) => openRow(k.slice(0, 4), `Week ${+k.slice(6)} <span class="soft">${weekSpan(k)}</span>`,
     `<span class="mark gold">1st</span> ${[...new Set(maps.flatMap(p => p.passed.slice(0, 1).map(s => s.uid)))].map(id => named(byId.get(id))).join(', ')}`,
-    `<ul class="past">${maps.map(p => `<li><h4>${levelName(k, p.level)}</h4>${mapText(p.map, p.m)}${p.passed.length ? `<ol>${p.passed.slice(0, 5).map((s, i) => `<li><span class="nth">${nth(i + 1)}</span><span>${userLink(s.uid, byId.get(s.uid).name)}${side(s)}</span></li>`).join('')}</ol>${p.passed.length > 5 ? `<p class="soft small">${plural(p.passed.length - 5, 'more player', 'more players')} passed it.</p>` : ''}` : '<p class="soft small">Nobody passed it.</p>'}</li>`).join('')}</ul>`)).join('')}</ul>${more(list.length, size, 'Show older')}</section>` : '';
+    `<ul class="past">${maps.map(p => `<li><h3>${levelName(k, p.level)}</h3>${mapText(p.map, p.m)}${p.passed.length ? `<ol>${p.passed.slice(0, 5).map((s, i) => `<li><span class="nth">${nth(i + 1)}</span><span>${userLink(s.uid, byId.get(s.uid).name)}${side(s)}</span></li>`).join('')}</ol>${p.passed.length > 5 ? `<p class="soft small">${plural(p.passed.length - 5, 'more player', 'more players')} passed it.</p>` : ''}` : '<p class="soft small">Nobody passed it.</p>'}</li>`).join('')}</ul>`)).join('')}</ul>${more(list.length, size, 'Show older')}</section>` : '';
 }
 // A bounty's timer: how long it has been up, or how long is left until its deadline. It stands still once someone has won it or it has ended
 const minutes = (from, to) => Math.max(0, Math.floor((new Date(to) - new Date(from)) / 6e4));
@@ -1181,7 +1181,7 @@ function drawStaff(where = '', error = '') {
   const tabs = document.getElementById('staff-tabs'), todo = looksAfter() && waiting();
   tabs.innerHTML = looksAfter() ? staffTabs().map(([k, label]) => `<a class="chip" href="/admin${k && `/${k}`}"${k === view.staff ? ' aria-current="page"' : ''}>${label}${k === 'events' && todo ? ` <b class="todo">${todo}<span class="sr"> waiting for you</span></b>` : ''}</a>`).join('') : '';
   if (!looksAfter() || !staffTabs().some(([k]) => k === view.staff)) { box.innerHTML = `<p class="empty">${error ? esc(error) : !session.user ? '<a href="/api/login">Sign in with osu!</a> to open this page.' : looksAfter() ? 'Only admins can open this part.' : 'Only admins and moderators can open this page.'}</p>`; return; }
-  const owner = staff.role === 'owner', today = new Date().toISOString().slice(0, 10), over = t => t.date < today;
+  const owner = staff.role === 'owner', over = t => !cupStatus({ start: t.date });
   const roles = Object.keys(ROLE).filter(r => owner || r !== 'admin');
   const face = (id, name) => `<span class="who"><img src="https://a.ppy.sh/${+id}" alt="" loading="lazy" width="36" height="36">${userLink(id, name)}</span>`;
   const said = part => `<p class="${where === part && error ? 'miss' : 'soft'}" role="status">${where === part ? esc(error || staff.did || '') : ''}</p>`;
@@ -1304,7 +1304,7 @@ const pages = {
     const to = ({ by = view.by, country = view.country }) => `/leaderboard${new URLSearchParams({ ...by !== 'pp' && { by }, ...country !== 'all' && { country } }).toString().replace(/^./, '?$&')}`;
     const tab = (by, label) => `<a class="chip" href="${to({ by })}" aria-current="${view.by === by ? 'page' : 'false'}">${label}</a>`;
     return {
-    title: view.by === 'pp' ? 'Leaderboard' : SORTS[view.by],
+    title: (view.by === 'pp' ? 'Leaderboard' : SORTS[view.by]) + (view.country === 'all' ? '' : `, ${COUNTRY[view.country]}`),
     html: `${head(view.country === 'all' ? 'Nordic leaderboard' : COUNTRY[view.country], '', view.country === 'all' ? 0 : [view.country])}<div class="wrap">${boardTabs(0, flagRow(c => to({ country: c })))}<div class="tools"><div class="chips" role="group" aria-label="Sort by">${Object.entries(SORTS).filter(([by]) => by !== 'firsts' || !site.feedOff.includes('global')).map(([by, label]) => tab(by, label)).join('')}</div><label class="sr" for="find">Find a player</label><input id="find" type="search" placeholder="Find a player" value="${esc(view.find)}"></div>${view.by === 'pp' ? youBar() : ''}<div id="rows">${board()}</div></div>`,
     };
   },
@@ -1540,6 +1540,7 @@ const pages = {
   compare: (q, a, b) => {
     const [p, r] = [byId.get(+a), byId.get(+b)];
     if (!p || !r) return loading('players') ? wait : missing(files.players === 'failed' ? NOT_LOADED : `One of those players isn’t in the top ${n(1000)} of a Nordic country.`);
+    if (p === r) return missing('That’s the same player twice.');
     const file = x => `player/${x.id}`, late = [p, r].filter(x => !topOf(x.id).length && (x.tracked || x.more));
     if (late.some(x => loading(file(x)))) return wait;
     if (late.some(x => files[file(x)] === 'failed')) return missing(NOT_LOADED);
@@ -1586,7 +1587,7 @@ const pages = {
     const file = `map/${id}`, m = data.maps[id] ?? Object.values(weekly.weeks).map(w => w.maps[id]).find(Boolean);
     if (!m) return ID.test(id) && loading(file) ? wait : missing(files[file] === 'failed' ? NOT_LOADED : 'No Nordic player has this map in their top plays.');
     const list = (mapScores.get(+id) ?? []).filter(s => byId.has(s.uid)).sort((a, b) => b.pp - a.pp), late = until(file, 'players');
-    const table = l => `<table class="played"><thead><tr><th>#</th><th>Player</th><th class="opt">Stars</th><th class="opt">Score</th><th class="r">pp</th></tr></thead><tbody>${l.map((s, i) => `<tr${s.uid === myId() ? ' class="me"' : ''}><td class="pos">${i + 1}</td><td>${who(byId.get(s.uid))}<p class="ph soft small">${scoreLine(s)}</p></td><td class="opt">${!starKey(s.mods) ? stars(m) : data.stars[`${s.map}:${starKey(s.mods)}`] ? stars(starsOf(s)) : '–'}</td><td class="opt">${scoreLine(s)}</td><td class="r pp">${n(s.pp)}</td></tr>`).join('')}</tbody></table>`;
+    const table = l => `<table class="played"><thead><tr><th>#</th><th>Player</th><th class="opt stars-col">Stars</th><th class="opt">Score</th><th class="r">pp</th></tr></thead><tbody>${l.map((s, i) => `<tr${s.uid === myId() ? ' class="me"' : ''}><td class="pos">${i + 1}</td><td>${who(byId.get(s.uid))}<p class="ph soft small">${scoreLine(s)}</p></td><td class="opt">${!starKey(s.mods) ? stars(m) : data.stars[`${s.map}:${starKey(s.mods)}`] ? stars(starsOf(s)) : '–'}</td><td class="opt">${scoreLine(s)}</td><td class="r pp">${n(s.pp)}</td></tr>`).join('')}</tbody></table>`;
     // Was it one of the weekly maps? Then who passed it that week, also those who don't have it in their top 100
     const week = Object.keys(weekly.weeks).sort().reverse().find(k => weekly.weeks[k].picks.some(p => p.map === +id)), passed = week ? passesOn(weekly.weeks[week], +id) : [], now = week === latestWeek().key && !weekOver(week);
     return {
@@ -2013,7 +2014,7 @@ try {
   render();
   addEventListener('popstate', render); // go() too
   if (!live.plays) getLive(firstLive).catch(() => {}).finally(() => { liveTried = true; if (!live.plays) { const refocus = holdFocus(); showAtlas(); refocus(); } const said = document.getElementById('live-said'); if (said) said.textContent = liveState(); if (onFeed() && !live.plays) again(); });
-  if (!early) settings.then(s => { if (!s) { site.late = false; if (/^bounties\/./.test(lastPath)) again(); return; } applySite(s); if (Object.keys(s.weeks).length && /^\/(challenges)?$/.test(address()) && !main.querySelector('input:focus')) again(); });
+  if (!early) settings.then(s => { if (!s) { site.late = false; if (/^bounties\/./.test(lastPath)) again(); return; } applySite(s); if (Object.keys(s.weeks).length && /^\/(challenges|map\/\d+)?$/.test(address()) && !main.querySelector('input:focus')) again(); });
   if (session.user) askStaff().then(() => { if (looksAfter()) document.getElementById('account').insertAdjacentHTML('afterbegin', '<a class="icon" href="/admin">Admin</a> '); if (runsBounties() && /^bounties(\/completed)?$/.test(lastPath)) again(); });
   setInterval(checkLive, EVERY);
   setInterval(() => { for (const c of main.querySelectorAll('[data-since], [data-ends]')) parts(ticking(c.dataset)).forEach(([x, k], i) => { const { firstChild: b, lastChild: l } = c.children[i]; if (b.textContent !== x) b.textContent = x; if (l.data !== k) l.data = k; }); }, 1000);
