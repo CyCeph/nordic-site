@@ -66,11 +66,12 @@ const over = (rows, now) => {
 function servers(rows) {
   try { const links = invites(rows); return PLACES.filter(p => /^https:\/\//.test(links[p] ?? '')); } catch (e) { console.error(e); return []; } // a typo in INVITES shouldn't take the notice down too
 }
-// The part everyone may see, so never the invites
+// The part everyone may see, so never the invites. Bounty managers are named on /bounties, for people to message; the other roles aren't shown to anyone
 export function site(rows, now = new Date().toISOString()) {
   const at = Object.fromEntries(rows.filter(r => r.value).map(r => [r.key, r.value])), weeks = {};
   for (const key of Object.keys(at)) if (key.startsWith('week:')) { const [, week, level] = key.split(':'); (weeks[week] ??= {})[level] = JSON.parse(at[key]); }
   const signups = Object.fromEntries(Object.entries(at).filter(([k]) => k.startsWith('signup:')).map(([k, v]) => [k.slice(7), v]));
   const bounties = Object.fromEntries(Object.entries(at).filter(([k]) => k.startsWith('bounty:')).map(([k, v]) => [k.slice(7), JSON.parse(v)]));
-  return { bounties, notice: at.notice && !over(rows, now) ? JSON.parse(at.notice) : null, weeks, feedOff: at.feed ? JSON.parse(at.feed) : [], signups, servers: servers(rows) };
+  const bountyManagers = Object.entries(at).filter(([k]) => k.startsWith('manager:')).map(([k, name]) => [+k.slice(8), name]).sort((a, b) => a[1].localeCompare(b[1]));
+  return { bounties, bountyManagers, notice: at.notice && !over(rows, now) ? JSON.parse(at.notice) : null, weeks, feedOff: at.feed ? JSON.parse(at.feed) : [], signups, servers: servers(rows) };
 }

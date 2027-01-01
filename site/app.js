@@ -515,10 +515,10 @@ function doneBounties(q, tools) {
   return done.length ? `<details class="over"${q.has('sort') || view.opened.has('over') ? ' open' : ''}><summary class="btn">Done <span class="soft">${done.length}</span><span class="caret" aria-hidden="true"></span></summary>
     ${done.length > 1 ? pick('Sort by', `<span class="opt">Sort by: </span>${DONE_SORTS[by][0]}`, Object.entries(DONE_SORTS).map(([k, [label]]) => `<a class="chip" href="/bounties?sort=${k}" aria-current="${k === by ? 'page' : 'false'}">${label}</a>`), by !== 'new') : ''}${bountyRows(done.sort(DONE_SORTS[by][1]), tools)}</details>` : '';
 }
-function howToClaim() {
-  const [id, name] = bounties.by, host = `<a href="https://osu.ppy.sh/users/${id}">${name}</a>`;
-  return `<details class="rest"><summary>How to claim one</summary><ul class="soft small"><li>Message ${host} as soon as you’ve done it.</li><li>A stream or a recording of your screen and keyboard helps, but you don’t need one.</li><li>Want to add to the bounties? Message ${host} too.</li></ul></details>`;
-}
+// Who to message about bounties: the owner and the bounty managers. Always to osu!, since that's where you can message them
+const hosts = () => andList([...new Map([bounties.by, ...site.bountyManagers])].map(([id, name]) => `<a href="https://osu.ppy.sh/users/${+id}">${esc(byId.get(+id)?.name ?? name)}</a>`), 'or');
+const howToClaim = () => `<details class="rest"><summary>How to claim one</summary><ul class="soft small"><li>Message ${hosts()} as soon as you’ve done it.</li><li>A stream or a recording of your screen and keyboard helps, but you don’t need one.</li></ul></details>`;
+const addYours = () => `<p class="yours"><b>Want to put up your own bounty?</b> Message ${hosts()} with the map, what to do and the reward.</p>`;
 function weeklyCards() {
   const week = latestWeek(), over = weekOver(week.key);
   return `<section class="weekly"><div class="heading"><h2>${over ? 'Last' : 'This'} week’s maps</h2><a href="/challenges">Challenges</a></div><ul>${week.picks.map(({ map }) => {
@@ -612,7 +612,7 @@ function convertsPart(c, { meter, byCountry, folded, chosen, tools, rows }) {
 
 // ---------- speedmapping: the round, songs, votes and newly finished rounds from /api/event, older rounds in events.js
 const LOGIN = { off: 'Sign-in isn’t switched on yet.', cancelled: 'You cancelled the sign-in. Nothing was shared.', expired: 'That sign-in took too long. Try again.', failed: 'osu! didn’t answer. Try again in a minute.' };
-const andList = all => [all.slice(0, -1).join(', '), all.at(-1)].filter(Boolean).join(' and '); // A, B and C
+const andList = (all, and = 'and') => [all.slice(0, -1).join(', '), all.at(-1)].filter(Boolean).join(` ${and} `); // A, B and C
 const userLink = (id, name) => byId.has(id) ? `<a href="/player/${id}">${named(byId.get(id))}</a>` : `<a href="https://osu.ppy.sh/users/${+id}/fruits">${esc(name)}</a>`;
 const roundRow = r => `<li><img src="https://assets.ppy.sh/beatmaps/${r.set}/covers/card.jpg" alt="" loading="lazy"><div><h4>Round ${r.round}: <a href="https://osu.ppy.sh/beatmapsets/${r.set}#fruits">${esc(r.artist)} – ${esc(r.title)}</a></h4>
     <p class="soft small">${shortDay(new Date(r.date))}, ${plural(new Set(r.maps.map(m => m[1])).size, 'mapper')}</p>
@@ -1197,10 +1197,10 @@ const weekSpan = key => {
 const nextMonday = key => new Date(+weekMonday(key) + 7 * 864e5), weekOver = key => Date.now() >= nextMonday(key); // the new maps come with the first refresh of the week, hours into Monday
 const latestWeek = () => { const key = Object.keys(weekly.weeks).sort().pop(); return { key, ...weekly.weeks[key] }; };
 // the notice and swapped weekly maps, from /api/site
-let site = { notice: null, weeks: {}, feedOff: [], signups: {}, bounties: {}, late: true }; // late: not here yet
+let site = { notice: null, weeks: {}, feedOff: [], signups: {}, bounties: {}, bountyManagers: [], late: true }; // late: not here yet
 function applySite(s) {
-  const redraw = lastPath !== undefined && (onFeed() && String(site.feedOff) !== String(s.feedOff ?? []) || lastPath === 'discords' && String(site.servers) !== String(s.servers) || site.late && /^bounties\/./.test(lastPath) || /^(challenges|bounties)\b/.test(lastPath) && JSON.stringify(site.bounties) !== JSON.stringify(s.bounties ?? {}));
-  site = { feedOff: [], signups: {}, bounties: {}, ...s };
+  const redraw = lastPath !== undefined && (onFeed() && String(site.feedOff) !== String(s.feedOff ?? []) || lastPath === 'discords' && String(site.servers) !== String(s.servers) || site.late && /^bounties\/./.test(lastPath) || /^(challenges|bounties)\b/.test(lastPath) && JSON.stringify([site.bounties, site.bountyManagers]) !== JSON.stringify([s.bounties ?? {}, s.bountyManagers ?? []]));
+  site = { feedOff: [], signups: {}, bounties: {}, bountyManagers: [], ...s };
   const coming = document.getElementById('coming');
   if (coming) coming.innerHTML = comingUp();
   for (const [key, w] of Object.entries(weekly.weeks)) for (const p of w.picks) {
@@ -1341,7 +1341,7 @@ const pages = {
     const all = bountiesNow(site.bounties), b = all.find(b => `${b.id}` === id), tools = runsBounties();
     if (b) return { title: `Bounty: ${b.title}`, html: `${head('Bounty', '', 2)}<div class="wrap"><a href="/bounties">All bounties</a>${bountyRows([b])}${bountyOver(b) ? '' : howToClaim()}</div>` };
     if (id) return site.late ? wait : missing('That bounty doesn’t exist.');
-    return { title: 'Bounties', html: `${head('Bounties', 'Win osu!supporter or money.', 2)}<div class="wrap"><section>${bountyBar()}${openBounties(undefined, tools)}${howToClaim()}${doneBounties(q, tools)}</section></div>` };
+    return { title: 'Bounties', html: `${head('Bounties', 'Win osu!supporter or money.', 2)}<div class="wrap"><section>${bountyBar()}${openBounties(undefined, tools)}${addYours()}${howToClaim()}${doneBounties(q, tools)}</section></div>` };
   },
 
   feed: () => {

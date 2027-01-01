@@ -45,8 +45,10 @@ test('only admins and bounty managers change bounties, and a bounty manager chan
   const added = await post(11, one);
   assert.equal(added.status, 200);
   assert.deepEqual(Object.keys(added).sort(), ['did', 'ready', 'role', 'site', 'status']); // no roles, no invites
-  assert.ok(!JSON.stringify(await (await fetch(`${base}/site`)).json()).includes('manager'));
+  const named = async () => (await (await fetch(`${base}/site`)).json()).bountyManagers; // everyone sees who to message
+  assert.deepEqual(await named(), [[11, 'Eleven']]);
   await give('moderator');
+  assert.deepEqual(await named(), []);
   assert.equal((await post(11, one)).status, 403); // at once
   await give('bounty manager'); await post(owner, { do: 'unrole', user: 11 });
   assert.equal((await post(11, one)).status, 403);

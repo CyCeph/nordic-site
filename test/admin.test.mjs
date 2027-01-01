@@ -126,7 +126,7 @@ test('the notice, Discord invites and weekly maps can be changed, and everyone b
   assert.ok(open.includes('Round 5 soon') && open.includes('"map":50') && !open.includes('discord.gg'));
   assert.deepEqual(JSON.parse(open).servers, ['NO']); // that there is one, not where
   await swap(''); await post(owner, { do: 'notice', text: '' });
-  assert.deepEqual(await get(0, '/site'), { bounties: {}, notice: null, weeks: {}, feedOff: [], signups: { 'some-cup': 'hide' }, servers: ['NO'] });
+  assert.deepEqual(await get(0, '/site'), { bounties: {}, bountyManagers: [], notice: null, weeks: {}, feedOff: [], signups: { 'some-cup': 'hide' }, servers: ['NO'] });
   assert.equal((await post(99, { do: 'notice', text: 'hacked' })).status, 403);
 });
 

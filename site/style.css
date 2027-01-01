@@ -354,6 +354,8 @@ tbody tr.me { background: var(--you); }
 .bounty-form .fields { margin: 0; max-width: none; }
 .bounty-form .one label { grid-column: 1 / -1; }
 .bounty-form:has([value=map]:checked) .several, .bounty-form:has([value=maps]:checked) .one { display: none; }
+.yours { margin: 1rem 0 0; color: var(--soft); text-wrap: pretty; }
+.yours b { color: var(--ink); }
 .over { position: relative; margin-top: 2rem; }
 .over > summary { list-style: none; width: fit-content; }
 .over > summary::-webkit-details-marker { display: none; }
