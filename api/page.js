@@ -55,6 +55,7 @@ export default async function handler(req, res) {
   if (/^\/embed\/.+\.json$/.test(pathname)) return plays(pathname.slice(6, -5), res);
   if (pathname.startsWith('/embed/')) return picture(req.url, pathname.slice(6).replace(/\.png$/, ''), q, res);
   const path = pathname.replace(/(.)\/+$/, '$1');
+  if (path === '/bounties' && q.has('sort')) { res.writeHead(301, { Location: `/bounties/completed?${new URLSearchParams({ sort: q.get('sort') })}` }); return res.end(); } // the old address of the completed ones
   let html = await read('index.html'), found = {}, keep = 600;
   try {
     found = await about(path, q);

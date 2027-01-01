@@ -1,7 +1,7 @@
 // What each page is about, for the embed Discord shows with a link: { title, text, card }. card is what api/_card.js draws the picture from. alt: what the picture says, when text says something else. Search engines and screen readers get that one.
 // The leaderboards follow the same rules as the ones in site/app.js, so an embed never shows another order than the page.
 import { readFile } from 'node:fs/promises';
-import { bountiesNow, bountyOver, byPp, countries, cupSlug, firstYear, lastDay, openNow, payers, remembered, renumbered, tournamentsPast, winners } from '../site/events.js';
+import { bountiesNow, bountyOver, byPp, countries, cupSlug, firstYear, lastDay, openNow, overNow, payers, remembered, renumbered, tournamentsPast, winners } from '../site/events.js';
 import { goalShort } from '../site/mods.js';
 import { on, query as ask, settings, site } from './_events.js';
 
@@ -129,6 +129,12 @@ async function bounty() {
   return { title: 'Bounties', text: 'For feats on osu!catch maps, such as the first FC.', alt: 'Win osu!supporter or money.',
     card: open.length && { kind: 'list', title: 'Bounties', sub: 'Win osu!supporter or money', wide: true, ...open.length > 6 && { more: `and ${open.length - 6} more` }, rows: open.slice(0, 6).map(b => ({ set: b.set ?? 0, name: b.title, asks: goalShort(b.goal), value: b.prize })) } };
 }
+// The ones that are over, and who won them
+async function completed() {
+  const done = overNow((await now().catch(() => ({}))).bounties);
+  return { title: 'Completed bounties', text: 'Who won them, and how long it took.',
+    card: done.length && { kind: 'list', title: 'Completed bounties', sub: 'And who won them', wide: true, ...done.length > 6 && { more: `and ${done.length - 6} more` }, rows: done.slice(0, 6).map(b => ({ set: b.set ?? 0, name: b.title, asks: goalShort(b.goal), value: b.won ? winners(b).map(x => x[1]).join(' and ') : 'Ended' })) } };
+}
 // One of them. Without the database it isn't known which there are, so that is an error and not a 404
 async function oneBounty(id) {
   const b = bountiesNow((await now()).bounties).find(b => `${b.id}` === `${renumbered[id] ?? id}`);
@@ -188,7 +194,7 @@ export async function about(path, q = new URLSearchParams()) {
     case 'compare': return compare(a, b);
     case 'map': return map(a);
     case 'challenges': return challenges();
-    case 'bounties': return a ? oneBounty(a) : bounty();
+    case 'bounties': return a === 'completed' ? completed() : a ? oneBounty(a) : bounty();
     case 'cup': return cup(a);
     case 'year': return year(a);
     case 'countries': return lands();

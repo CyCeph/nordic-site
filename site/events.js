@@ -168,6 +168,8 @@ export const winners = ({ won: [id, name, , , ...more] }) => [[id, name], ...mor
 export const firstFc = b => /^first fc\b/i.test(b.goal);
 export const bountyOver = (b, now = Date.now()) => !!b.won || new Date(b.ends) < now;
 export const openNow = saved => bountiesNow(saved).filter(b => !bountyOver(b)).sort((a, b) => new Date(b.since) - new Date(a.since)); // newest first
+export const overAt = b => +new Date(b.won?.[3] ?? b.ends);
+export const overNow = saved => bountiesNow(saved).filter(b => bountyOver(b)).sort((a, b) => overAt(b) - overAt(a)); // the latest first
 
 // A tournament's name on wyBin. Its mappools and results are in site/data/cups.json, saved by tools/cups.mjs
 export const cupSlug = t => t.url.match(/^https:\/\/wybin\.xyz\/([^/]+)/)?.[1];

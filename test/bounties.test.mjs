@@ -5,7 +5,7 @@ import admin from '../api/admin.js';
 import site from '../api/site.js';
 import { about } from '../api/_about.js';
 import { seal } from '../api/_session.js';
-import { bounties, bountiesNow, bountyOver, nextBounty, openNow, payers, renumbered } from '../site/events.js';
+import { bounties, bountiesNow, bountyOver, nextBounty, openNow, overNow, payers, renumbered } from '../site/events.js';
 import { goalKey, goalShort } from '../site/mods.js';
 import { turso } from './turso.mjs';
 
@@ -116,6 +116,16 @@ test('a new one gets a short number of its own, and the first one keeps its old 
   assert.ok(!bountiesNow({ ...old, [id]: null }).some(x => x.title === 'Old'));
 });
 
+test('the completed ones have their own address and picture, and old links lead there', async () => {
+  const { title, card } = await about('/bounties/completed'), done = overNow();
+  assert.ok(done.every(b => bountyOver(b)) && done.length + openNow().length === bounties.maps.length);
+  assert.equal(title, 'Completed bounties');
+  assert.deepEqual(card.rows.map(r => r.name), done.slice(0, 6).map(b => b.title));
+  assert.ok(card.rows.every(r => r.value) && card.more === `and ${done.length - 6} more`);
+  const page = (await import('../api/page.js')).default, ask = url => new Promise(r => { let to; page({ url }, { writeHead: (status, h) => { to = [status, h.Location]; }, end: () => r(to) }); });
+  assert.deepEqual(await ask('/bounties?sort=new'), [301, '/bounties/completed?sort=new']);
+  assert.deepEqual(await ask('/bounties/completed?sort=hard'), [200, undefined]);
+});
 test('more than one player can put up a bounty', async () => {
   known[13] = 'Salt and Pepper';
   const by = async who => { const r = await post(11, { ...one, by: who }); if (r.status !== 200) return r.error; const [b] = await now(); await post(11, { do: 'unbounty', id: b.id }); return b.by; };
