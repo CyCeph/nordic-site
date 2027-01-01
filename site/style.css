@@ -350,7 +350,6 @@ tbody tr.me { background: var(--you); }
 .bounty-bar .rest[open] { margin-bottom: 1.5rem; }
 .bounty-bar p:empty, .fields .miss:empty { display: none; }
 .bounty-bar > p { margin-block: 0 .75rem; }
-#staff [role=status]:empty:has(+ .rest) { display: none; }
 .bounty-form > :is(div:has(.btn), .miss, .fields) { grid-column: 1 / -1; }
 .bounty-form .fields { margin: 0; max-width: none; }
 .bounty-form .one label { grid-column: 1 / -1; }
@@ -674,15 +673,13 @@ h4 { margin: 0; font-size: 1rem; font-weight: 700; }
 #round-form, #look-form, #finish-form { display: grid; gap: .75rem; max-width: 24rem; }
 #round-form label, #look-form label, #finish-form label { font-size: .875rem; font-weight: 600; }
 #round-form input:not([type=checkbox]), #look-form input, #finish-form select { width: 100%; margin-top: .25rem; font-weight: 400; font-size: 1rem; }
-#round-form .check, #feed-form .check { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; font-size: 1rem; }
-#round-form .check input, #feed-form .check input { margin: 0; }
+#round-form .check { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; font-size: 1rem; }
+#round-form .check input { margin: 0; }
 #round-form .btn, #look-form .btn, #finish-form .btn { justify-self: start; }
 #finish-form { margin-top: 1.25rem; max-width: 30rem; }
 #finish-form ul { list-style: none; padding: 0; display: grid; gap: .75rem; }
 #finish-form li { overflow-wrap: anywhere; }
 .starter { margin-bottom: 1.5rem; }
-#feed-form { margin-top: .75rem; }
-#feed-form .btn { margin-top: .75rem; }
 /* the Feed's filters are as wide as the list: a menu is as wide as two kinds, so their edges meet */
 .filters { display: grid; grid-template-columns: minmax(0, 1fr); gap: .375rem; margin-top: 1.25rem; }
 .filters .chips { min-width: 0; }
@@ -780,11 +777,7 @@ h4 { margin: 0; font-size: 1rem; font-weight: 700; }
 .cast { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-top: 1rem; }
 .next > p + .btn { margin-top: .75rem; }
 .next #manage { margin-top: 1rem; }
-#staff section > p + .btn, #vote-admin > p + .btn { margin-top: .75rem; }
-#vote-admin > #poll-said:not(:empty) { margin-top: .75rem; }
-#voters { margin-top: 1rem; }
-#voters summary { cursor: pointer; font-weight: 600; padding: .5rem 0; }
-#poll-form + p, .cast + p:not(:empty) { margin-top: .75rem; }
+.cast + p:not(:empty) { margin-top: .75rem; }
 .people { list-style: none; padding: 0; }
 #manage p + .people { margin-top: .5rem; }
 .people + #round-form { margin-top: 1.5rem; }
@@ -868,29 +861,91 @@ section:has(> .matches) > h2 + h3 { margin-top: .75rem; }
 @media (max-width: 350px) { .card { padding: 1rem; } .podium li, .podium .who { gap: .4rem; } .podium .pos { width: 1rem; } .podium .who > img { width: 1.75rem; height: 1.75rem; } }
 
 /* the Admin page */
-#staff { margin-top: 2.25rem; }
+.desk { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 3rem; align-items: start; }
+.desk:has(> #staff-tabs:empty) { grid-template-columns: minmax(0, 1fr); }
+#staff-tabs { position: sticky; top: 1.5rem; display: grid; }
+#staff-tabs .chip { justify-content: space-between; white-space: nowrap; }
+#staff-tabs .chip:not(:hover, [aria-current]) { background: none; border-color: transparent; }
+.todo { min-width: 1.5rem; padding: 0 .4rem; border-radius: 1rem; background: #f2b54d; color: #11291f; font-size: .8125rem; line-height: 1.5rem; text-align: center; }
+#staff > .empty:only-child { margin-top: 0; }
+/* a part: its heading and button level with the first tab, then a panel */
+.part { position: relative; }
+.part + .part { margin-top: 2.5rem; }
+.part > h2 { display: flex; align-items: center; min-height: 2.75rem; text-wrap: balance; }
+.part:has(> .go, > .add, #vote-admin .add) > h2 { padding-right: 6.5rem; }
+.part > h2 + p.soft { margin-top: 0; }
+.part > .go, .add > summary { position: absolute; top: 0; right: 0; list-style: none; user-select: none; }
+.add > summary::-webkit-details-marker, .add:not([open]) > summary > span:last-child, .add[open] > summary > span:first-child { display: none; }
+.part :is(.list, .empty, .can, .pie) { margin-top: .5rem; }
+.part > .empty, #vote-admin > .empty { padding: .75rem 1rem; } /* its text starts where a row's does */
+.part .fields { max-width: none; margin-top: .5rem; padding: 1rem; background: var(--panel); border-radius: 10px; }
+.part .fields > :is(div, p) { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .5rem; }
+#staff [role=status]:not(.empty) { margin-top: .5rem; }
+#staff [role=status]:empty { display: none; }
+#staff .list > li > .plain { margin-left: auto; }
+#staff .plain { white-space: nowrap; }
+#staff .list .switch { width: 100%; justify-content: space-between; text-align: left; font-size: 1rem; }
+#staff .list > li:has(> .switch) { padding-block: .25rem; }
+#staff .list .chips .switch { width: auto; font-size: .9375rem; }
 .staff > li > .soft { margin-left: auto; }
-.staff + p, .list + p[role=status], .empty + p[role=status] { min-height: 1.5rem; margin-top: .6rem; }
+/* what each role can do, next to who has it */
+.list.roles > li { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: .25rem 2rem; align-items: start; }
+.roles h3, .roles li > p { line-height: 2.75rem; }
+.roles div > p { margin-top: -.5rem; padding-bottom: .5rem; }
+.roles ul { list-style: none; margin: 0; padding: 0; }
+.roles ul li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.75rem; }
+/* a map, and the form to swap it under it */
+.list.swaps > li { position: relative; flex-wrap: wrap; gap: 0 1rem; padding-right: 7.25rem; }
+.swaps .add, .swaps > li > [role=status] { flex: 0 0 calc(100% + 6.25rem); }
+.swaps .add > summary { top: .875rem; right: 1rem; }
+.swaps form { display: flex; align-items: end; gap: .6rem; padding-top: .75rem; }
+.swaps label, .invites label { flex: 1; min-width: 0; }
+.swaps label { font-size: .875rem; font-weight: 600; }
+.swaps input { display: block; width: 100%; margin-top: .25rem; font-size: 1rem; font-weight: 400; }
+#voters { margin-top: .5rem; }
+#voters summary { cursor: pointer; font-weight: 600; padding: .5rem 0; }
+@media (max-width: 860px) {
+  .desk { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+  #staff-tabs { position: static; display: flex; flex-wrap: wrap; gap: .375rem; }
+  #staff-tabs .chip:not(:hover, [aria-current]) { background: var(--panel); border-color: var(--line); }
+}
+@media (max-width: 620px) {
+  .list.roles > li { grid-template-columns: minmax(0, 1fr); }
+  .list.swaps > li { padding-right: .75rem; }
+  .swaps .add, .swaps > li > [role=status] { flex-basis: 100%; }
+  .swaps .add > summary { position: static; margin: .5rem 0 0 4rem; }
+  .swaps form { flex-direction: column; align-items: stretch; }
+}
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem 1rem; margin-top: .75rem; max-width: 36rem; }
 .fields h3 { grid-column: 1 / -1; }
 .fields label { font-size: .875rem; font-weight: 600; }
 .fields label > textarea, .fields label > select, .fields label > input:not([type=radio]) { width: 100%; margin-top: .25rem; font-weight: 400; font-size: 1rem; }
 .fields .btn { justify-self: start; align-self: end; }
-.can { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1rem; margin-top: 1.5rem; max-width: 40rem; font-size: .9375rem; }
+.can { margin-bottom: 0; background: var(--panel); border-radius: 10px; }
+.can div { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: 0 1rem; padding: .625rem 1rem; }
+.can div + div { border-top: 1px solid var(--line); }
 .can dt { font-weight: 600; }
-.can dd { margin: 0; color: var(--soft); }
-.pie { display: flex; flex-wrap: wrap; align-items: center; gap: 1.5rem 2.5rem; margin-top: 1.25rem; }
-.pie > svg { width: 15rem; max-width: 100%; border: 1px solid var(--line); border-radius: 50%; } /* the ring shows where a white slice ends in the light theme */
-.pie g > path { fill: none; stroke: var(--bg); stroke-width: 1; stroke-linejoin: round; }
+.can dd { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 1rem; margin: 0; }
+.can .plain { padding: 0; }
+.pie { display: flex; flex-wrap: wrap; align-items: start; gap: 1.5rem 2.5rem; padding: 1.25rem 1rem; background: var(--panel); border-radius: 10px; }
+.pie > svg { width: 13rem; max-width: 100%; border: 1px solid var(--line); border-radius: 50%; } /* the ring shows where a white slice ends in the light theme */
+.pie g > path { fill: none; stroke: var(--panel); stroke-width: 1; stroke-linejoin: round; }
 .pie title + path { fill: var(--soft); }
-.pie ul { list-style: none; padding: 0; margin: 0; flex: 0 1 17rem; }
-.pie li { display: flex; justify-content: space-between; gap: 1rem; padding: .3rem 0; }
-.pie .rest { margin-top: .6rem; font-weight: 600; }
-.pie i { display: inline-block; width: 1.5em; height: 1.1em; border-radius: .15em; vertical-align: -.2em; margin-right: .1em; background: var(--soft); }
+.pie > div { flex: 1 1 11rem; }
+.pie ul { list-style: none; padding: 0; margin: 0; }
+.pie :is(h3, li) { display: flex; justify-content: space-between; gap: 1rem; padding: .3rem 0; }
+.pie h3 { border-bottom: 1px solid var(--line); margin-bottom: .3rem; }
+.pie li b { font-weight: 400; }
+.pie b { font-variant-numeric: tabular-nums; }
+.pie i { display: inline-block; width: 1.5em; height: 1.1em; border-radius: .15em; vertical-align: -.2em; margin-right: .35em; background: var(--soft); }
 .fields.wide { grid-template-columns: minmax(0, 1fr); }
-.invites form { flex: 1; display: flex; align-items: end; gap: .6rem; }
-.invites label { flex: 1; min-width: 0; }
-.invites input { display: block; width: 100%; margin-top: .25rem; }
+.list.invites > li { display: block; }
+.invites form { display: flex; align-items: center; gap: .6rem; }
+.invites label { display: grid; grid-template-columns: 11rem minmax(0, 1fr); align-items: center; gap: .25rem 1rem; }
+.invites .flag { margin-right: .6rem; }
+.invites input { width: 100%; }
+@media (max-width: 560px) { .invites form { align-items: end; } .invites label { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 620px) { .part :is(.can div, .fields, .pie), .part > .empty, #vote-admin > .empty { padding-inline: .75rem; } .can div { grid-template-columns: 7rem minmax(0, 1fr); } } /* like the rows of a list there */
 /* gold in light and dark, the only thing on the site in this colour, so it isn't taken for part of the banner */
 #notice { background: #f2b54d; color: #11291f; }
 #notice p { font-size: 1.125rem; font-weight: 750; line-height: 1.35; }

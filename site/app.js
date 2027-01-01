@@ -862,16 +862,17 @@ function castVote() {
 }
 // Opening and closing it, on the Admin page under Events
 function voteAdmin(error = '', said = '') {
-  if (!poll?.admin) return `<p class="${error ? 'miss' : 'soft small'}" role="status">${error ? 'The vote didn’t load. Refresh the page to try again.' : 'Loading…'}</p>`;
-  const { now, years, waiting: [waits] } = poll;
-  return `<p>${now ? `The vote for ${now.year} is <a href="/events/votes">open</a> and closes in <b><time id="closes-in" datetime="${esc(now.closes)}" title="${untilWhen(now.closes)}">${countdown(now.closes)}</time></b>. ${now.votes ? plural(now.votes, 'vote') : 'No votes yet'}.`
-      : waits ? `Voting for ${waits.year} has closed. ${plural(waits.votes, 'person', 'people')} voted. Only admins can see <a href="/events/votes">the results</a>, until you show them to everyone.` : 'No vote is open right now.'}</p>
-    ${waits && !now ? `<button class="btn main" type="button" data-show="${waits.year}">Show the results to everyone</button>` : ''}
-    <p class="${error ? 'miss' : 'soft'}" role="status" id="poll-said" tabindex="-1">${esc(error || said)}</p>
-    ${fold(now ? 'Change when it closes' : 'Open a vote', `<form id="poll-form" class="fields">${now ? '' : `<label>Year<select name="year">${years.map(y => `<option${y === (new Date().getMonth() < 6 ? years[1] : years[0]) ? ' selected' : ''}>${y}</option>`).join('')}</select></label>`}
+  if (!poll?.admin) return `<p class="empty" role="status">${error ? 'The vote didn’t load. Refresh the page to try again.' : 'Loading…'}</p>`;
+  const { now, years, waiting: [waits] } = poll, last = now ?? waits;
+  return `${adder(now ? 'Change<span class="sr"> when it closes</span>' : 'New vote', `<form id="poll-form" class="fields">${now ? '' : `<label>Year<select name="year">${years.map(y => `<option${y === (new Date().getMonth() < 6 ? years[1] : years[0]) ? ' selected' : ''}>${y}</option>`).join('')}</select></label>`}
       <label>Closes, in your own time zone<input name="closes" type="datetime-local" required value="${now ? localTime(now.closes) : ''}"></label>
-      <button class="btn main">${now ? 'Save closing time' : 'Open the vote'}</button></form>${now ? '' : '<p class="soft small">Only one vote can be open at a time. Opening a year that has results hides them again, and keeps its votes.</p>'}`, !!error)}
-    ${now ? `<p class="soft small">It closes by itself. After that only admins see the results, until you show them to everyone. <button class="plain" type="button" data-close="${now.year}">Close it now</button></p>` : ''}`;
+      ${now ? '' : '<p class="soft small">Opening a year that has results hides them again, and keeps its votes.</p>'}<button class="btn main">${now ? 'Save' : 'Open the vote'}</button></form>`, !!error)}
+    <p class="${error ? 'miss' : 'soft'}" role="status" id="poll-said" tabindex="-1">${esc(error || said)}</p>
+    ${last ? facts([
+      ['Year', `<a href="/events/votes">${last.year}</a>`],
+      now ? ['Closes', `In <time id="closes-in" datetime="${esc(now.closes)}" title="${untilWhen(now.closes)}">${countdown(now.closes)}</time>`, `<button class="plain" type="button" data-close="${now.year}">Close it now</button>`] : ['Closed', 'Only admins see the results', `<button class="plain" type="button" data-show="${waits.year}">Show them to everyone</button>`],
+      ['Votes', n(last.votes)],
+    ]) : '<p class="empty">No vote is open right now.</p>'}`;
 }
 function drawVoteAdmin(error, said, focus) {
   const box = document.getElementById('vote-admin'), typed = document.querySelector('#poll-form [name=closes]')?.value;
@@ -1076,6 +1077,9 @@ const ROLE = { admin: 'Admin', organizer: 'Event organizer', moderator: 'Moderat
 // What only some people need stays out of the way: a form behind a line that opens it, and what can be done with a row behind a cogwheel
 const fold = (label, form, open) => `<details class="rest"${open ? ' open' : ''}><summary>${label}</summary>${form}</details>`;
 const cog = (id, name, buttons) => `<details class="pick cog"><summary class="icon" data-cog="${id}" title="Change"><svg aria-hidden="true"><use href="#cog"/></svg><span class="sr">Change ${esc(name)}</span></summary><div class="menu">${buttons}</div></details>`;
+// On the Admin page: a button at the end of the heading's line, with its form under the heading
+const adder = (label, form, open) => `<details class="add"${open ? ' open' : ''}><summary class="btn"><span>${label}</span><span>Cancel</span></summary>${form}</details>`;
+const facts = rows => `<dl class="can">${rows.map(([what, is, end = '']) => `<div><dt>${what}</dt><dd><span>${is}</span>${end}</dd></div>`).join('')}</dl>`;
 const focusOn = el => (el?.closest('details:not([open])')?.querySelector('summary') ?? el)?.focus({ preventScroll: true });
 const field = (label, attrs) => `<label>${label}<input ${attrs} autocomplete="off"></label>`;
 const choice = (label, name, options, now) => `<fieldset class="choice"><legend>${label}</legend>${options.map(([v, text]) => `<label><input type="radio" name="${name}" value="${v}" ${v === now ? 'checked' : ''}><span class="chip">${text}</span></label>`).join('')}</fieldset>`;
@@ -1102,8 +1106,8 @@ function drawVoters() {
   if (!box) return;
   if (!voters || voters.failed) { box.innerHTML = `<p class="soft small">${voters ? 'The list of voters didn’t load. Refresh the page to try again.' : 'Loading who has voted…'}</p>`; return; }
   const { year, voters: list } = voters, open = box.querySelector('details')?.open;
-  box.innerHTML = !year ? '' : !list.length ? `<p class="soft small">Nobody has voted for ${year} yet.</p>`
-    : `<details${open ? ' open' : ''}><summary>Who has voted for ${year} (${n(list.length)})</summary><p class="soft small">Newest first. Who they picked is secret, also for admins.</p><ul class="list staff">${list.map(v => `<li><span class="who"><img src="https://a.ppy.sh/${+v.id}" alt="" loading="lazy" width="36" height="36"><span>${userLink(v.id, v.name ?? `osu! player ${v.id}`)}<br><span class="soft small">${homeOf(v.country)}</span></span></span><span class="soft small">${stamp(v.at)}</span></li>`).join('')}</ul></details>`;
+  box.innerHTML = !year || !list.length ? ''
+    : `<details${open ? ' open' : ''}><summary>Who has voted for ${year}</summary><p class="soft small">Who they picked is secret, also for admins.</p><ul class="list staff">${list.map(v => `<li><span class="who"><img src="https://a.ppy.sh/${+v.id}" alt="" loading="lazy" width="36" height="36"><span>${userLink(v.id, v.name ?? `osu! player ${v.id}`)}<br><span class="soft small">${homeOf(v.country)}</span></span></span><span class="soft small">${stamp(v.at)}</span></li>`).join('')}</ul></details>`;
 }
 // A pie of { country, n } where every slice is that country's flag. One without a country is everyone else, in grey
 function flagPie(slices) {
@@ -1121,55 +1125,56 @@ function flagPie(slices) {
 // Who has signed in, per country
 function signIns(all) {
   const sum = list => list.reduce((s, x) => s + x.n, 0), home = all.filter(x => COUNTRY[x.country]), away = all.filter(x => !COUNTRY[x.country]);
-  const total = sum(all), others = sum(away);
-  return `<section><h2>Signed in</h2><p>${total ? `${plural(total, 'player')}, each counted once. ${others ? `${n(others)} from outside the Nordics.` : 'Nobody from outside the Nordics yet.'}` : 'Nobody yet.'}</p>
-    ${total ? `<div class="pie">${flagPie([...home, ...others ? [{ n: others }] : []])}<ul>${home.map(x => `<li><span>${place(x.country)}</span><b>${n(x.n)}</b></li>`).join('')}${others ? `<li class="rest"><span><i></i> Other countries</span></li>${away.map(x => `<li><span>${homeOf(x.country)}</span><b>${n(x.n)}</b></li>`).join('')}` : ''}</ul></div>` : ''}</section>`;
+  const others = sum(away), rows = (title, list, name) => list.length ? `<div><h3>${title}<b>${n(sum(list))}</b></h3><ul>${list.map(x => `<li><span>${name(x.country)}</span><b>${n(x.n)}</b></li>`).join('')}</ul></div>` : '';
+  return `<section class="part"><h2>Players signed in</h2>
+    ${all.length ? `<div class="pie">${flagPie([...home, ...others ? [{ n: others }] : []])}${rows('Nordic', home, place)}${rows('<span><i></i>Other</span>', away, homeOf)}</div>` : '<p class="empty">Nobody yet.</p>'}</section>`;
 }
 const liveState = () => live.plays ? live.plays.length ? `Working. The newest was set ${stamp(live.plays[0].set_at)}.` : 'Working, but nothing in the last 30 days.' : liveTried ? 'Not answering right now. The Feed shows the leaderboard’s own data.' : 'Checking…';
+// What waits for an admin to decide, as a number on the tab
+const waiting = () => signupsNow().filter(s => !decided(s)).length + (vote?.ready && vote.people ? askingNow().length : 0);
 function drawStaff(where = '', error = '') {
   const box = document.getElementById('staff');
   if (!box) return;
-  const seg = document.getElementById('staff-tabs');
-  seg.innerHTML = looksAfter() ? staffTabs().map(([k, label]) => `<a class="chip" href="/admin${k && `/${k}`}" aria-current="${k === view.staff ? 'page' : 'false'}">${label}</a>`).join('') : '';
+  const tabs = document.getElementById('staff-tabs'), todo = looksAfter() && waiting();
+  tabs.innerHTML = looksAfter() ? staffTabs().map(([k, label]) => `<a class="chip" href="/admin${k && `/${k}`}"${k === view.staff ? ' aria-current="page"' : ''}>${label}${k === 'events' && todo ? ` <b class="todo">${todo}<span class="sr"> waiting for you</span></b>` : ''}</a>`).join('') : '';
   if (!looksAfter() || !staffTabs().some(([k]) => k === view.staff)) { box.innerHTML = `<p class="empty">${error ? esc(error) : !session.user ? '<a href="/api/login">Sign in with osu!</a> to open this page.' : looksAfter() ? 'Only admins can open this part.' : 'Only admins and moderators can open this page.'}</p>`; return; }
-  const owner = staff.role === 'owner', today = new Date().toISOString().slice(0, 10);
+  const owner = staff.role === 'owner', today = new Date().toISOString().slice(0, 10), over = t => t.date < today;
   const roles = Object.keys(ROLE).filter(r => owner || r !== 'admin');
   const face = (id, name) => `<span class="who"><img src="https://a.ppy.sh/${+id}" alt="" loading="lazy" width="36" height="36">${userLink(id, name)}</span>`;
   const said = part => `<p class="${where === part && error ? 'miss' : 'soft'}" role="status">${where === part ? esc(error || staff.did || '') : ''}</p>`;
+  const person = p => `<li>${face(p.id, p.name)}${!p.role || p.role === 'admin' && !owner ? '' : cog(p.id, p.name, `${roles.map(r => `<button class="chip" data-give="${r}" data-user="${p.id}" aria-pressed="${r === p.role}">${ROLE[r]}</button>`).join('')}<button class="chip" data-unrole="${p.id}" data-name="${esc(p.name)}">Remove</button>`)}</li>`;
+  const group = (name, can, people) => `<li><div><h3>${name}</h3><p class="soft small">${can}</p></div>${people.length ? `<ul>${people.map(person).join('')}</ul>` : '<p class="soft">Nobody</p>'}</li>`;
   const tab = STAFF[view.staff] ? view.staff : '';
   const week = latestWeek();
   box.innerHTML = {
-    '': () => `<section><h2>Notice on every page</h2>
-        ${said('notice')}${fold(site.notice ? 'Change the notice' : 'Add a notice', `<form id="notice-form" class="fields wide">${field('Text', `name="text" maxlength="200" value="${esc(site.notice?.text ?? '')}" placeholder="Speedmapping round 5 is on Saturday!"`)}${field('Link (optional)', `name="url" type="url" maxlength="300" value="${esc(site.notice?.url ?? '')}"`)}<div><button class="btn main">${site.notice ? 'Save' : 'Show it'}</button>${site.notice ? ' <button type="button" class="btn" data-unnotice>Take it down</button>' : ''}</div></form>`)}</section>
-      ${manages() ? `<section><h2>Blocked from Feedback</h2>${staff.blocked.length ? `<ul class="list staff">${staff.blocked.map(p => `<li>${face(p.id, p.name)}<button class="plain" data-unblock="${p.id}">Unblock<span class="sr"> ${esc(p.name)}</span></button></li>`).join('')}</ul>` : ''}${said('block')}
-        ${fold('Block someone', `<form id="block-form" class="fields">${field('osu! name or profile link', 'name="who" required maxlength="100" data-list="players"')}<button class="btn main">Block</button></form>`)}</section>
-      <section><h2>What the Feed shows</h2><form id="feed-form">${Object.entries(FEED_PARTS).map(([k, label]) => `<label class="check"><input name="${k}" type="checkbox" ${site.feedOff.includes(k) ? '' : 'checked'}> ${label}</label>`).join('')}<button class="btn main">Save</button></form>${said('feed')}</section>` : ''}
-      <section><h2>How the site is doing</h2><dl class="can">
-        <dt>Leaderboard</dt><dd>${n(data.listed)} players, updated ${stamp(data.updated)}.${Date.now() - new Date(data.updated) > 864e5 ? ' That’s over a day old: new data is waiting for the next push.' : ''}</dd>
-        <dt>Live scores</dt><dd id="live-said">${liveState()}</dd></dl></section>
+    '': () => `<section class="part"><h2>Notice on every page</h2>${said('notice')}
+        <form id="notice-form" class="fields">${field('Text', `name="text" maxlength="200" value="${esc(site.notice?.text ?? '')}" placeholder="Speedmapping round 5 is on Saturday!"`)}${field('Link (optional)', `name="url" type="url" maxlength="300" value="${esc(site.notice?.url ?? '')}"`)}<div><button class="btn main">${site.notice ? 'Save' : 'Show it'}</button>${site.notice ? '<button type="button" class="btn" data-unnotice>Take it down</button>' : ''}</div></form></section>
+      ${manages() ? `<section class="part"><h2>What the Feed shows</h2>${said('feed')}
+        <ul class="list">${Object.entries(FEED_PARTS).map(([k, label]) => `<li><button class="switch" type="button" role="switch" aria-checked="${!site.feedOff.includes(k)}" data-feed="${k}">${label}</button></li>`).join('')}</ul></section>
+      <section class="part"><h2>Blocked from Feedback</h2>${adder('Add<span class="sr"> someone</span>', `<form id="block-form" class="fields">${field('osu! name or profile link', 'name="who" required maxlength="100" data-list="players"')}<button class="btn main">Block</button></form>`)}${said('block')}
+        ${staff.blocked.length ? `<ul class="list staff">${staff.blocked.map(p => `<li>${face(p.id, p.name)}<button class="plain" data-unblock="${p.id}">Unblock<span class="sr"> ${esc(p.name)}</span></button></li>`).join('')}</ul>` : '<p class="empty">Nobody</p>'}</section>` : ''}
+      <section class="part"><h2>How the site is doing</h2>${facts([
+        ['Leaderboard', `${n(data.listed)} players, updated ${stamp(data.updated)}.${Date.now() - new Date(data.updated) > 864e5 ? ' That’s over a day old: new data is waiting for the next push.' : ''}`],
+        ['Live scores', `<span id="live-said">${liveState()}</span>`]])}</section>
       ${signIns(staff.members)}`,
-    roles: () => `<section><h2>Roles</h2>
-      <ul class="list staff">${staff.owners.map(id => `<li>${face(id, byId.get(id)?.name ?? 'Owner')}<span class="soft">Owner</span></li>`).join('')}${staff.people.map(p => `<li>${face(p.id, p.name)}${p.role === 'admin' && !owner ? '<span class="soft">Admin</span>' : `<span class="given"><span class="soft">${ROLE[p.role]}</span>${cog(p.id, p.name, `${roles.map(r => `<button class="chip" data-give="${r}" data-user="${p.id}" aria-pressed="${r === p.role}">${ROLE[r]}</button>`).join('')}<button class="chip" data-unrole="${p.id}" data-name="${esc(p.name)}">Remove</button>`)}</span>`}</li>`).join('')}</ul>
-      ${said('role')}
-      ${fold('Give someone a role', `<form id="role-form" class="fields">${field('osu! name or profile link', 'name="who" required maxlength="100" data-list="players"')}${choice('Role', 'role', roles.map(r => [r, ROLE[r]]), 'moderator')}<button class="btn main">Give role</button></form>`)}
-      <dl class="can"><dt>Admin</dt><dd>Everything, including roles and Discord links. Only the owner can add or remove admins.</dd><dt>Event organizer</dt><dd>Runs the speedmapping round: date, sign-ups, songs, voting, who takes part and finishing it.</dd><dt>Moderator</dt><dd>Looks after the site: the notice, weekly maps, upcoming tournaments, song suggestions and who takes part in the round.</dd><dt>Bounty manager</dt><dd>Adds, changes and finishes bounties on the <a href="/bounties">Bounties</a> page.</dd></dl></section>`,
-    challenges: () => `<section><h2>Maps of week ${+week.key.slice(6)}</h2><p>Swap a map if this week’s pick is a bad one. Passes on the old map stop counting.</p>
-      <ul class="list">${week.picks.map(p => { const m = week.maps[p.map]; return `<li>${cover(m)}${mapText(p.map, m, `. ${levelName(week.key, p.level)}`)}${p.map !== p.auto ? `<button class="plain" data-unmap="${p.level}">Undo<span class="sr"> the swap of ${esc(m.title)}</span></button>` : ''}</li>`; }).join('')}</ul>
-      ${said('map')}
-      ${fold('Swap a map', `<form id="map-form" class="fields">${choice('Level', 'level', week.picks.map(p => [p.level, levelName(week.key, p.level)]), week.picks[0].level)}${field('Link to the new map', 'name="map" type="url" required placeholder="https://osu.ppy.sh/beatmapsets/…"')}<button class="btn main">Swap map</button></form>`)}</section>`,
-    events: () => `<section><h2>Speedmapping round ${roundNo()}</h2><p id="round-state">${roundState()}</p>${noRound() && !vote.admin ? '' : `<a class="btn" href="/events/speedmapping?manage">${noRound() ? 'Start a new round' : 'Manage the round'}</a>`}</section>
-    ${manages() ? `<section><h2>Top players by vote</h2><div id="vote-admin">${voteAdmin()}</div><div id="voters"></div></section>` : ''}
-    <section><h2>Tournaments coming up</h2>
-      ${staff.tournaments.length ? `<ul class="list">${staff.tournaments.map(t => cupRow(t.date < today ? { ...t, note: `${t.note ? `${t.note} · ` : ''}Over, no longer shown` } : t, `<button class="plain" data-uncup="${t.id}" data-name="${esc(t.name)}">Remove<span class="sr"> ${esc(t.name)}</span></button>`)).join('')}</ul>` : '<p class="empty">None added yet.</p>'}
-      ${said('tournament')}
-      ${fold('Add a tournament', `<form id="cup-form" class="fields">${field('Name', 'name="name" required maxlength="100"')}${field('First day', 'name="date" type="date" required')}${field('Link (optional)', 'name="url" type="url" maxlength="300"')}${field('Note (optional)', 'name="note" maxlength="200" placeholder="2v2, sign-ups close 10 January"')}<button class="btn main">Add tournament</button></form>`)}</section>
-    <section><h2>From wyBin</h2><p>osu!catch tournaments with sign-ups, checked on the 1st and 15th${data.signups?.checked ? `, last on ${stamp(data.signups.checked)}` : ''}. The ones for Nordic countries are shown by themselves. For the rest wyBin doesn’t say who can join, so look first, then pick Show or Hide.</p>
-      ${loading('signups') ? '<p class="empty">Loading…</p>' : files.signups === 'failed' ? `<p class="empty">${NOT_LOADED}</p>` : signupsNow().length ? `<ul class="list staff">${signupsNow().map(s => `<li><div class="map"><a href="${onWybin(s)}" rel="noopener">${esc(s.name)}</a><p>${decided(s) ? '' : '<b>Waiting for you.</b> '}Starts ${shortDay(new Date(s.start))}. ${signupNote(s)}</p>${s.about ? `<p>${esc(s.about)}</p>` : ''}</div><span class="chips" role="group" aria-label="${esc(s.name)}">${decided(s) ? `<button class="switch" type="button" role="switch" aria-checked="${isShown(s)}" data-signup="${esc(s.slug)}" data-show="${!isShown(s)}">On the site<span class="sr">: ${esc(s.name)}</span></button>` : [['Show', true], ['Hide', false]].map(([label, on]) => `<button class="chip" data-signup="${esc(s.slug)}" data-show="${on}">${label}</button>`).join('')}</span></li>`).join('')}</ul>` : '<p class="empty">Nothing to join right now.</p>'}
-      ${said('signup')}</section>`,
-    discords: () => `<section><h2>Discord invites</h2><p>Only signed-in visitors see these. Use invites that never expire.</p>${said('server')}
-      <ul class="list invites">${servers().map(([c, name]) => `<li>${serverIcon(c)}<form data-server="${c}"><label><b>${name}</b><input name="url" type="url" maxlength="100" value="${esc(staff.servers[c] ?? '')}" placeholder="No server listed" autocomplete="off"></label><button class="btn">Save<span class="sr"> ${name}</span></button></form></li>`).join('')}</ul></section>`,
+    roles: () => `<section class="part"><h2>Roles</h2>${adder('Add<span class="sr"> someone</span>', `<form id="role-form" class="fields">${field('osu! name or profile link', 'name="who" required maxlength="100" data-list="players"')}${choice('Role', 'role', roles.map(r => [r, ROLE[r]]), 'moderator')}<button class="btn main">Give role</button></form>`)}${said('role')}
+      <ul class="list roles">${group('Owner', 'Everything, also adding and removing admins.', staff.owners.map(id => ({ id, name: byId.get(id)?.name ?? 'Owner' })))}${Object.entries(ROLE).map(([r, name]) => group(name, CAN[r], staff.people.filter(p => p.role === r))).join('')}</ul></section>`,
+    challenges: () => `<section class="part"><h2>Maps of week ${+week.key.slice(6)}</h2><p class="soft">When you swap a map, passes on the old one stop counting.</p>
+      <ul class="list swaps">${week.picks.map(p => { const m = week.maps[p.map], l = p.level; return `<li>${cover(m)}${mapText(p.map, m, `. ${levelName(week.key, l)}`)}${p.map !== p.auto ? `<button class="plain" data-unmap="${l}">Undo<span class="sr"> the swap of ${esc(m.title)}</span></button>` : ''}${adder(`Swap<span class="sr"> ${esc(m.title)}</span>`, `<form id="map-${l}" data-level="${l}">${field('Link to the new map', 'name="map" type="url" required placeholder="https://osu.ppy.sh/beatmapsets/…"')}<button class="btn main">Swap map</button></form>`)}${said(`map-${l}`)}</li>`; }).join('')}</ul></section>`,
+    events: () => `<section class="part"><h2>Speedmapping round ${roundNo()}</h2>${!vote?.ready || noRound() && !vote.admin ? '' : `<a class="btn go" href="/events/speedmapping?manage">${noRound() ? 'Start<span class="sr"> a new round</span>' : 'Manage<span class="sr"> the round</span>'}</a>`}${roundFacts()}</section>
+    ${manages() ? `<section class="part"><h2>Top players by vote</h2><div id="vote-admin">${voteAdmin()}</div><div id="voters"></div></section>` : ''}
+    <section class="part"><h2>Tournaments coming up</h2>${adder('Add<span class="sr"> a tournament</span>', `<form id="cup-form" class="fields">${field('Name', 'name="name" required maxlength="100"')}${field('First day', 'name="date" type="date" required')}${field('Link (optional)', 'name="url" type="url" maxlength="300"')}${field('Note (optional)', 'name="note" maxlength="200" placeholder="2v2, sign-ups close 10 January"')}<button class="btn main">Add</button></form>`)}${said('tournament')}
+      ${staff.tournaments.length ? `<ul class="list">${[...staff.tournaments].sort((a, b) => over(a) - over(b)).map(t => cupRow(over(t) ? { ...t, note: `${t.note ? `${t.note} · ` : ''}Over, no longer shown` } : t, `<button class="plain" data-uncup="${t.id}" data-name="${esc(t.name)}">Remove<span class="sr"> ${esc(t.name)}</span></button>`)).join('')}</ul>` : '<p class="empty">None added yet.</p>'}</section>
+    <section class="part"><h2>Tournaments on wyBin</h2><p class="soft">The ones for Nordic countries are shown by themselves. Look up who can join the others before you show them.${data.signups?.checked ? ` Last checked ${stamp(data.signups.checked)}.` : ''}</p>${said('signup')}
+      ${loading('signups') ? '<p class="empty">Loading…</p>' : files.signups === 'failed' ? `<p class="empty">${NOT_LOADED}</p>` : signupsNow().length ? `<ul class="list staff">${signupsNow().map(s => `<li><div class="map"><a href="${onWybin(s)}" rel="noopener">${esc(s.name)}</a>${decided(s) ? '' : ' <span class="mark soon">Waiting for you</span>'}<p>Starts ${shortDay(new Date(s.start))}. ${signupNote(s)}</p>${s.about ? `<p>${esc(s.about)}</p>` : ''}</div><span class="chips" role="group" aria-label="${esc(s.name)}">${decided(s) ? `<button class="switch" type="button" role="switch" aria-checked="${isShown(s)}" data-signup="${esc(s.slug)}" data-show="${!isShown(s)}">On the site<span class="sr">: ${esc(s.name)}</span></button>` : [['Show', true], ['Hide', false]].map(([label, on]) => `<button class="chip" data-signup="${esc(s.slug)}" data-show="${on}">${label}</button>`).join('')}</span></li>`).join('')}</ul>` : '<p class="empty">Nothing to join right now.</p>'}</section>`,
+    discords: () => `<section class="part"><h2>Discord invites</h2><p class="soft">Only signed-in visitors see these. Use invites that never expire.</p>
+      <ul class="list invites">${servers().map(([c, name]) => `<li><form data-server="${c}"><label><b>${serverIcon(c)}${name}</b><input name="url" type="url" maxlength="100" value="${esc(staff.servers[c] ?? '')}" placeholder="No server listed" autocomplete="off"></label><button class="btn">Save<span class="sr"> ${name}</span></button></form>${said(`server-${c}`)}</li>`).join('')}</ul></section>`,
   }[tab]();
+  freshInvites();
 }
+// An invite can only be saved once it's changed
+const freshInvites = () => { for (const f of main.querySelectorAll('form[data-server]')) f.querySelector('button').disabled = f.elements.url.value === f.elements.url.defaultValue; };
+const CAN = { admin: 'Everything else, also roles and Discord invites.', organizer: 'Runs the speedmapping round.', moderator: 'The notice, weekly maps, tournaments, song suggestions and who takes part in the round.', 'bounty manager': 'Runs the <a href="/bounties">bounties</a>.' };
 const STAFF = { '': 'Site', roles: 'Roles', challenges: 'Challenges', events: 'Events', discords: 'Discords' };
 const FEED_PARTS = { global: 'Global #1s, also on profiles', converts: 'Converts among the global #1s', nordic: 'Nordic #1s', milestones: 'Milestones', ranked: 'Newly ranked maps' };
 const stamp = d => new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
@@ -1203,30 +1208,38 @@ function drawNotice(s) {
   box.hidden = !said;
   box.innerHTML = said ? `<p class="wrap">${/^https:\/\//.test(s.notice.url) ? `<a href="${esc(s.notice.url)}" rel="noopener">${said}<svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><circle cx="14" cy="14" r="14"/><path d="M8 14h12M15 9l5 5-5 5"/></svg></a>` : said}</p>` : '';
 }
-const roundState = () => noRound() ? 'No round is planned right now.' : vote?.ready ? `${vote.now.date ? `Starts ${new Date(vote.now.date).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })}` : 'No date yet'}. Sign-ups are ${vote.now.signups ? 'open' : 'closed'}, suggestions are ${vote.now.suggestions ? 'open' : 'closed'}, voting is ${vote.now.voting ? 'open' : 'closed'}, ${plural(vote.people.filter(p => !p.removed).length, 'person', 'people')} taking part${askingNow().length ? `, ${askingNow().length} asking to join` : ''}.` : '';
+function roundFacts() {
+  if (!vote?.ready) return `<p class="empty">${vote || staffAsked ? 'The round didn’t load. Refresh the page to try again.' : 'Loading…'}</p>`;
+  if (noRound()) return '<p class="empty">No round is planned right now.</p>';
+  const { now } = vote, open = on => on ? 'Open' : 'Closed', asking = askingNow().length;
+  return facts([['Starts', now.date ? new Date(now.date).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }) : 'No date yet'], ['Sign-ups', open(now.signups)], ['Suggestions', open(now.suggestions)], ['Voting', open(now.voting)], ['Taking part', `${n(vote.people.filter(p => !p.removed).length)}${asking ? ` <span class="mark soon">${n(asking)} asking to join</span>` : ''}`]]);
+}
+let staffAsked = false; // the first answers are in, so what is missing didn't load
 async function showStaff() {
   if (staff) drawStaff(); // what we know already, so the tabs don't blink
   const [error, , noVote] = await Promise.all([askStaff(), askSongs(), view.staff === 'events' && askPoll()]);
+  staffAsked = true;
   drawStaff('', error);
   drawVoteAdmin(noVote);
   showVoters();
 }
 const sureAdmin = name => confirm(`Make ${name} an admin? Admins can give others roles and change the Discord invites.`);
 async function changeStaff(body, focus) {
-  const where = body.do.replace(/^un/, ''), sent = { role: '#role-form', tournament: '#cup-form', map: '#map-form', notice: '#notice-form', feed: '#feed-form', block: '#block-form', server: `[data-server="${body.place}"]` }[body.do];
+  const where = body.do === 'map' ? `map-${body.level}` : body.do === 'server' ? `server-${body.place}` : body.do.replace(/^un/, ''), sent = { role: '#role-form', tournament: '#cup-form', map: `#map-${body.level}`, notice: '#notice-form', block: '#block-form', server: `[data-server="${body.place}"]` }[body.do];
   for (const b of main.querySelectorAll('#staff button')) b.disabled = true;
   const typed = [...main.querySelectorAll('#staff form input:not([type=radio]:not(:checked))')].map(i => [i.form.id ? `#${i.form.id}` : `[data-server="${i.form.dataset.server}"]`, i.name, i.value]);
-  const opened = [...main.querySelectorAll('#staff .rest[open] form')].map(f => `#${f.id}`);
+  const opened = [...main.querySelectorAll('#staff .add[open] form')].map(f => `#${f.id}`);
   const error = await askStaff(body);
   drawStaff(where, error);
   drawVoters();
   for (const f of opened) if (f !== sent || error) { const box = main.querySelector(f)?.closest('details'); if (box) box.open = true; }
   for (const [form, k, v] of typed) if (form !== sent || error) { const all = [...main.querySelectorAll(`${form} [name="${k}"]`)], radio = all.find(i => i.type === 'radio' && i.value === v); if (radio) radio.checked = true; else if (all[0]) all[0].value = v; } // keep what was being typed
+  freshInvites();
   focusOn(main.querySelector(focus));
 }
 
 const pages = {
-  admin: (q, tab = '') => !Object.hasOwn(STAFF, tab) ? missing('That page doesn’t exist.') : (view.staff = tab, { title: 'Admin', html: `${head('Admin')}<div class="wrap"><div class="seg" role="group" aria-label="Show" id="staff-tabs"></div><div id="staff"><p class="empty">Loading…</p></div></div>`, after: showStaff }),
+  admin: (q, tab = '') => !Object.hasOwn(STAFF, tab) ? missing('That page doesn’t exist.') : (view.staff = tab, { title: 'Admin', html: `${head('Admin')}<div class="wrap"><div class="desk"><div role="navigation" aria-label="Admin" id="staff-tabs"></div><div id="staff"><p class="empty">Loading…</p></div></div></div>`, after: showStaff }),
   '': () => {
     return {
       title: 'Home',
@@ -1607,7 +1620,7 @@ const need = name => asks[name] ??= (files[name] = 'loading', Promise.all([json(
 function missingFiles(name, args) {
   const who = id => { const p = byId.get(+id); return !p || p.more ? ['players', 'plays'] : p.tracked ? ['best'] : []; };
   const only = id => { const p = byId.get(+id); return [...!p ? ['players'] : [], ...ID.test(id) && !topOf(+id).length && (!p || p.tracked || p.more) ? [`player/${id}`] : []]; };
-  const want = { events: { votes: ['players'], tournaments: ['signups', 'entries'] }[args[0] || eventTabs()[0]] ?? [], leaderboard: ['players', ...new URLSearchParams(address().split('?')[1]).get('by') === 'best' ? ['best-plays'] : []], feed: ['players', 'firsts', 'best', ...feedFilter().pp ? ['plays'] : []], admin: args[0] === 'events' ? ['signups'] : [], feedback: [], countries: ['players', 'completion'], stats: ['stats'], cup: ['cups', 'players'], year: thisYear() >= yearIn(args[0]) && yearIn(args[0]) ? [yearFile(yearIn(args[0])), 'players', 'entries'] : [], map: ID.test(args[0]) ? [`map/${args[0]}`, 'players'] : [], player: who(args[0]), compare: args.slice(0, 2).flatMap(only), challenges: ['players', 'best', ...myId() ? who(myId()) : []] }[name] ?? (session.user && !byId.has(session.user.id) ? ['players'] : []);
+  const want = { events: { votes: ['players'], tournaments: ['signups', 'entries'] }[args[0] || eventTabs()[0]] ?? [], leaderboard: ['players', ...new URLSearchParams(address().split('?')[1]).get('by') === 'best' ? ['best-plays'] : []], feed: ['players', 'firsts', 'best', ...feedFilter().pp ? ['plays'] : []], admin: ['signups'], feedback: [], countries: ['players', 'completion'], stats: ['stats'], cup: ['cups', 'players'], year: thisYear() >= yearIn(args[0]) && yearIn(args[0]) ? [yearFile(yearIn(args[0])), 'players', 'entries'] : [], map: ID.test(args[0]) ? [`map/${args[0]}`, 'players'] : [], player: who(args[0]), compare: args.slice(0, 2).flatMap(only), challenges: ['players', 'best', ...myId() ? who(myId()) : []] }[name] ?? (session.user && !byId.has(session.user.id) ? ['players'] : []);
   return [...new Set(want)].filter(loading);
 }
 
@@ -1829,8 +1842,9 @@ main.addEventListener('click', e => {
   else if (b.dataset.unpick) { picks = picks.filter((_, i) => i !== +b.dataset.unpick); drawPoll('', '', '#pick'); }
   else if (b.dataset.move) { const i = +b.dataset.move, to = i + +b.dataset.by, list = [...picks]; [list[i], list[to]] = [list[to], list[i]]; picks = list; const at = by => `[data-move="${to}"][data-by="${by}"]:not(:disabled)`; drawPoll('', '', at(b.dataset.by)); if (document.activeElement === document.body) main.querySelector(at(-b.dataset.by))?.focus({ preventScroll: true }); }
   else if (b.dataset.close) { if (confirm(`Close the vote for ${b.dataset.close}? Only admins see the results until you show them to everyone.`)) changePoll({ do: 'close', year: +b.dataset.close }, `The vote for ${b.dataset.close} is closed.`, '#poll-said'); }
-  else if (b.dataset.show) { if (confirm(`Show the results of the ${b.dataset.show} vote to everyone?`)) changePoll({ do: 'show', year: +b.dataset.show }, `Everyone can see the results for ${b.dataset.show} now.`, '#poll-said'); }
-  else if (b.dataset.unmap) changeStaff({ do: 'map', week: latestWeek().key, level: b.dataset.unmap, map: '' }, '#map-form input');
+  else if (b.dataset.show && !b.dataset.signup) { if (confirm(`Show the results of the ${b.dataset.show} vote to everyone?`)) changePoll({ do: 'show', year: +b.dataset.show }, `Everyone can see the results for ${b.dataset.show} now.`, '#poll-said'); }
+  else if (b.dataset.unmap) changeStaff({ do: 'map', week: latestWeek().key, level: b.dataset.unmap, map: '' }, `#map-${b.dataset.unmap} input`);
+  else if (b.dataset.feed) { const on = b.getAttribute('aria-checked') !== 'true', off = site.feedOff.filter(k => k !== b.dataset.feed); b.setAttribute('aria-checked', on); changeStaff({ do: 'feed', off: on ? off : [...off, b.dataset.feed] }, `[data-feed="${b.dataset.feed}"]`); }
   else if (b.dataset.signup) { if (b.matches('.switch')) b.setAttribute('aria-checked', b.dataset.show); changeStaff({ do: 'signup', slug: b.dataset.signup, show: b.dataset.show === 'true' }, `[data-signup="${CSS.escape(b.dataset.signup)}"]`); }
   else if (b.dataset.uncup) { if (confirm(`Remove ${b.dataset.name}?`)) changeStaff({ do: 'untournament', id: +b.dataset.uncup }, '#cup-form input'); }
   else if (b.dataset.place) { view.place = b.dataset.place; showAtlas(); sayPlace(); main.querySelector(`button[data-place="${view.place}"]`)?.focus(); }
@@ -1848,6 +1862,7 @@ main.addEventListener('click', e => {
 // Pointing just beside a country lights it up, like pointing at it
 main.addEventListener('pointerover', e => { const c = e.target.closest('.hit')?.dataset.place; for (const a of main.querySelectorAll('.atlas a[data-place]')) a.classList.toggle('near', a.dataset.place === c); });
 main.addEventListener('input', e => {
+  if (e.target.form?.dataset.server) return freshInvites();
   if (e.target.dataset.list && e.detail !== 'chosen') openOptions(e.target);
   if (e.target.form?.dataset.range) { e.target.setCustomValidity(''); return; }
   const { id, value } = e.target;
@@ -1904,9 +1919,8 @@ main.addEventListener('submit', e => {
     return;
   }
   if (e.target.id === 'block-form') { e.preventDefault(); changeStaff({ do: 'block', ...Object.fromEntries(new FormData(e.target)) }, '#block-form input'); return; }
-  if (e.target.id === 'feed-form') { e.preventDefault(); changeStaff({ do: 'feed', off: Object.keys(FEED_PARTS).filter(k => !e.target.elements[k].checked) }, '#feed-form button'); return; }
   if (e.target.id === 'notice-form') { e.preventDefault(); changeStaff({ do: 'notice', ...Object.fromEntries(new FormData(e.target)) }, '#notice-form input'); return; }
-  if (e.target.id === 'map-form') { e.preventDefault(); changeStaff({ do: 'map', week: latestWeek().key, ...Object.fromEntries(new FormData(e.target)) }, '#map-form input'); return; }
+  if (e.target.dataset.level) { e.preventDefault(); changeStaff({ do: 'map', week: latestWeek().key, level: e.target.dataset.level, map: e.target.elements.map.value }, `#${e.target.id} input`); return; }
   if (e.target.dataset.server) { e.preventDefault(); changeStaff({ do: 'server', place: e.target.dataset.server, url: e.target.elements.url.value }, `[data-server="${e.target.dataset.server}"] input`); return; }
   if (e.target.id === 'cup-form') { e.preventDefault(); changeStaff({ do: 'tournament', ...Object.fromEntries(new FormData(e.target)) }, '#cup-form input'); return; }
   const box = e.target.querySelector('#me-name, #versus'); // not the sign-out form
