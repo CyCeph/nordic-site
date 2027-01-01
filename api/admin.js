@@ -3,11 +3,12 @@
 // Moderators can't see or change roles, Discord invites and who is blocked from Feedback.
 // POST: { do: 'role', who: 'osu! name or profile link', role }, { do: 'unrole', user }, { do: 'tournament', name, url, date, note }, { do: 'untournament', id }, { do: 'signup', slug, show: true or false } (a tournament from site/data/signups.json),
 //   { do: 'feed', off: ['converts', …] }, { do: 'notice', text, url }, { do: 'server', place, url }, { do: 'block', who }, { do: 'unblock', user }, { do: 'map', week, level, map: 'link, or empty for the automatic pick' }
-// and what bounty managers do on /bounties (api/_bounties.js)
+// what bounty managers do on /bounties (api/_bounties.js), and what admins do on /links (api/_links.js)
 // Only the owner (site/events.js) can make, change or remove admins, and the owner's own role can't be changed here.
 import { askOsu, cookie, json, open } from './_session.js';
 import { changeBounty, isBounty } from './_bounties.js';
-import { FEED, PLACES, ROLES, body, invites, looksAfter, managers, manages, on, query, roleOf, runsBounties, settings, site, text, toVote } from './_events.js';
+import { changeLink, isLink } from './_links.js';
+import { FEED, PLACES, ROLES, body, invites, looksAfter, managers, manages, on, query, roleOf, runsBounties, settings, site, text, toVote, web } from './_events.js';
 import { cupStatus, owners, weekLevels } from '../site/events.js';
 import { make } from './members.js';
 
@@ -28,7 +29,6 @@ async function player(who) {
   return u && { id: u.id, name: u.username };
 }
 
-const web = url => url.length <= 300 && URL.canParse(url) && new URL(url).protocol === 'https:';
 // The statement that keeps one setting
 const save = (me, key, value) => ['INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at', key, value, me.id, new Date().toISOString()];
 // The statement for one change, or the reason it can't be done: [status, text]
@@ -124,7 +124,8 @@ export default async function handler(req, res) {
       const b = await body(req, res);
       if (!b) return;
       if (isBounty(b) ? !runsBounties(role) : !manages(role) && !(looksAfter(role) && ['notice', 'map', 'tournament', 'untournament', 'signup'].includes(b.do))) return json(res, 403, { error: 'Only admins can do that.' });
-      const c = isBounty(b) ? await changeBounty(b, me, site((await query([settings]))[0]).bounties, player) : await change(b, me, role);
+      const now = (isBounty(b) || isLink(b)) && site((await query([settings]))[0]);
+      const c = isBounty(b) ? await changeBounty(b, me, now.bounties, player) : isLink(b) ? changeLink(b, now.links) : await change(b, me, role);
       if (Array.isArray(c)) return json(res, c[0], { error: c[1] });
       // Two people can add one at the same moment, so a number that was just taken is left alone and the next one is tried
       if (c.add) for (let { id } = c.add; !(await query([['INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (key) DO NOTHING RETURNING key', `bounty:${id}`, JSON.stringify({ ...c.add, id }), me.id, new Date().toISOString()]]))[0].length; id++);

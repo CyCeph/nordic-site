@@ -54,7 +54,8 @@ h3 { font-size: 1rem; font-weight: 700; }
 .heart { width: .85em; height: .85em; margin-left: .35em; vertical-align: -.08em; }
 .flag { width: 1.5em; height: 1.5em; flex: none; vertical-align: -.4em; margin-right: .1em; }
 
-.top { background: var(--top); color: #fff; }
+.top { background: var(--top); color: #fff; position: relative; z-index: 6; container-type: inline-size; } /* the menu goes by the room there is, without the scrollbar */
+#menu { display: none; }
 .top .wrap { display: flex; align-items: center; gap: 2rem; min-height: 4rem; }
 .top a { color: inherit; text-decoration: none; }
 .brand { font-weight: 800; font-size: 1.125rem; letter-spacing: -.01em; display: flex; gap: .5rem; align-items: center; min-height: 2.75rem; white-space: nowrap; }
@@ -80,7 +81,7 @@ nav { display: flex; gap: .25rem; }
 }
 /* on a phone the bowl alone makes room for your picture */
 @media (max-width: 370px) { .top .wrap:has(.me-name) .brand { font-size: 0; } }
-@media (max-width: 450px) { .top .wrap:has([href="/admin"]) .brand { font-size: 0; } }
+@media (max-width: 450px), (min-width: 861px) and (max-width: 930px) { .top .wrap:has([href="/admin"]) .brand { font-size: 0; } }
 .icon { background: none; border: 0; color: inherit; font: inherit; padding: .6rem; min-width: 2.75rem; min-height: 2.75rem; cursor: pointer; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; }
 .icon:hover { background: #ffffff17; }
 .icon svg { width: 1.25rem; height: 1.25rem; display: block; }
@@ -357,7 +358,7 @@ span.cover:has(svg) { display: grid; place-items: center; color: var(--soft); }
   .bounties .goal { margin-top: .5rem; }
   .bounties .does { grid-area: 1 / 3; }
 }
-/* what admins and bounty managers get */
+/* what admins and bounty managers get. The bar is on Links too */
 .managed > li > form { grid-column: 2 / -1; max-width: none; padding-top: .25rem; }
 .cog { margin: 0 -.75rem; } /* the wheel ends on the line, not its button */
 .given { display: flex; align-items: center; gap: 1rem; margin-left: auto; } /* stays by the right edge when it wraps */
@@ -368,10 +369,27 @@ span.cover:has(svg) { display: grid; place-items: center; color: var(--soft); }
 .bounty-bar .rest[open] { margin-bottom: 1.5rem; }
 .bounty-bar p:empty, .fields .miss:empty { display: none; }
 .bounty-bar > p { margin-block: 0 .75rem; }
-.bounty-form > :is(div:has(.btn), .miss, .fields) { grid-column: 1 / -1; }
+:is(.bounty-form, .link-form) > :is(div:has(.btn), .miss, .fields) { grid-column: 1 / -1; }
 .bounty-form .fields { margin: 0; max-width: none; }
 .bounty-form .one label { grid-column: 1 / -1; }
 .bounty-form:has([value=map]:checked) .several, .bounty-form:has([value=maps]:checked) .one { display: none; }
+/* the Links page */
+.shelves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.25rem 1.5rem; align-items: start; }
+.bounty-bar:has(+ .shelves) { margin-block: -1rem 1rem; }
+.shelves > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.25rem; }
+.shelves section { margin: 0; }
+.shelves .list { margin-top: .75rem; }
+.shelves li { position: relative; min-height: 3.25rem; padding-block: .6rem; }
+.shelves li > :is(div, form) { flex: 1; min-width: 0; margin: 0; max-width: none; overflow-wrap: anywhere; }
+.shelves li:has(.go:hover) { background: var(--hover); }
+.shelves li:first-child { border-radius: 10px 10px 0 0; }
+.shelves li:last-child { border-radius: 0 0 10px 10px; }
+.shelves li:only-child { border-radius: 10px; }
+.shelves .go { font-weight: 700; text-decoration: none; }
+.shelves .go::after { content: ""; position: absolute; inset: 0; } /* the whole row opens it */
+.shelves p { font-size: .9375rem; line-height: 1.4; color: var(--soft); }
+.shelves p a { position: relative; font-weight: 600; }
+@media (max-width: 760px) { .shelves { grid-template-columns: minmax(0, 1fr); } }
 /* the podium on /bounties/stats: first in the middle, and on phones too */
 .stand { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: .5rem; max-width: 44rem; margin: 1.25rem auto 0; padding: 0; list-style: none; }
 .stand li { display: flex; flex-direction: column; align-items: center; min-width: 0; text-align: center; }
@@ -397,8 +415,9 @@ span.cover:has(svg) { display: grid; place-items: center; color: var(--soft); }
 #closest .empty { padding-inline: var(--in); }
 @media (max-width: 620px) { #closest { --in: .75rem; } .board + .tools:has(~ .bounties) { margin-top: 1.5rem; } }
 .more-about { max-width: 42rem; margin: 1rem 0 0; white-space: pre-line; overflow-wrap: anywhere; }
-.bounty-form label:has(textarea) { grid-column: 1 / -1; }
+:is(.bounty-form, .link-form) label:has(textarea, [name=url], [name=about]:not(.bounty-form *)) { grid-column: 1 / -1; }
 .bounty-form textarea { min-height: 6rem; }
+.link-form textarea { min-height: 4.5rem; }
 .yours { margin: .5rem 0 0; color: var(--soft); text-wrap: pretty; }
 .yours b { color: var(--ink); }
 /* the done ones step back, so they never pass for open */
@@ -596,8 +615,8 @@ footer p { flex: 1 1 24rem; }
   .account .icon { padding-inline: .45rem; }
   .pitch h1 { font-size: 2.25rem; }
   .opt { display: none; }
-  nav { --side: 1.6vw; flex-wrap: wrap; justify-content: space-between; gap: 0; }
-  .top nav a { text-align: center; font-size: clamp(.8125rem, 3.7vw, .9375rem); padding: .65rem var(--side); min-height: 2.75rem; }
+  nav { --side: 1cqw; flex-wrap: wrap; justify-content: space-between; gap: 0; }
+  .top nav a { text-align: center; font-size: clamp(.75rem, 3.4cqw, .9375rem); padding: .65rem var(--side); min-height: 2.75rem; }
   .band .wrap { min-height: 10.5rem; }
   .band p { font-size: 1rem; }
   .tools input { width: 100%; }
@@ -625,7 +644,20 @@ footer p { flex: 1 1 24rem; }
   .list > li { gap: .75rem; padding-inline: .75rem; }
 }
 @media (max-width: 370px) { th.r { white-space: normal; } } /* “Global #1s” on two lines where the names need the room */
-@media (max-width: 350px) { .jump.always .btn { padding-inline: .5rem; } th, td { padding-inline: .35rem; } .tools + .you { padding-inline: calc(.35rem - 1px); } .pos { width: 2rem; } .top .wrap { column-gap: .5rem; } .account { gap: 0; } nav { --side: .1rem; } }
+@media (max-width: 350px) { .jump.always .btn { padding-inline: .5rem; } th, td { padding-inline: .35rem; } .tools + .you { padding-inline: calc(.35rem - 1px); } .pos { width: 2rem; } }
+/* the menu's words don't fit on one line here, so they wait behind a button */
+@container (max-width: 350px) {
+  .top .wrap { column-gap: .5rem; }
+  #menu { display: inline-flex; margin: 0 -.5rem 0 -.75rem; } /* the lines start on the line, not their button */
+  nav { display: none; position: absolute; inset: 100% 0 auto; width: auto; margin: 0; padding: 0 0 .5rem; background: var(--top); box-shadow: 0 10px 20px #0003; }
+  #menu[aria-expanded=true] ~ nav { display: block; }
+  .brand { font-size: 1rem; }
+  .brand:has(~ .account .me-name) { gap: 0; } /* the bowl alone */
+  .account { gap: 0; margin-right: -.3rem; }
+  .account .icon { padding-inline: .3rem; }
+  .top nav a { display: block; text-align: left; font-size: 1rem; padding: .65rem 1rem; border-radius: 0; }
+}
+@container (max-width: 315px) { .brand { font-size: 0; gap: 0; } .top .me-name { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 /* the Nordic map on the home page */

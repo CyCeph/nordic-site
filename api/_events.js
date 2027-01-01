@@ -34,6 +34,8 @@ export const looksAfter = role => manages(role) || role === 'moderator'; // the 
 
 export const text = v => typeof v === 'string' ? v.normalize('NFC').replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim() : '';
 
+export const web = url => url.length <= 300 && URL.canParse(url) && new URL(url).protocol === 'https:';
+
 // The JSON body, or null after answering. Asking for JSON also means another site's form can't act for you.
 export async function body(req, res) {
   if (!/^application\/json\b/.test(req.headers['content-type'] ?? '')) return json(res, 415, { error: 'Send JSON' }), null;
@@ -45,7 +47,7 @@ export async function body(req, res) {
 }
 
 export const FEED = ['global', 'converts', 'nordic', 'milestones', 'ranked']; // the parts of the Feed admins can turn off
-// What admins set for the whole site: key 'notice', 'feed', 'server:NO', 'block:123', 'week:2026-W52:easy', 'bounty:' and its id (api/_bounties.js), 'manager:123' or 'signup:' and a tournament's name on wyBin ('show' or 'hide'). An empty value takes it away.
+// What admins set for the whole site: key 'notice', 'feed', 'server:NO', 'block:123', 'week:2026-W52:easy', 'bounty:' and its id (api/_bounties.js), 'links' (api/_links.js), 'manager:123' or 'signup:' and a tournament's name on wyBin ('show' or 'hide'). An empty value takes it away.
 // api/event.js keeps 'round:5' and 'finished:5' in the same table, and api/ballot.js 'topvote:2026' and 'topshown:2026'.
 export const settings = ['SELECT key, value, updated_at FROM settings'];
 export const NORDIC = Object.keys(countries);
@@ -73,5 +75,5 @@ export function site(rows, now = new Date().toISOString()) {
   const signups = Object.fromEntries(Object.entries(at).filter(([k]) => k.startsWith('signup:')).map(([k, v]) => [k.slice(7), v]));
   const bounties = Object.fromEntries(Object.entries(at).filter(([k]) => k.startsWith('bounty:')).map(([k, v]) => [k.slice(7), JSON.parse(v)]));
   const bountyManagers = Object.entries(at).filter(([k]) => k.startsWith('manager:')).map(([k, name]) => [+k.slice(8), name]).sort((a, b) => a[1].localeCompare(b[1]));
-  return { bounties, bountyManagers, notice: at.notice && !over(rows, now) ? JSON.parse(at.notice) : null, weeks, feedOff: at.feed ? JSON.parse(at.feed) : [], signups, servers: servers(rows) };
+  return { bounties, bountyManagers, links: at.links ? JSON.parse(at.links) : null, notice: at.notice && !over(rows, now) ? JSON.parse(at.notice) : null, weeks, feedOff: at.feed ? JSON.parse(at.feed) : [], signups, servers: servers(rows) };
 }
