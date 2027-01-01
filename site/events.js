@@ -121,7 +121,7 @@ export const tournamentsPast = [
 // Bounty managers add and change them on /bounties (api/_bounties.js). What they save is in the database under the same id, and wins over what is here.
 // goal: what to do for it, in a few words. prize: what you get, and also: a few words under it, if any, like a second prize. since: when it was put up.
 // Only when needed: by: [osu! id, name] of who pays, or a list of those, when it isn't just the one below. ends: the deadline, which its timer counts down to.
-// won: [osu! id, name, score id, when] moves it to Done, and so does the deadline. loved: in place of ranked; leave both out for a map that is neither.
+// won: [osu! id, name, score id, when] moves it to Done, and so does the deadline. Others who won it with them go last, as [osu! id, name]. loved: in place of ranked; leave both out for a map that is neither.
 // Without a map: title and about in place of everything about the map, and url if there's more to read.
 export const bounties = {
   by: p.cyceph,
@@ -142,10 +142,15 @@ export const bounties = {
     { id: 14, map: 2343238, set: 1121344, artist: 'Chroma', title: 'Hoshi ga Furanai Machi', diff: 'Wish', sr: 6.69, len: 339, ranked: '2020-05-06', since: '2024-03-24T19:40+01:00', goal: 'First FC with HDHR', prize: '12 months', also: 'supporter', by: [[8611935, 'Stats-Kun'], p.cyceph] },
     { id: 15, map: 1528842, set: 724034, artist: 'Various Artists', title: 'Alternator Compilation', diff: 'Marathon', sr: 5.29, len: 1647, ranked: '2019-01-13', since: '2024-03-24T19:40+01:00', goal: 'As many misses as the last 3 digits of your user ID', prize: '4 months', also: 'supporter', by: [[8611935, 'Stats-Kun'], p.cyceph], won: [24032082, 'Imanari', 2562244928, '2024-03-24T20:40:54Z'] },
     { id: 16, title: 'Supporter giveaway', about: 'Any ranked or loved map', since: '2024-03-24T19:40+01:00', goal: 'Same miss count and max combo', prize: '2 months', also: 'supporter', by: [[8611935, 'Stats-Kun'], p.cyceph], won: [14254962, 'ti gnida', 2561659729, '2024-03-24T18:42:46Z'] },
+    { id: 17, map: 582801, set: 253969, artist: 'Halozy', title: 'Genryuu Kaiko', diff: 'Distorted Scythe', sr: 6.09, len: 302, ranked: '2015-02-24', since: '2024-05-01T17:38+02:00', goal: 'First FC with DT, HDDT or NFDT', prize: '12 months', also: 'supporter', by: [5308330, '[Robin]'], won: [3885626, 'Motion', 3543844864, '2024-09-19T13:46:26Z'] },
+    { id: 18, map: 2258980, set: 983900, artist: 'Camellia', title: 'Light It Up', diff: 'Leave the Lights On', sr: 4.49, len: 362, ranked: '2020-02-09', since: '2024-04-17T18:40:12+02:00', goal: 'First pass with HR, without HT or NF', prize: '12 months', also: 'supporter', by: [5308330, '[Robin]'], won: [3885626, 'Motion', 2760382440, '2024-05-01T14:21:42Z'] },
+    { id: 19, map: 1131956, set: 534385, artist: 'Comedian Harmonists', title: 'Stille Nacht, Heilige Nacht', diff: 'Normal', sr: 0.86, len: 74, ranked: '2016-12-25', since: '2023-12-24T20:18+01:00', goal: 'FC with the lowest accuracy, without HT or RX', prize: '6 months', also: 'supporter, 3 each', by: [6508754, 'Edgar_Figaro'], won: [6069462, 'Phob', 0, '2023-12-26T16:08+01:00', [23326745, 'Kyako']] },
   ],
 };
 export const bountiesNow = (saved = {}) => [...Object.values(saved).filter(b => b && !bounties.maps.some(x => x.id === b.id)).sort((a, b) => b.id - a.id), ...bounties.maps.map(b => b.id in saved ? saved[b.id] : b).filter(Boolean)];
 export const payers = ({ by = bounties.by }) => Array.isArray(by[0]) ? by : [by];
+export const winners = ({ won: [id, name, , , ...more] }) => [[id, name], ...more];
+export const firstFc = b => /^first fc\b/i.test(b.goal);
 export const bountyOver = (b, now = Date.now()) => !!b.won || new Date(b.ends) < now;
 
 // A tournament's name on wyBin. Its mappools and results are in site/data/cups.json, saved by tools/cups.mjs

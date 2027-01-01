@@ -8,7 +8,7 @@ import { on, query } from './_events.js';
 // osu! wants 60 requests a minute at most, and signing in and the votes ask with the same key. So there's a limit in 10 minutes: per visitor,
 // and for everyone together, so many visitors don't help. A visitor is kept as a code made from their address, never the address itself.
 export const LIMIT = 100, LIMIT_ALL = 500, SPAN = 600;
-async function allowed(req) {
+export async function allowed(req) {
   if (!on()) return true; // no database here, like on a computer
   const now = Math.floor(Date.now() / 1000), who = createHmac('sha256', process.env.SESSION_SECRET).update(`lookup ${req.headers['x-real-ip'] ?? req.socket.remoteAddress}`).digest('base64url').slice(0, 22);
   const count = 'ON CONFLICT (who) DO UPDATE SET n = n + 1 RETURNING n';

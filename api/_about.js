@@ -1,7 +1,7 @@
 // What each page is about, for the embed Discord shows with a link: { title, text, card }. card is what api/_card.js draws the picture from.
 // The leaderboards follow the same rules as the ones in site/app.js, so an embed never shows another order than the page.
 import { readFile } from 'node:fs/promises';
-import { bountiesNow, bountyOver, byPp, countries, cupSlug, firstYear, lastDay, remembered, tournamentsPast } from '../site/events.js';
+import { bountiesNow, bountyOver, byPp, countries, cupSlug, firstYear, lastDay, remembered, tournamentsPast, winners } from '../site/events.js';
 import { on, query as ask, settings, site } from './_events.js';
 
 export const read = name => readFile(new URL(`../site/${name}`, import.meta.url), 'utf8');
@@ -125,7 +125,7 @@ async function bounty() {
 async function oneBounty(id) {
   const b = bountiesNow((await now()).bounties).find(b => `${b.id}` === id);
   if (!b) return null;
-  const end = b.won ? `Won by ${b.won[1]}` : bountyOver(b) ? 'Ended' : '', goal = b.goal.replace(/\.$/, '');
+  const end = b.won ? `Won by ${winners(b).map(x => x[1]).join(' and ')}` : bountyOver(b) ? 'Ended' : '', goal = b.goal.replace(/\.$/, '');
   return { title: `Bounty: ${b.title}`, text: `${goal}. ${end || `Reward: ${b.prize}${b.also ? ` (${b.also})` : ''}`}.`,
     card: { kind: 'map', ...b.map ? { set: b.set, artist: b.artist, stars: b.sr.toFixed(2), diff: b.diff } : { artist: 'Bounty', diff: b.about }, title: b.title, bounty: { goal, prize: end || b.prize, also: end ? '' : b.also ?? '' } } };
 }

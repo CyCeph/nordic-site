@@ -315,6 +315,8 @@ tbody tr.me { background: var(--you); }
 .bounties :is(.goal, .pp), .bounties .map > :is(a, b) { color: var(--ink); font-size: 1.125rem; font-weight: 750; line-height: 1.35; overflow-wrap: anywhere; }
 .bounties .map > :is(a, b) { display: block; width: fit-content; text-wrap: pretty; }
 .bounties .goal { grid-area: 1 / 3; font-weight: 550; }
+.goal a { color: inherit; text-decoration: underline; text-decoration-color: var(--line); }
+.goal a:hover { text-decoration-color: currentColor; }
 .bounties .side { grid-area: 2 / 3; text-align: left; overflow-wrap: anywhere; }
 .bounties .side .pp { display: inline; color: var(--action); line-height: 1; white-space: normal; } /* its line is as high as the small text beside it */
 .bounties .side .piece { color: var(--ink); }
@@ -359,14 +361,9 @@ tbody tr.me { background: var(--you); }
 .bounty-form .fields { margin: 0; max-width: none; }
 .bounty-form .one label { grid-column: 1 / -1; }
 .bounty-form:has([value=map]:checked) .several, .bounty-form:has([value=maps]:checked) .one { display: none; }
+.bounties ~ section { margin-top: 2.25rem; } /* who is closest, on a bounty's own page */
 .yours { margin: .5rem 0 0; color: var(--soft); text-wrap: pretty; }
 .yours b { color: var(--ink); }
-.over { position: relative; margin-top: 2rem; }
-.over > summary { list-style: none; width: fit-content; }
-.over > summary::-webkit-details-marker { display: none; }
-.over[open] > summary .caret { transform: rotate(225deg); margin-top: .2rem; }
-.over > .pick { position: absolute; top: 0; right: 0; }
-.over .pick > .menu { left: auto; right: 0; }
 /* the done ones step back, so they never pass for open */
 .bounties.done { --ink: var(--soft); }
 .bounties.done .side .pp { color: var(--ink); }

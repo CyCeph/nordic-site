@@ -23,6 +23,8 @@ test('a player, also one further down, a map, a weekly map, a cup and a comparis
   assert.equal((await about(`/map/${id}`)).title, `${m.artist} – ${m.title}`);
   assert.ok(await about(`/map/${w}`));
   assert.match((await about('/cup/ndcc')).text, /Won by/);
+  assert.match((await about('/bounties/3')).text, /Won by Veeti\.$/);
+  assert.match((await about('/bounties/19')).text, /Won by Phob and Kyako\.$/); // two winners
   assert.equal((await about(`/compare/${p.id}/${r.id}`)).title, `${p.name} vs ${r.name}`);
   assert.equal((await about('/events/votes')).title, 'Top players by vote'); // no vote is open in the tests
 });
@@ -67,7 +69,7 @@ test('each way to sort the leaderboard has its own embed, for every country too'
 });
 test('a picture is a PNG of the right size, also without anything from osu!, and then it isn’t kept', async () => {
   const [p, r] = data('nordic').players, [id] = Object.keys(data('best').maps);
-  for (const path of ['/leaderboard', `/player/${p.id}`, `/compare/${p.id}/${r.id}`, `/map/${id}`, '/challenges', '/bounties', '/bounties/1', '/bounties/3', ...tournamentsPast.map(cupSlug).filter(Boolean).map(s => `/cup/${s}`)]) {
+  for (const path of ['/leaderboard', `/player/${p.id}`, `/compare/${p.id}/${r.id}`, `/map/${id}`, '/challenges', '/bounties', '/bounties/1', '/bounties/3', '/bounties/19', ...tournamentsPast.map(cupSlug).filter(Boolean).map(s => `/cup/${s}`)]) {
     const out = await draw((await about(path)).card);
     assert.ok(png(out.png) && !out.whole, path);
   }

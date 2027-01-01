@@ -2,6 +2,7 @@
 // "nordic-catch" (schema: db/schema.sql). Read-only token, kept on the host, never in the page.
 // TURSO_URL=libsql://nordic-catch-....turso.io   TURSO_READ_TOKEN=...
 import passed from './_passed.js';
+import closest from './_closest.js';
 import { countries } from '../site/events.js';
 
 const DAYS = 30;
@@ -30,7 +31,9 @@ async function query(statements) {
 }
 
 export default async function handler(req, res) {
-  if (new URL(req.url, 'http://x').searchParams.has('user')) return passed(req, res);
+  const q = new URL(req.url, 'http://x').searchParams;
+  if (q.has('user')) return passed(req, res);
+  if (q.has('bounty')) return closest(req, res);
   if (!process.env.TURSO_URL || !process.env.TURSO_READ_TOKEN) return send(res, 200, { ready: false }, 'no-store');
   const since = new Date(Date.now() - DAYS * 864e5).toISOString();
   try {
