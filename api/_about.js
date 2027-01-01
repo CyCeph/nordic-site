@@ -1,7 +1,7 @@
 // What each page is about, for the embed Discord shows with a link: { title, text, card }. card is what api/_card.js draws the picture from. alt: what the picture says, when text says something else. Search engines and screen readers get that one.
 // The leaderboards follow the same rules as the ones in site/app.js, so an embed never shows another order than the page.
 import { readFile } from 'node:fs/promises';
-import { bountiesNow, bountyOver, byPp, countries, cupSlug, firstYear, lastDay, openNow, overNow, payers, remembered, renumbered, tournamentsPast, winners } from '../site/events.js';
+import { bountiesNow, bountyOver, bountyStats, byPp, countries, cupSlug, firstYear, lastDay, openNow, overNow, payers, remembered, renumbered, tournamentsPast, winners } from '../site/events.js';
 import { goalShort } from '../site/mods.js';
 import { on, query as ask, settings, site } from './_events.js';
 
@@ -129,6 +129,11 @@ async function bounty() {
   return { title: 'Bounties', text: 'For feats on osu!catch maps, such as the first FC.', alt: 'Win osu!supporter or money.',
     card: open.length && { kind: 'list', title: 'Bounties', sub: 'Win osu!supporter or money', wide: true, ...open.length > 6 && { more: `and ${open.length - 6} more` }, rows: open.slice(0, 6).map(b => ({ set: b.set ?? 0, name: b.title, asks: goalShort(b.goal), value: b.prize })) } };
 }
+async function bountyTop() {
+  const [{ by }, { bounties }] = await Promise.all([everyone(), now().catch(() => ({}))]), top = bountyStats(bounties).winners.slice(0, 5);
+  return { title: 'Bounty stats', text: 'Who has won the most, and who put them up.',
+    card: top.length && { kind: 'list', title: 'Most bounties won', rows: top.map(x => ({ ...face(by.get(x.id) ?? x), country: undefined, value: n(x.count), unit: x.count === 1 ? 'bounty' : 'bounties' })) } };
+}
 // The ones that are over, and who won them
 async function completed() {
   const done = overNow((await now().catch(() => ({}))).bounties);
@@ -194,7 +199,7 @@ export async function about(path, q = new URLSearchParams()) {
     case 'compare': return compare(a, b);
     case 'map': return map(a);
     case 'challenges': return challenges();
-    case 'bounties': return a === 'completed' ? completed() : a ? oneBounty(a) : bounty();
+    case 'bounties': return a === 'completed' ? completed() : a === 'stats' ? bountyTop() : a ? oneBounty(a) : bounty();
     case 'cup': return cup(a);
     case 'year': return year(a);
     case 'countries': return lands();

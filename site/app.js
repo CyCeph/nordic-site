@@ -1,6 +1,6 @@
 import { plain, starKey } from './mods.js';
 import { ENOUGH, traitsOf } from './traits.js';
-import { bounties, bountiesNow, bountyOver, byPp, countries as COUNTRY, cupSlug, cupStatus, firstFc, firstYear, levelName, next, openNow, overAt, overNow, past, payers, remembered, renumbered, specialists, topLists, tournamentsPast, winners } from './events.js';
+import { bounties, bountiesNow, bountyOver, bountyStats, byPp, countries as COUNTRY, cupSlug, cupStatus, firstFc, firstYear, levelName, next, openNow, overAt, overNow, past, payers, remembered, renumbered, specialists, topLists, tournamentsPast, winners } from './events.js';
 import { cupNames, worldCups } from './world-cups.js';
 const lands = () => Object.keys(COUNTRY).filter(c => data.counts[c]); // the ones with players, for menus and lists
 const inCountry = c => (c === 'FO' ? 'the ' : '') + COUNTRY[c];
@@ -510,13 +510,24 @@ async function copyLink(b) {
 }
 const bountyRows = (list, tools) => `<ul class="list bounties${bountyOver(list[0]) ? ' done' : ''}${tools ? ' managed' : ''}">${list.map(b => bountyRow(b, tools)).join('')}</ul>`; // all open, or all done
 const openBounties = (most, tools) => { const open = openNow(site.bounties); return open.length ? bountyRows(open.slice(0, most), tools) : '<p class="empty">No open bounties right now.</p>'; };
-// Two tabs, Current and Completed. The sorting of the completed ones is in the address: /bounties/completed?sort=hard
+// Three tabs: Current, Completed and Stats. The sorting of the completed ones is in the address: /bounties/completed?sort=hard
 const upFor = b => overAt(b) - new Date(b.since);
 const DONE_SORTS = { new: ['Newest', (a, b) => overAt(b) - overAt(a)], hard: ['Highest stars', (a, b) => (b.sr ?? 0) - (a.sr ?? 0)], fast: ['Shortest time up', (a, b) => upFor(a) - upFor(b)], slow: ['Longest time up', (a, b) => upFor(b) - upFor(a)] };
-const bountyTabs = done => `<div class="board"><div class="tabs" role="group" aria-label="Show">${[['/bounties', 'Current'], ['/bounties/completed', 'Completed']].map(([to, label], i) => `<a href="${to}" aria-current="${i === +done ? 'page' : 'false'}">${label}</a>`).join('')}</div></div>`;
+const bountyTabs = on => `<div class="board"><div class="tabs" role="group" aria-label="Show">${[['/bounties', 'Current'], ['/bounties/completed', 'Completed'], ['/bounties/stats', 'Stats']].map(([to, label], i) => `<a href="${to}" aria-current="${i === on ? 'page' : 'false'}">${label}</a>`).join('')}</div></div>`;
 function doneBounties(q, tools) {
   const done = overNow(site.bounties), by = Object.hasOwn(DONE_SORTS, q.get('sort')) ? q.get('sort') : 'new';
   return `${done.length > 1 ? `<div class="tools"><div class="chips" role="group" aria-label="Sort by">${Object.entries(DONE_SORTS).map(([k, [label]]) => `<a class="chip" href="/bounties/completed${k === 'new' ? '' : `?sort=${k}`}" aria-current="${k === by ? 'page' : 'false'}">${label}</a>`).join('')}</div></div>` : ''}${bountyBar()}${done.length ? bountyRows(done.sort(DONE_SORTS[by][1]), tools) : '<p class="empty">No completed bounties yet.</p>'}`;
+}
+function bountyCharts() {
+  const { won, months, byTime, winners: best, earners, payers: gave } = bountyStats(site.bounties), by = x => byId.get(x.id) ?? { id: x.id, name: x.name, away: true };
+  if (!won) return '<p class="empty">No completed bounties yet.</p>';
+  const time = b => { const min = Math.floor(upFor(b) / 6e4); return `<a href="/bounties/${b.id}">${min < 60 ? plural(min, 'minute') : min < 1440 ? plural(Math.floor(min / 60), 'hour') : plural(Math.floor(min / 1440), 'day')}</a>`; };
+  const earned = x => [x.months && plural(x.months, 'month'), x.dollars && `$${n(x.dollars)}`].filter(Boolean).join(' + '), bountiesOf = x => plural(x.count, 'bounty', 'bounties');
+  const row = (x, side, under) => `<li class="${rowClass(by(x), myId())}"><span class="soft">#${x.place}</span>${who(by(x), named(by(x)), under)}<span class="pp">${side}</span></li>`;
+  const card = (title, rows) => rows.length ? `<section><h2>${title}</h2><ol>${rows.join('')}</ol></section>` : '';
+  return `<section><h2>Most bounties won</h2><ol class="stand">${best.slice(0, 3).map(x => `<li class="p${x.place}">${who(by(x))}<b>${bountiesOf(x)}</b><span class="soft small">${earned(x)}</span><span class="step"><span class="sr">Place </span>${x.place}</span></li>`).join('')}</ol></section>
+    <dl class="facts totals">${Object.entries({ 'Bounties won': n(won), 'Supporter months': n(months), 'Fastest win': time(byTime[0]), 'Slowest win': time(byTime.at(-1)) }).map(([k, x]) => `<div><dt>${k}</dt><dd>${x}</dd></div>`).join('')}</dl>
+    <div class="race">${card('Earnings', earners.map(x => row(x, earned(x), bountiesOf(x))))}${card('Most bounties put up', gave.map(x => row(x, n(x.count))))}</div>`;
 }
 // Who to message about bounties: the owner and the bounty managers. Always to osu!, since that's where you can message them
 const hosts = () => andList([...new Map([bounties.by, ...site.bountyManagers])].map(([id, name]) => `<a href="https://osu.ppy.sh/users/${+id}">${esc(byId.get(+id)?.name ?? name)}</a>`), 'or');
@@ -1352,12 +1363,13 @@ const pages = {
     };
   },
 
-  // /bounties and /bounties/completed, where managers can change them, and /bounties/1 for one of them
+  // /bounties and /bounties/completed, where managers can change them, /bounties/stats, and /bounties/1 for one of them
   bounties: (q, id) => {
     const all = bountiesNow(site.bounties), b = all.find(b => `${b.id}` === id), tools = runsBounties(), done = id === 'completed';
     if (b) return { title: `Bounty: ${b.title}`, html: `${head('Bounty', '', 2)}<div class="wrap"><a href="/bounties${bountyOver(b) ? '/completed' : ''}">All bounties</a>${bountyRows([b])}${b.more ? `<p class="more-about">${linked(b.more)}</p>` : ''}${bountyOver(b) ? '' : howToClaim('open')}${hunted(b) ? '<section><h2>Closest so far</h2><div id="closest" role="status"><p class="empty">Loading…</p></div></section>' : ''}</div>`, after: () => showClosest(b) };
+    if (id === 'stats') return { title: 'Bounty stats', html: `${head('Bounties', 'Win osu!supporter or money.', 2)}<div class="wrap stats">${bountyTabs(2)}${bountyCharts()}</div>` };
     if (id && !done) return site.late ? wait : missing('That bounty doesn’t exist.', '<a href="/bounties">All bounties</a>');
-    return { title: done ? 'Completed bounties' : 'Bounties', html: `${head('Bounties', 'Win osu!supporter or money.', 2)}<div class="wrap">${bountyTabs(done)}${done ? doneBounties(q, tools) : `<section>${bountyBar()}${openBounties(undefined, tools)}${howToClaim()}${addYours()}</section>`}</div>` };
+    return { title: done ? 'Completed bounties' : 'Bounties', html: `${head('Bounties', 'Win osu!supporter or money.', 2)}<div class="wrap">${bountyTabs(+done)}${done ? doneBounties(q, tools) : `<section>${bountyBar()}${openBounties(undefined, tools)}${howToClaim()}${addYours()}</section>`}</div>` };
   },
 
   feed: () => {
