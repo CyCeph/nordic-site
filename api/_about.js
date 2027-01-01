@@ -1,7 +1,7 @@
 // What each page is about, for the embed Discord shows with a link: { title, text, card }. card is what api/_card.js draws the picture from.
 // The leaderboards follow the same rules as the ones in site/app.js, so an embed never shows another order than the page.
 import { readFile } from 'node:fs/promises';
-import { byPp, countries, cupSlug, firstYear, lastDay, remembered, tournamentsPast } from '../site/events.js';
+import { bounties, byPp, countries, cupSlug, firstYear, lastDay, remembered, tournamentsPast } from '../site/events.js';
 import { on, query as ask, settings, site } from './_events.js';
 
 export const read = name => readFile(new URL(`../site/${name}`, import.meta.url), 'utf8');
@@ -76,7 +76,7 @@ async function leaderboard(q) {
 // The one address of a page's picture, so there aren't endless others to draw
 export const plainPath = (path, q) => {
   const parts = path.split('/').filter(Boolean), say = { by: known(Object.keys(SORTS), q.get('by')), country: known(Object.keys(countries), q.get('country')) };
-  return ['/' + parts.slice(0, { leaderboard: 1, challenges: 1, compare: 3 }[parts[0]] ?? 2).join('/'), new URLSearchParams(parts[0] === 'leaderboard' ? Object.entries(say).filter(([, v]) => v) : [])];
+  return ['/' + parts.slice(0, { leaderboard: 1, challenges: 1, bounties: 1, compare: 3 }[parts[0]] ?? 2).join('/'), new URLSearchParams(parts[0] === 'leaderboard' ? Object.entries(say).filter(([, v]) => v) : [])];
 };
 
 // ---------- the other pages
@@ -114,6 +114,12 @@ async function challenges() {
     return { level, set: m.set, title: m.title, stars: m.sr.toFixed(2), ...s && { leader: { ...face(by.get(s[0])), faded: undefined } } };
   });
   return { title: 'This week’s maps', text: 'One easy, one medium and one hard. Most pp wins each map.', card: { kind: 'week', title: 'This week’s maps', sub: `Pass them by ${lastDay(key)}`, maps } };
+}
+// The ones nobody has won yet
+function bounty() {
+  const open = bounties.maps.filter(m => !m.won);
+  return { title: 'Bounties', text: 'The first FC on each map wins osu!supporter, or the money.',
+    card: open.length && { kind: 'list', title: 'Bounties', sub: 'First FC wins osu!supporter, or the money', rows: open.slice(0, 5).map(m => ({ set: m.set, name: m.title, value: `$${m.usd}` })) } };
 }
 function cup(slug) {
   const t = tournamentsPast.find(t => slug && cupSlug(t) === slug);
@@ -164,6 +170,7 @@ export async function about(path, q = new URLSearchParams()) {
     case 'compare': return compare(a, b);
     case 'map': return map(a);
     case 'challenges': return challenges();
+    case 'bounties': return bounty();
     case 'cup': return cup(a);
     case 'year': return year(a);
     case 'countries': return lands();

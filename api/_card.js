@@ -66,7 +66,7 @@ export async function draw(card) {
     list: () => box({ ...page, padding: '48px 64px' }, side(symbols, BAND, card.plant), head(card.title, card.sub, 830),
       box({ flexDirection: 'column', background: '#fff', borderRadius: 20, marginTop: 22, width: 820, color: DARK },
         card.rows.map((r, i) => box({ alignItems: 'center', height: r.ids ? 122 : 78, padding: '0 28px', fontSize: r.ids?.length > 1 ? 34 : 40, borderTop: i ? `2px solid ${LINE}` : 'none' },
-          box({ width: 50, fontWeight: 800, color: SOFT }, `${i + 1}`),
+          r.set ? covers.get(r.set) ? pic(covers.get(r.set), 104, 54, { borderRadius: 10, marginRight: 22 }) : box({ width: 104, height: 54, borderRadius: 10, marginRight: 22, background: LINE, flexShrink: 0 }) : box({ width: 50, fontWeight: 800, color: SOFT }, `${i + 1}`),
           box({ alignItems: 'center', flex: 1, minWidth: 0, opacity: r.faded ? .5 : 1 },
             (r.ids ?? (r.id ? [r.id] : [])).map(id => avatar(id, 58, '50%', { marginRight: r.ids ? 10 : 20 })),
             r.country && flagPic(r.country, 34, { marginRight: 20, borderRadius: 5 }),

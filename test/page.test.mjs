@@ -67,7 +67,7 @@ test('each way to sort the leaderboard has its own embed, for every country too'
 });
 test('a picture is a PNG of the right size, also without anything from osu!, and then it isn’t kept', async () => {
   const [p, r] = data('nordic').players, [id] = Object.keys(data('best').maps);
-  for (const path of ['/leaderboard', `/player/${p.id}`, `/compare/${p.id}/${r.id}`, `/map/${id}`, '/challenges', ...tournamentsPast.map(cupSlug).filter(Boolean).map(s => `/cup/${s}`)]) {
+  for (const path of ['/leaderboard', `/player/${p.id}`, `/compare/${p.id}/${r.id}`, `/map/${id}`, '/challenges', '/bounties', ...tournamentsPast.map(cupSlug).filter(Boolean).map(s => `/cup/${s}`)]) {
     const out = await draw((await about(path)).card);
     assert.ok(png(out.png) && !out.whole, path);
   }

@@ -1,6 +1,6 @@
 import { plain, starKey } from './mods.js';
 import { ENOUGH, traitsOf } from './traits.js';
-import { byPp, countries as COUNTRY, cupSlug, cupStatus, firstYear, levelName, next, past, remembered, specialists, topLists, tournamentsPast } from './events.js';
+import { bounties, byPp, countries as COUNTRY, cupSlug, cupStatus, firstYear, levelName, next, past, remembered, specialists, topLists, tournamentsPast } from './events.js';
 import { cupNames, worldCups } from './world-cups.js';
 const lands = () => Object.keys(COUNTRY).filter(c => data.counts[c]); // the ones with players, for menus and lists
 const inCountry = c => (c === 'FO' ? 'the ' : '') + COUNTRY[c];
@@ -445,6 +445,15 @@ function pastWeeks(now) {
     `<span class="mark gold">1st</span> ${[...new Set(maps.flatMap(p => p.passed.slice(0, 1).map(s => s.uid)))].map(id => named(byId.get(id))).join(', ')}`,
     `<ul class="past">${maps.map(p => `<li><h4>${levelName(k, p.level)}</h4>${mapText(p.map, p.m)}${p.passed.length ? `<ol>${p.passed.slice(0, 5).map((s, i) => `<li><span class="nth">${nth(i + 1)}</span><span>${userLink(s.uid, byId.get(s.uid).name)}${side(s)}</span></li>`).join('')}</ol>${p.passed.length > 5 ? `<p class="soft small">${plural(p.passed.length - 5, 'more player', 'more players')} passed it.</p>` : ''}` : '<p class="soft small">Nobody passed it.</p>'}</li>`).join('')}</ul>`)).join('')}</ul>${more(list.length, size, 'Show older')}</section>` : '';
 }
+// How long a bounty has been up. It stands still once someone has won it
+const upFor = (from, to = Date.now()) => { const min = Math.max(0, Math.floor((new Date(to) - new Date(from)) / 6e4)), two = x => String(x).padStart(2, '0'); return [n(Math.floor(min / 1440)), two(Math.floor(min / 60) % 24), two(min % 60)]; };
+const clockFor = m => { const now = upFor(m.since, m.won?.[3]); return `<div class="up"><p>${m.won ? 'Won after' : 'Bounty up for'}</p><div class="boxes" role="img" aria-label="${now[0]} days"${m.won ? '' : ` data-since="${m.since}"`}>${['Days', 'Hours', 'Minutes'].map((k, i) => `<span>${k}<b>${now[i]}</b></span>`).join('')}</div></div>`; };
+// On Challenges and on /bounties. Open ones first
+function bountyList() {
+  const { by: [id, name], maps } = bounties, host = `<a href="https://osu.ppy.sh/users/${id}">${name}</a>`;
+  return `<ul class="list bounties">${[...maps].sort((a, b) => !!a.won - !!b.won).map(m => `<li>${cover(m)}<div class="map"><a href="${osuMap(m.set, m.map)}">${esc(m.artist)} – ${esc(m.title)}</a><p>${stars(m)} ${esc(m.diff)}, ${clock(m.len)}</p><p>Ranked ${plural(Math.floor((Date.now() - new Date(m.ranked)) / 864e5), 'day')} ago</p></div>${clockFor(m)}<div class="side"><span class="pp">${m.months} months</span>${m.won ? `<a href="https://osu.ppy.sh/scores/${m.won[2]}" title="See the score">Won</a> by ${userLink(...m.won)}` : `or $${m.usd}`}</div></li>`).join('')}</ul>
+    <details class="rest"><summary>How to claim one</summary><ul class="soft small"><li>Message ${host} as soon as you have the FC.</li><li>A stream or a recording of your screen and keyboard helps, but you don’t need one.</li><li>Want to add to the bounties? Message ${host} too.</li></ul></details>`;
+}
 function weeklyCards() {
   const week = latestWeek(), over = weekOver(week.key);
   return `<section class="weekly"><div class="heading"><h2>${over ? 'Last' : 'This'} week’s maps</h2><a href="/challenges">Challenges</a></div><ul>${week.picks.map(({ map }) => {
@@ -461,7 +470,7 @@ const pct = (x, of) => x && x * 1000 < of ? 'under 0.1%' : `${(Math.floor(x * 10
 const clearedBy = m => new Set([...(boards.get(m.map) ?? []).filter(s => !s.mods.includes('NF')).map(s => byId.get(s.uid)?.country).filter(Boolean), ...done.board?.[m.map] ?? []]);
 function jumpToLeft() {
   const list = toLeft && document.getElementById(toLeft);
-  if (!list || (toLeft === 'help' ? view.land && !clears : !convertMaps[view.convYear])) return; // that list is still loading
+  if (!list || (toLeft === 'help' ? view.land && !clears : toLeft === 'conv-left' && !convertMaps[view.convYear])) return; // that list is still loading
   list.scrollIntoView(); list.focus({ preventScroll: true });
   if (!missingFiles('challenges', []).length) toLeft = false; // the page is drawn once more when those are in
 }
@@ -1230,12 +1239,15 @@ const pages = {
       html: `${head('Challenges', '', 2)}<div class="wrap">
         <section><h2>Maps of week ${+key.slice(6)} <span class="soft">· ${weekSpan(key)}</span></h2><p>${weekOver(key) ? 'This week is over. New maps come with the next update.' : `Most pp wins. New maps on ${longDay(nextMonday(key))}.`}</p><div class="week">${week.picks.map(card).join('')}</div><p class="soft small gap">Last checked ${stampToday(data.updated)}. New passes can take up to a day.</p>
         <details class="rest"><summary>Which passes count</summary><ul class="soft small"><li>Set this week, without NoFail. It’s fine if you’ve passed the map before.</li><li>By the top 25 in each country, and Nordic players who ${session.ready && !session.user ? '<a href="/api/login">sign in here</a>' : 'sign in here'}.</li><li>If it’s a tie, whoever got it first wins.</li></ul></details></section>
+        <section><h2 id="bounties" tabindex="-1"><a href="/bounties">Bounties</a></h2><p>The first FC wins osu!supporter, or the money. HT and EZ don’t count.</p>${bountyList()}</section>
         ${pastWeeks(key)}
         <div id="done">${done && !loading('best') ? completion() : '<section><h2>Clearing every ranked map</h2><p class="soft">Loading…</p></section>'}</div>
 </div>`,
       after: () => { if (!done || (view.land && !clears) || (view.convYear && !convertMaps[view.convYear])) showCompletion(); jumpToLeft(); },
     };
   },
+
+  bounties: () => ({ title: 'Bounties', html: `${head('Bounties', 'The first FC wins osu!supporter, or the money. HT and EZ don’t count.', 2)}<div class="wrap"><section>${bountyList()}</section></div>` }),
 
   feed: () => {
     const { show, pp, span, month: asked, country } = feedFilter(), off = site.feedOff, firsts = data.firsts ?? { global: [], nordic: [] };
@@ -1551,6 +1563,7 @@ function render() {
   if (location.hash.startsWith('#/')) history.replaceState(history.state, '', address()); // an old address
   const seen = history.state?.at; // set when they have been here before
   if (!seen && /^\/challenges\?(?!left$)./.test(address()) && lastPath === undefined) toLeft = /[?&]converts=\w+-\d/.test(address()) ? 'conv-left' : 'help'; // a shared list opens at the list
+  if (!seen && location.hash === '#bounties') toLeft = 'bounties'; // /challenges#bounties
   if (address() === '/challenges?left') { toLeft = 'help'; history.replaceState(null, '', '/challenges'); }
   else if (!/^\/challenges(\?|$)/.test(address())) toLeft = false;
   for (const [old, now] of [['community', 'feed'], ['tournaments', 'events/tournaments']]) if (address().startsWith(`/${old}`)) history.replaceState(null, '', address().replace(old, now)); // the pages' old names
@@ -1577,7 +1590,7 @@ function render() {
   closeOptions();
   main.innerHTML = page.html;
   document.title = `${page.title} · Nordic Catch`;
-  const part = { player: 'leaderboard', compare: 'leaderboard', countries: 'leaderboard', stats: 'leaderboard', year: 'leaderboard', cup: 'events' }[name] ?? name; // players belong to the Leaderboard, cups to Events
+  const part = { player: 'leaderboard', compare: 'leaderboard', countries: 'leaderboard', stats: 'leaderboard', year: 'leaderboard', cup: 'events', bounties: 'challenges' }[name] ?? name; // players belong to the Leaderboard, cups to Events
   for (const a of document.querySelectorAll('nav a')) a.getAttribute('href') === `/${part}` ? a.setAttribute('aria-current', part === name ? 'page' : 'true') : a.removeAttribute('aria-current');
   if (moved && !first) { scrollTo(0, 0); const h = main.querySelector('h1'); h.tabIndex = -1; h.focus({ preventScroll: true }); }
   else if (link) { // the same filter button as before, or the list it sits in
@@ -1844,6 +1857,7 @@ try {
   if (!early) settings.then(s => { if (!s) return; applySite(s); if (Object.keys(s.weeks).length && /^\/(challenges)?$/.test(address()) && !main.querySelector('input:focus')) again(); });
   if (session.user) askStaff().then(() => { if (looksAfter()) document.getElementById('account').insertAdjacentHTML('afterbegin', '<a class="icon" href="/admin">Admin</a> '); });
   setInterval(checkLive, EVERY);
+  setInterval(() => { for (const c of main.querySelectorAll('[data-since]')) upFor(c.dataset.since).forEach((x, i) => { const b = c.children[i].lastChild; if (b.textContent !== x) b.textContent = x; }); }, 1000);
   setInterval(() => { const t = document.getElementById('closes-in'); if (t) t.textContent = countdown(t.dateTime); }, 1e4);
   addEventListener('popstate', checkLive);
   document.addEventListener('visibilitychange', checkLive);
