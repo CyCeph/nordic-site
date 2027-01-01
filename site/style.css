@@ -306,39 +306,44 @@ tbody tr.me { background: var(--you); }
 .week article { min-width: 0; display: flex; flex-direction: column; gap: .5rem; }
 .week img:not(.who img) { width: 100%; aspect-ratio: 16/7; object-fit: cover; border-radius: 10px; background: var(--line); }
 .week .map { flex: none; }
-/* Bounties: what to do and what you get for it, then the map, then how long it has been up, in boxes */
-.list.bounties > li { display: grid; grid-template: auto 1fr / auto minmax(0, 1fr) 8.5rem 12rem auto; gap: 0 1rem; align-items: start; }
+/* Bounties: the map, what to do on it and what you get for it, then the timer, as high as the two small lines beside it */
+.list.bounties > li { display: grid; grid-template: auto auto 1fr / auto minmax(0, 1.5fr) minmax(13.75rem, 1fr) 12rem auto; gap: 0 1rem; align-items: start; }
 .bounties .cover { grid-row: 1 / -1; margin-top: .25rem; }
 .bounties span.cover { display: grid; place-items: center; color: var(--soft); }
 .bounties .cover svg { width: 1.25rem; height: 1.25rem; }
-.bounties .goal, .bounties .side .pp { color: var(--ink); font-size: 1.125rem; font-weight: 750; line-height: 1.35; }
-.bounties .side .pp { color: var(--action); white-space: normal; }
+.bounties .map { grid-area: 1 / 2 / -1; }
+.bounties :is(.goal, .pp), .bounties .map > :is(a, b) { color: var(--ink); font-size: 1.125rem; font-weight: 750; line-height: 1.35; overflow-wrap: anywhere; }
+.bounties .map > :is(a, b) { display: block; width: fit-content; text-wrap: pretty; }
+.bounties .goal { grid-area: 1 / 3; font-weight: 550; }
+.bounties .side { grid-area: 2 / 3; text-align: left; overflow-wrap: anywhere; }
+.bounties .side .pp { display: inline; color: var(--action); line-height: 1; white-space: normal; } /* its line is as high as the small text beside it */
 .bounties .side .piece { color: var(--ink); }
-.bounties .goal { grid-area: 1 / 2; overflow-wrap: anywhere; text-wrap: pretty; }
-.bounties .side { grid-area: 1 / 3 / -1 / 4; text-align: left; overflow-wrap: anywhere; }
-.bounties .map { grid-area: 2 / 2; }
-.bounties .map > :is(a, b) { color: var(--ink); font-size: .9375rem; font-weight: 600; }
 .bounties .piece { display: inline-block; } /* goes to the next line in one piece */
-.bounties .up { grid-area: 1 / 4 / -1 / 5; }
+.bounties .up { grid-area: 1 / 4 / -1; max-width: 12rem; }
+.up p { padding-top: 1px; margin-bottom: -1px; color: var(--soft); font-size: .875rem; line-height: 1.5rem; } /* on the same line as the title */
+.up:has([data-ends]) p { color: var(--ink); font-weight: 700; } /* time left, not time gone */
 .bounties .does { grid-area: 1 / 5; display: flex; margin: -.6rem -.75rem -1rem; } /* never makes the row taller, and the last icon ends on the line, not its button */
 .does .cog { margin: 0; }
-.up p { color: var(--soft); font-size: .875rem; }
-.up:has([data-ends]) p { color: var(--ink); font-weight: 700; } /* time left, not time gone */
-.boxes { display: flex; gap: .75rem; }
-.boxes span { position: relative; flex: 1; text-align: center; font-size: .75rem; color: var(--soft); }
-.boxes b { display: block; padding: .2rem 0; border-radius: 6px; background: var(--bg); box-shadow: 0 1px 3px #0003; color: var(--ink); font-size: 1.0625rem; font-weight: 600; line-height: 1.4; font-variant-numeric: tabular-nums; }
-.boxes span + span::before { content: ':'; position: absolute; right: 100%; bottom: .2rem; width: .75rem; font-size: 1.0625rem; font-weight: 600; line-height: 1.4; }
-@media (max-width: 760px) {
-  .list.bounties > li { grid-template: none / auto minmax(0, 1fr) auto; column-gap: .75rem; }
-  .bounties .cover { grid-row: 1 / 4; }
-  .bounties > li > :is(.side, .map, .up) { grid-area: auto / 2 / auto / -1; }
-  .bounties .does { grid-area: 1 / 3; }
-  .bounties .side .pp { display: inline; }
-  .bounties .side { margin-top: .25rem; }
-  .bounties .map { margin-top: .5rem; }
-  .bounties .up { width: 12rem; margin-top: .5rem; }
+.boxes { display: flex; height: 2.625rem; border-radius: 6px; background: var(--bg); box-shadow: 0 1px 3px #0003; text-align: center; }
+.boxes span { flex: 1; color: var(--soft); font-size: .75rem; line-height: 1rem; }
+.boxes span + span { box-shadow: inset 1px 0 var(--line); }
+.boxes b { display: block; margin-top: .1875rem; color: var(--ink); font-size: 1.0625rem; font-weight: 650; line-height: 1.3125rem; font-variant-numeric: tabular-nums; }
+/* narrower: the timer goes under what you get, and on a phone it all goes under the map */
+@media (max-width: 1000px) {
+  .list.bounties > li { grid-template: auto auto 1fr / auto minmax(0, 1.4fr) minmax(0, 1fr) auto; }
+  .bounties .up { grid-area: 3 / 3; }
+  .bounties .does { grid-area: 1 / 4; }
 }
-@media (max-width: 430px) { .bounties .up { width: min(12rem, 100%); } }
+@media (max-width: 620px) {
+  .list.bounties > li { grid-template: none / auto minmax(0, 1fr) auto; column-gap: .75rem; }
+  .bounties .cover { grid-row: 1 / 5; }
+  .bounties :is(.map, .goal, .side, .up) { grid-area: auto / 2 / auto / -1; }
+  .bounties .map { grid-row: 1; }
+  .bounties .map > :is(a, b) { margin-right: 2rem; } /* clear of the buttons */
+  .managed .map > :is(a, b) { margin-right: 4.75rem; }
+  .bounties .goal { margin-top: .5rem; }
+  .bounties .does { grid-area: 1 / 3; }
+}
 /* what admins and bounty managers get */
 .managed > li > form { grid-column: 2 / -1; max-width: none; padding-top: .25rem; }
 .cog { margin: 0 -.75rem; } /* the wheel ends on the line, not its button */
@@ -354,7 +359,7 @@ tbody tr.me { background: var(--you); }
 .bounty-form .fields { margin: 0; max-width: none; }
 .bounty-form .one label { grid-column: 1 / -1; }
 .bounty-form:has([value=map]:checked) .several, .bounty-form:has([value=maps]:checked) .one { display: none; }
-.yours { margin: 1rem 0 0; color: var(--soft); text-wrap: pretty; }
+.yours { margin: .5rem 0 0; color: var(--soft); text-wrap: pretty; }
 .yours b { color: var(--ink); }
 .over { position: relative; margin-top: 2rem; }
 .over > summary { list-style: none; width: fit-content; }
@@ -366,7 +371,7 @@ tbody tr.me { background: var(--you); }
 .bounties.done { --ink: var(--soft); }
 .bounties.done .side .pp { color: var(--ink); }
 .bounties.done .cover { filter: grayscale(1); opacity: .6; }
-.bounties.done .boxes b { background: none; box-shadow: inset 0 0 0 1px var(--line); }
+.bounties.done .boxes { background: none; box-shadow: inset 0 0 0 1px var(--line); }
 .week ol { padding: 0; list-style: none; border-top: 1px solid var(--line); margin-top: .5rem; }
 main .week article > p.small { display: flex; align-items: center; align-self: start; width: 100%; max-width: none; min-height: 3.9375rem; margin-top: .5rem; border-block: 1px solid var(--line); } /* No passes yet: as high as a row with a player */
 .week ol li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .5rem 0; border-bottom: 1px solid var(--line); }

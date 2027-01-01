@@ -447,16 +447,19 @@ function pastWeeks(now) {
     `<ul class="past">${maps.map(p => `<li><h4>${levelName(k, p.level)}</h4>${mapText(p.map, p.m)}${p.passed.length ? `<ol>${p.passed.slice(0, 5).map((s, i) => `<li><span class="nth">${nth(i + 1)}</span><span>${userLink(s.uid, byId.get(s.uid).name)}${side(s)}</span></li>`).join('')}</ol>${p.passed.length > 5 ? `<p class="soft small">${plural(p.passed.length - 5, 'more player', 'more players')} passed it.</p>` : ''}` : '<p class="soft small">Nobody passed it.</p>'}</li>`).join('')}</ul>`)).join('')}</ul>${more(list.length, size, 'Show older')}</section>` : '';
 }
 // A bounty's timer: how long it has been up, or how long is left until its deadline. It stands still once someone has won it or it has ended
-const span = (from, to) => { const min = Math.max(0, Math.floor((new Date(to) - new Date(from)) / 6e4)), two = x => String(x).padStart(2, '0'); return [n(Math.floor(min / 1440)), two(Math.floor(min / 60) % 24), two(min % 60)]; };
-const ticking = ({ since, ends }) => ends ? span(Date.now(), ends) : span(since, Date.now());
+const minutes = (from, to) => Math.max(0, Math.floor((new Date(to) - new Date(from)) / 6e4));
+const lasted = min => min < 60 ? plural(min, 'minute') : min < 1440 ? plural(Math.floor(min / 60), 'hour') : plural(Math.floor(min / 1440), 'day');
+const ticking = ({ since, ends }) => ends ? minutes(Date.now(), ends) : minutes(since, Date.now());
+const parts = min => { const two = x => String(x).padStart(2, '0'); return [n(Math.floor(min / 1440)), two(Math.floor(min / 60) % 24), two(min % 60)]; };
 function clockFor(b) {
-  const [say, now] = b.won ? [`${b.won[2] ? `<a href="https://osu.ppy.sh/scores/${+b.won[2]}" title="See the score">Won</a>` : 'Won'} by ${userLink(...b.won)} after`, span(b.since, b.won[3])] : bountyOver(b) ? ['Ended after', span(b.since, b.ends)] : [b.ends ? 'Ends in' : 'Been up for', ticking(b)];
-  return `<div class="up"><p>${say}</p><div class="boxes" role="img" aria-label="${now[0]} days"${bountyOver(b) ? '' : b.ends ? ` data-ends="${b.ends}"` : ` data-since="${b.since}"`}>${['Days', 'Hours', 'Minutes'].map((k, i) => `<span>${k}<b>${now[i]}</b></span>`).join('')}</div></div>`;
+  const over = bountyOver(b), min = over ? minutes(b.since, b.won?.[3] ?? b.ends) : ticking(b), now = parts(min);
+  const say = b.won ? `${b.won[2] ? `<a href="https://osu.ppy.sh/scores/${+b.won[2]}" title="See the score">Won</a>` : 'Won'} by ${userLink(...b.won)} after` : over ? 'Ended after' : b.ends ? 'Ends in' : 'Been up for';
+  return `<div class="up"><p>${say}</p><div class="boxes" role="img" aria-label="${lasted(min)}"${over ? '' : b.ends ? ` data-ends="${b.ends}"` : ` data-since="${b.since}"`}>${['days', 'hours', 'min'].map((k, i) => `<span><b>${now[i]}</b>${k}</span>`).join('')}</div></div>`;
 }
 function bountyRow(b, tools) {
   const age = [['Ranked', b.ranked], ['Loved', b.loved]].filter(([, d]) => d).map(([how, d]) => `${how} ${plural(Math.floor((Date.now() - new Date(d)) / 864e5), 'day')} ago, `)[0] ?? '';
   const what = b.map ? `<a href="${osuMap(b.set, b.map)}">${esc(b.artist)} – ${esc(b.title)}</a><p>${stars(b)} ${esc(b.diff)}, ${clock(b.len)}</p>` : `${b.url ? `<a href="${esc(b.url)}">${esc(b.title)}</a>` : `<b>${esc(b.title)}</b>`}<p>${esc(b.about)}</p>`;
-  return `<li>${b.map ? cover(b) : '<span class="cover"><svg aria-hidden="true"><use href="#star"/></svg></span>'}<p class="goal">${esc(b.goal)}</p><div class="side"><span class="pp">${esc(b.prize)}</span>${b.also ? ` <span class="piece">${esc(b.also)}</span>` : ''}</div><div class="map">${what}<p>${age}<span class="piece">${age ? 'bounty' : 'Bounty'} by ${andList(payers(b).map(x => userLink(...x)))}</span></p></div>${clockFor(b)}<div class="does"><button class="icon" data-copy="/bounties/${b.id}" title="Copy link"><svg aria-hidden="true"><use href="#link"/></svg><span class="sr">Copy link to ${esc(`${b.goal}, ${b.title}`)}</span></button><span class="sr" role="status"></span>${tools ? bountyCog(b) : ''}</div>${tools && bountyForm?.id === b.id ? bountyEdit(b) : ''}</li>`;
+  return `<li>${b.map ? cover(b) : '<span class="cover"><svg aria-hidden="true"><use href="#star"/></svg></span>'}<div class="map">${what}<p>${age}<span class="piece">${age ? 'bounty' : 'Bounty'} by ${andList(payers(b).map(x => userLink(...x)))}</span></p></div><p class="goal">${esc(b.goal)}</p><div class="side"><span class="pp">${esc(b.prize)}</span>${b.also ? ` <span class="piece">${esc(b.also)}</span>` : ''}</div>${clockFor(b)}<div class="does"><button class="icon" data-copy="/bounties/${b.id}" title="Copy link"><svg aria-hidden="true"><use href="#link"/></svg><span class="sr">Copy link to ${esc(`${b.goal}, ${b.title}`)}</span></button><span class="sr" role="status"></span>${tools ? bountyCog(b) : ''}</div>${tools && bountyForm?.id === b.id ? bountyEdit(b) : ''}</li>`;
 }
 // Admins and bounty managers change them on /bounties. The server checks everything again (api/_bounties.js)
 let bountyForm = null, bountySaid = ''; // the row being changed: { id, won: true for who won it }
@@ -1341,7 +1344,7 @@ const pages = {
     const all = bountiesNow(site.bounties), b = all.find(b => `${b.id}` === id), tools = runsBounties();
     if (b) return { title: `Bounty: ${b.title}`, html: `${head('Bounty', '', 2)}<div class="wrap"><a href="/bounties">All bounties</a>${bountyRows([b])}${bountyOver(b) ? '' : howToClaim()}</div>` };
     if (id) return site.late ? wait : missing('That bounty doesn’t exist.');
-    return { title: 'Bounties', html: `${head('Bounties', 'Win osu!supporter or money.', 2)}<div class="wrap"><section>${bountyBar()}${openBounties(undefined, tools)}${addYours()}${howToClaim()}${doneBounties(q, tools)}</section></div>` };
+    return { title: 'Bounties', html: `${head('Bounties', 'Win osu!supporter or money.', 2)}<div class="wrap"><section>${bountyBar()}${openBounties(undefined, tools)}${howToClaim()}${addYours()}${doneBounties(q, tools)}</section></div>` };
   },
 
   feed: () => {
@@ -1965,7 +1968,7 @@ try {
   if (!early) settings.then(s => { if (!s) { site.late = false; if (/^bounties\/./.test(lastPath)) again(); return; } applySite(s); if (Object.keys(s.weeks).length && /^\/(challenges)?$/.test(address()) && !main.querySelector('input:focus')) again(); });
   if (session.user) askStaff().then(() => { if (looksAfter()) document.getElementById('account').insertAdjacentHTML('afterbegin', '<a class="icon" href="/admin">Admin</a> '); if (runsBounties() && lastPath === 'bounties') again(); });
   setInterval(checkLive, EVERY);
-  setInterval(() => { for (const c of main.querySelectorAll('[data-since], [data-ends]')) ticking(c.dataset).forEach((x, i) => { const b = c.children[i].lastChild; if (b.textContent !== x) b.textContent = x; }); }, 1000);
+  setInterval(() => { for (const c of main.querySelectorAll('[data-since], [data-ends]')) parts(ticking(c.dataset)).forEach((x, i) => { const b = c.children[i].firstChild; if (b.textContent !== x) b.textContent = x; }); }, 1000);
   setInterval(() => { const t = document.getElementById('closes-in'); if (t) t.textContent = countdown(t.dateTime); }, 1e4);
   addEventListener('popstate', checkLive);
   document.addEventListener('visibilitychange', checkLive);
