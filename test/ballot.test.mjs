@@ -8,10 +8,13 @@ import { turso } from './turso.mjs';
 
 const listen = s => new Promise(r => s.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${s.address().port}`)));
 // osu! knows players 1 to 99 from Norway and 100 to 199 from Germany; anyone else is gone
+let ranks = { 150: 1, 160: 5000, 161: 5001, 162: null, 163: 90000, 165: 5000 }, asked = 0;
 let idle = { 2026: [3], 2027: [3] };
 const osu = createServer((req, res) => {
   if (req.url === '/data/idle.json') return idle ? res.end(JSON.stringify(idle)) : (res.statusCode = 500, res.end()); // the site's own file
   if (req.url === '/oauth/token') return res.end('{"access_token":"t"}');
+  const one = req.url.match(/users\/(\d+)\/fruits/)?.[1]; // someone's own rank
+  if (one) { asked++; if (ranks === null) return res.writeHead(500).end(); return +one in ranks ? res.end(JSON.stringify({ country_code: +one === 163 ? 'NO' : 'DE', statistics: { global_rank: ranks[one] } })) : res.writeHead(404).end(); }
   const ids = new URL(req.url, 'http://x').searchParams.getAll('ids[]').map(Number);
   res.end(JSON.stringify({ users: ids.filter(id => id < 200).map(id => ({ id, username: `p${id}`, country_code: id === 50 ? 'SJ' : id === 51 ? 'BV' : id < 100 ? 'NO' : 'DE' })) }));
 });
@@ -48,6 +51,36 @@ test('a vote is up to 10 different Nordic players, and never yourself', async ()
   const r = await vote(1, [3, 2]);
   assert.deepEqual([r.now.votes, r.now.mine], [1, [[3, 'p3'], [2, 'p2']]]);
   assert.deepEqual((await vote(150, [2, 4974088], 'DE')).now.mine, [[2, 'p2'], [4974088, 'Cameragod']]); // from anywhere, and for someone osu! no longer shows
+});
+
+test('from outside the Nordics only the top 5,000 can vote', async () => {
+  const may = async id => [!(await get(user(id, 'DE'))).now.barred, (await vote(id, [2], 'DE')).status];
+  assert.deepEqual(await may(160), [true, 200]);
+  for (const id of [161, 162, 164]) assert.deepEqual(await may(id), [false, 403], String(id)); // one place too low, no rank, gone from osu!
+  assert.match((await vote(161, [2], 'DE')).error, /only the top 5\u2009000 of osu!catch/);
+  assert.deepEqual(await may(163), [true, 200]); // moved to Norway after signing in
+  const before = asked;
+  assert.equal((await vote(7, [2])).status, 200); // Nordic: the rank isn't even asked for
+  assert.ok(!('barred' in (await get()).now)); // signed out
+  assert.equal(asked, before);
+  for (const [id, c] of [[160, 'DE'], [163, 'DE'], [7, 'NO']]) assert.equal((await vote(id, [], c)).status, 200);
+});
+
+test('a vote that was fine stays fine when the rank drops, and nobody slips in while osu! is down', async t => {
+  assert.equal((await vote(165, [2], 'DE')).status, 200);
+  ranks[165] = 6000;
+  const real = Date.now; t.after(() => { Date.now = real; ranks = was; }); const was = ranks;
+  const late = () => user(165, 'DE'), ahead = ms => { Date.now = () => real() + ms; };
+  ahead(11 * 6e4); // past the ten minutes
+  const c = late();
+  assert.equal((await post(c, { do: 'vote', year, picks: [2, 3] })).status, 200);
+  const gone = await post(c, { do: 'vote', year, picks: [] }); // they can always take it back, but not vote again
+  assert.deepEqual([gone.status, gone.now.barred], [200, true]);
+  assert.equal((await post(c, { do: 'vote', year, picks: [2] })).status, 403);
+  ranks = null;
+  const other = user(166, 'DE'), seen = await get(other);
+  assert.deepEqual([seen.ready, seen.now.barred], [true, undefined]);
+  assert.equal((await post(other, { do: 'vote', year, picks: [2] })).status, 502);
 });
 
 test('players from Svalbard and Bouvet Island count as Nordic', async () => {

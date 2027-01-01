@@ -1,6 +1,6 @@
 import { plain, starKey } from './mods.js';
 import { ENOUGH, traitsOf } from './traits.js';
-import { bounties, bountiesNow, bountyOver, bountyStats, byPp, countries as COUNTRY, cupSlug, cupStatus, firstFc, firstYear, levelName, next, openNow, overAt, overNow, past, payers, remembered, renumbered, specialists, topLists, tournamentsPast, winners } from './events.js';
+import { bounties, bountiesNow, bountyOver, bountyStats, byPp, countries as COUNTRY, cupSlug, cupStatus, firstFc, firstYear, levelName, next, openNow, overAt, overNow, past, payers, remembered, renumbered, specialists, topLists, tournamentsPast, voteRank, winners } from './events.js';
 import { cupNames, worldCups } from './world-cups.js';
 const lands = () => Object.keys(COUNTRY).filter(c => data.counts[c]); // the ones with players, for menus and lists
 const inCountry = c => (c === 'FO' ? 'the ' : '') + COUNTRY[c];
@@ -107,7 +107,7 @@ const missing = (text, back = '<a href="/leaderboard">Back to the leaderboard</a
 const myId = () => session.user?.id ?? null;
 
 // Under the sign-in buttons: what we see, and what signing in puts on the site (api/members.js)
-const signNote = (first = '') => `<p class="soft small" style="margin-top:.6rem">${first}We only see your osu! name, id and country, and save them to see who uses the site. If you’re Nordic, signing in also puts your top plays on your profile here. Outside your country’s top 100 you can take them off again.</p>`;
+const signNote = (first = '') => `<p class="soft small" style="margin-top:.6rem">${first}We save your osu! name, id and country, and show your top plays if you’re Nordic.</p>`;
 
 // ---------- leaderboard
 const PRINT = `<svg class="print" viewBox="0 0 540 192" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
@@ -865,7 +865,8 @@ const pickRow = ([id, name], i) => `<li><span class="nth">${nth(i + 1)}</span>${
 // How many specialists have a name so far
 const filled = () => { const some = Object.values(best).filter(x => x.trim()).length; return some ? `${some} of ${Object.keys(specialists).length} filled in` : ''; };
 function pollForm(now, miss) {
-  if (!session.user) return session.ready ? `<p>Anyone with an osu! account can vote. Your picks are secret.</p><a class="btn main" href="/api/login" style="margin-top:.75rem">Sign in with osu! to vote</a>${signNote()}` : '';
+  if (!session.user) return session.ready ? `<p>Open to all Nordic players, and the top ${n(voteRank)} from global rankings.</p><a class="btn main" href="/api/login" style="margin-top:.75rem">Sign in with osu! to vote</a>${signNote()}` : '';
+  if (now.barred) return `<p>From outside the Nordic countries, only the top ${n(voteRank)} of osu!catch can vote.</p>`;
   const empty = PICKS - now.mine.length; // a short list gets a nudge to fill it up
   if (now.mine.length && !editing) return empty
     ? `<h3 id="voted" class="room" tabindex="-1">You voted for ${plural(now.mine.length, 'player')}. <span>There’s room for ${empty} more.</span></h3><p class="soft"><b>Your vote already counts.</b> You can add or change picks until voting closes.</p><button class="btn main" type="button" data-edit>${empty === 1 ? 'Add one more player' : 'Add more players'}</button>`
@@ -929,7 +930,7 @@ function drawPoll(error = '', said = '', focus, miss = '') {
   const box = document.getElementById('poll');
   if (!box) return drawVoteAdmin(error, said, focus);
   closeOptions(); // they belong to a text box that is about to be replaced
-  const typed = document.getElementById('pick')?.value ?? '', special = document.getElementById('specialists')?.open, { now, admin, waiting: [waits] = [] } = poll ?? {}, voting = now && session.user;
+  const typed = document.getElementById('pick')?.value ?? '', special = document.getElementById('specialists')?.open, { now, admin, waiting: [waits] = [] } = poll ?? {}, voting = now && session.user && !now.barred;
   if (voting) { restoreDraft(now); keepDraft(now); if (!sent(now)) editing = true; }
   box.innerHTML = `${now ? `<section><h2>Top 10 Nordic players of ${now.year}</h2><p>Closes in <b><time id="closes-in" datetime="${esc(now.closes)}" title="${untilWhen(now.closes)}">${countdown(now.closes)}</time></b> (${new Date(now.closes).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}). ${now.votes ? plural(now.votes, 'vote') : 'No votes yet'}. ${yearLink(now.year, true)}</p><div class="next">${pollForm(now, miss)}<p class="${error ? 'miss' : 'soft small'}" role="status" id="poll-said" tabindex="-1">${said.html ?? esc(error || said)}</p></div></section>`
     : waits ? `<section><h2>The yearly vote</h2><p id="poll-closed" tabindex="-1">Voting for ${waits.year} has closed. ${plural(waits.votes, 'person', 'people')} voted. ${admin ? 'Only admins can see the results, in the list below.' : 'The results come out in a video first, and show here after that.'} ${yearLink(waits.year)} ${esc(said)}</p>${error ? `<p class="miss" role="status" id="poll-said" tabindex="-1">${esc(error)}</p>` : ''}</section>` : error ? '<section><h2>The yearly vote</h2><p class="empty" role="alert">The vote didn’t load. Refresh the page to try again.</p></section>' : said ? `<section><h2>The yearly vote</h2><p role="status" id="poll-said" tabindex="-1">${esc(said)}</p></section>` : ''}`;

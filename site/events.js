@@ -14,6 +14,7 @@ export const next = {
 
 // Every Nordic country and region osu! has, by its code there. The whole site, the voting and the data update use this list.
 // One without osu!catch players, like Svalbard and Bouvet Island in December 2026, shows up by itself once it gets one.
+export const voteRank = 5000; // the yearly vote: outside the Nordic countries you need at least this osu!catch rank
 export const countries = { NO: 'Norway', SE: 'Sweden', FI: 'Finland', DK: 'Denmark', IS: 'Iceland', FO: 'Faroe Islands', GL: 'Greenland', AX: 'Åland', SJ: 'Svalbard', BV: 'Bouvet Island' };
 
 // The three weekly maps, by stars: from the first number up to the second. week: '2026-W53'. The page, the Admin page and the draw use these.

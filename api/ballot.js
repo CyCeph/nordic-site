@@ -1,5 +1,5 @@
 // The yearly vote for the top Nordic players (Events, Top players by vote). Table ballots in db/events.sql.
-// Anyone signed in can vote: up to 10 players from the Nordics in order, never themselves. 1st gives 10 points, 10th gives 1; equal points share a place.
+// Nordic players of any rank can vote, and from elsewhere the top 5,000 of osu!catch (voteRank in site/events.js): up to 10 players from the Nordics in order, never themselves. 1st gives 10 points, 10th gives 1; equal points share a place.
 // Next to that they can name one player for each specialty (specialists in site/events.js), or skip it. There the most votes win.
 // Until a vote closes, everyone (admins too) only gets how many have voted. Who voted for whom is never sent to anyone else.
 // After that only admins get the results, for the video, until one of them shows them to everyone. The others get { waiting: [{ year, votes }] }.
@@ -8,7 +8,7 @@
 // and for admins { do: 'open', year, closes } (also to move the closing time, or to open a closed one again) { do: 'close', year } and { do: 'show', year }
 import { askOsu, cookie, json, open, origin } from './_session.js';
 import { NORDIC, body, manages, on, query, roleOf } from './_events.js';
-import { remembered, specialists, topLists } from '../site/events.js';
+import { remembered, specialists, topLists, voteRank } from '../site/events.js';
 
 export const SIZE = 10;
 // Players from the earlier lists count even when osu! doesn't show their profile any more
@@ -45,6 +45,19 @@ async function idle(year, req) {
   } catch (e) { console.error(e); return []; }
 }
 
+// Whether someone can't vote because of their rank. It counts when they first vote: after that they can change their list, whatever their rank does.
+// Kept for ten minutes, since the page asks on every visit while a vote is open.
+const ranks = new Map(); // osu! id -> { barred, until }
+async function barred(me) {
+  if (NORDIC.includes(me.country)) return false;
+  const had = ranks.get(me.id);
+  if (had?.until > Date.now()) return had.barred;
+  const u = await askOsu(`users/${me.id}/fruits?key=id`), rank = u?.statistics?.global_rank; // none for someone who hasn't played in a while
+  const no = !NORDIC.includes(u?.country_code) && !(rank >= 1 && rank <= voteRank);
+  ranks.set(me.id, { barred: no, until: Date.now() + 6e5 });
+  return no;
+}
+
 // The statements for one change, or the reason it can't be done: [status, text]
 async function change(b, me, at, now, req) {
   if (b.do === 'vote') {
@@ -56,6 +69,7 @@ async function change(b, me, at, now, req) {
     if (all.includes(me.id)) return [400, 'You can’t vote for yourself.'];
     if (!ids.length && all.length) return [400, 'Pick at least one player for the top 10 too.'];
     if (!ids.length) return [['DELETE FROM ballots WHERE year = ? AND user_id = ?', b.year, me.id]];
+    if (!(await query([mine(b.year, me.id)]))[0].length && await barred(me)) return [403, `From outside the Nordic countries, only the top ${voteRank.toLocaleString('en').replace(',', '\u2009')} of osu!catch can vote.`];
     const gone = all.find(id => remembered[id]?.last < b.year);
     if (gone) return [400, remembered[gone].text];
     const still = await idle(b.year, req);
@@ -107,9 +121,10 @@ export default async function handler(req, res) {
     const asks = [...at.now ? [count(at.now.year), mine(at.now.year, me?.id ?? 0)] : [], ...at.done.flatMap(v => [count(v.year), points(v.year), firsts(v.year)])];
     const got = asks.length ? await query(asks) : [], own = at.now && got.splice(0, 2);
     const admin = !!me && manages(role);
+    const no = at.now && me && !own[1][0] && await barred(me).catch(e => console.error(e)); // no answer from osu!: they see the form, and sending it asks again
     const done = at.done.map((v, i) => ({ year: v.year, votes: got[i * 3][0].n, top: ranked(got[i * 3 + 1]), best: winners(got[i * 3 + 2]), ...!v.shown && { hidden: true } })).filter(v => v.votes);
     json(res, 200, { ready: true, admin, ...admin && { years: years(now) },
-      now: at.now ? { year: at.now.year, closes: at.now.closes, votes: own[0][0].n, mine: own[1][0] ? JSON.parse(own[1][0].picks) : [], best: own[1][0] ? JSON.parse(own[1][0].best) : {} } : null,
+      now: at.now ? { year: at.now.year, closes: at.now.closes, votes: own[0][0].n, mine: own[1][0] ? JSON.parse(own[1][0].picks) : [], best: own[1][0] ? JSON.parse(own[1][0].best) : {}, ...no && { barred: true } } : null,
       done: done.filter(v => admin || !v.hidden), waiting: done.filter(v => v.hidden).map(({ year, votes }) => ({ year, votes })) });
   } catch (e) {
     console.error(e);
