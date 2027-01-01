@@ -4,18 +4,21 @@
 import { askOsu } from './_session.js';
 import { text } from './_events.js';
 import { bountiesNow, payers } from '../site/events.js';
+import { goalKey } from '../site/mods.js';
 
 export const isBounty = b => ['bounty', 'wonbounty', 'openbounty', 'unbounty'].includes(b.do);
 
-async function mapOf(link) {
+// The stars in osu!catch with the mods the goal asks for
+const starsFor = async (map, goal) => Math.round((await askOsu(`beatmaps/${map}/attributes`, { ruleset: 'fruits', mods: goalKey(goal).match(/../g) ?? [] })).attributes.star_rating * 100) / 100;
+
+async function mapOf(link, goal) {
   const id = link.match(/^https:\/\/osu\.ppy\.sh\/(?:beatmapsets\/\d+#\w+\/|beatmaps\/|b\/)(\d+)/)?.[1];
   if (!id) return [400, 'Paste the link to one difficulty, like https://osu.ppy.sh/beatmapsets/…#fruits/…'];
   const m = await askOsu(`beatmaps/${id}`);
   if (!m) return [404, 'osu! doesn’t have that map.'];
   if (!['fruits', 'osu'].includes(m.mode)) return [400, 'That map can’t be played in osu!catch.'];
-  const s = m.beatmapset, sr = m.mode === 'fruits' ? m.difficulty_rating : (await askOsu(`beatmaps/${id}/attributes`, { ruleset: 'fruits' })).attributes.star_rating; // a convert has other stars in osu!catch
-  const when = s.ranked_date?.slice(0, 10);
-  return { map: m.id, set: s.id, artist: s.artist, title: s.title, diff: m.version, sr: Math.round(sr * 100) / 100, len: m.total_length, ...when && ([1, 2].includes(m.ranked) ? { ranked: when } : m.ranked === 4 ? { loved: when } : {}) };
+  const s = m.beatmapset, when = s.ranked_date?.slice(0, 10);
+  return { map: m.id, set: s.id, artist: s.artist, title: s.title, diff: m.version, sr: await starsFor(id, goal), len: m.total_length, ...when && ([1, 2].includes(m.ranked) ? { ranked: when } : m.ranked === 4 ? { loved: when } : {}) };
 }
 
 // 'A, B and C' -> [[id, name], …], or the reason it can't be done. "and" can be part of a name too, so osu! is asked about the whole of it first
@@ -61,7 +64,7 @@ export async function changeBounty(b, me, saved, player) {
   if (more.length > 1000) return [400, 'Keep the details under 1000 characters.'];
   const end = ends && new Date(ends);
   if (end && (Number.isNaN(+end) || end <= now && end.toISOString() !== old?.ends)) return [400, 'Pick a deadline that hasn’t passed.'];
-  const what = old ? event ? { title, about } : {} : event ? { title, about } : await mapOf(link);
+  const what = event ? { title, about } : !old ? await mapOf(link, goal) : goalKey(goal) === goalKey(old.goal) ? {} : { sr: await starsFor(old.map, goal) };
   if (Array.isArray(what)) return what;
   const before = old ? payers(old) : [];
   const paying = await everyone(by || me.name, who => { const same = before.find(x => x[1].toLowerCase() === who.toLowerCase()); return same ? { id: same[0], name: same[1] } : find(who); });
