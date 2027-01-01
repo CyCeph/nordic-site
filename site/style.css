@@ -317,7 +317,7 @@ tbody tr.me { background: var(--you); }
 .bounties .goal { grid-area: 1 / 2; overflow-wrap: anywhere; text-wrap: pretty; }
 .bounties .side { grid-area: 1 / 3 / -1 / 4; text-align: left; overflow-wrap: anywhere; }
 .bounties .map { grid-area: 2 / 2; }
-.bounties .map > :is(a, b) { font-size: .9375rem; font-weight: 600; }
+.bounties .map > :is(a, b) { color: var(--ink); font-size: .9375rem; font-weight: 600; }
 .bounties .piece { display: inline-block; } /* goes to the next line in one piece */
 .bounties .up { grid-area: 1 / 4 / -1 / 5; }
 .bounties .does { grid-area: 1 / 5; display: flex; margin: -.6rem -.75rem -1rem; } /* never makes the row taller, and the last icon ends on the line, not its button */
@@ -354,6 +354,12 @@ tbody tr.me { background: var(--you); }
 .bounty-form .fields { margin: 0; max-width: none; }
 .bounty-form .one label { grid-column: 1 / -1; }
 .bounty-form:has([value=map]:checked) .several, .bounty-form:has([value=maps]:checked) .one { display: none; }
+.over { position: relative; margin-top: 2rem; }
+.over > summary { list-style: none; width: fit-content; }
+.over > summary::-webkit-details-marker { display: none; }
+.over[open] > summary .caret { transform: rotate(225deg); margin-top: .2rem; }
+.over > .pick { position: absolute; top: 0; right: 0; }
+.over .pick > .menu { left: auto; right: 0; }
 /* the done ones step back, so they never pass for open */
 .bounties.done { --ink: var(--soft); }
 .bounties.done .side .pp { color: var(--ink); }

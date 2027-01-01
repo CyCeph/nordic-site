@@ -507,6 +507,14 @@ async function copyLink(b) {
 }
 const bountyRows = (list, tools) => `<ul class="list bounties${bountyOver(list[0]) ? ' done' : ''}${tools ? ' managed' : ''}">${list.map(b => bountyRow(b, tools)).join('')}</ul>`; // all open, or all done
 const openBounties = (most, tools) => { const open = bountiesNow(site.bounties).filter(b => !bountyOver(b)); return open.length ? bountyRows(open.slice(0, most), tools) : '<p class="empty">No open bounties right now.</p>'; };
+// The done ones, folded away as there will be more and more of them. Sorted in the address, which also opens them: /bounties?sort=hard
+const overAt = b => +new Date(b.won?.[3] ?? b.ends), upFor = b => overAt(b) - new Date(b.since);
+const DONE_SORTS = { new: ['Newest', (a, b) => overAt(b) - overAt(a)], hard: ['Highest stars', (a, b) => (b.sr ?? 0) - (a.sr ?? 0)], fast: ['Shortest time up', (a, b) => upFor(a) - upFor(b)], slow: ['Longest time up', (a, b) => upFor(b) - upFor(a)] };
+function doneBounties(q, tools) {
+  const done = bountiesNow(site.bounties).filter(b => bountyOver(b)), by = Object.hasOwn(DONE_SORTS, q.get('sort') ?? '') ? q.get('sort') : 'new';
+  return done.length ? `<details class="over"${q.has('sort') || view.opened.has('over') ? ' open' : ''}><summary class="btn">Done <span class="soft">${done.length}</span><span class="caret" aria-hidden="true"></span></summary>
+    ${done.length > 1 ? pick('Sort by', `<span class="opt">Sort by: </span>${DONE_SORTS[by][0]}`, Object.entries(DONE_SORTS).map(([k, [label]]) => `<a class="chip" href="/bounties?sort=${k}" aria-current="${k === by ? 'page' : 'false'}">${label}</a>`), by !== 'new') : ''}${bountyRows(done.sort(DONE_SORTS[by][1]), tools)}</details>` : '';
+}
 function howToClaim() {
   const [id, name] = bounties.by, host = `<a href="https://osu.ppy.sh/users/${id}">${name}</a>`;
   return `<details class="rest"><summary>How to claim one</summary><ul class="soft small"><li>Message ${host} as soon as you’ve done it.</li><li>A stream or a recording of your screen and keyboard helps, but you don’t need one.</li><li>Want to add to the bounties? Message ${host} too.</li></ul></details>`;
@@ -1329,10 +1337,10 @@ const pages = {
 
   // /bounties, where managers can change them, and /bounties/1 for one of them
   bounties: (q, id) => {
-    const all = bountiesNow(site.bounties), b = all.find(b => `${b.id}` === id), done = all.filter(b => bountyOver(b)), tools = runsBounties();
+    const all = bountiesNow(site.bounties), b = all.find(b => `${b.id}` === id), tools = runsBounties();
     if (b) return { title: `Bounty: ${b.title}`, html: `${head('Bounty', '', 2)}<div class="wrap"><a href="/bounties">All bounties</a>${bountyRows([b])}${bountyOver(b) ? '' : howToClaim()}</div>` };
     if (id) return site.late ? wait : missing('That bounty doesn’t exist.');
-    return { title: 'Bounties', html: `${head('Bounties', 'Win osu!supporter or money.', 2)}<div class="wrap"><section>${bountyBar()}${openBounties(undefined, tools)}${howToClaim()}${done.length ? `<h2 class="gap">Done</h2>${bountyRows(done, tools)}` : ''}</section></div>` };
+    return { title: 'Bounties', html: `${head('Bounties', 'Win osu!supporter or money.', 2)}<div class="wrap"><section>${bountyBar()}${openBounties(undefined, tools)}${howToClaim()}${doneBounties(q, tools)}</section></div>` };
   },
 
   feed: () => {
@@ -1749,6 +1757,7 @@ function choose(li) {
 }
 main.addEventListener('focusin', e => { if (e.target.dataset.list) { if (['players', 'rivals', 'voted', 'others'].includes(e.target.dataset.list) && loading('players')) { const box = e.target; need('players').then(() => { if (asking === box) openOptions(box); }); } e.target.setAttribute('role', 'combobox'); e.target.setAttribute('aria-expanded', 'false'); } });
 main.addEventListener('focusout', closeOptions);
+main.addEventListener('toggle', e => { if (e.target.matches('.over')) view.opened[e.target.open ? 'add' : 'delete']('over'); }, true); // stays open when the page is drawn again, and after Back
 main.addEventListener('click', e => { if (e.target.dataset.list && asking !== e.target) openOptions(e.target); });
 main.addEventListener('keydown', e => {
   if (!e.target.dataset.list || e.isComposing) return;
