@@ -35,7 +35,8 @@ const use = (id, x, y, w, more = '') => `<use href="#${id}" x="${x}" y="${y}" wi
 const leaf = (x, y, w, turn) => use('leaf', x, y, w, ` transform="rotate(${turn} ${x + w / 2} ${y + w * .24})"`);
 const drawn = (symbols, w, h, leaves, plants, back) => svg(w, h, `<defs>${['leaf', ...new Set(plants.map(p => p[0]))].map(id => symbols[id].replaceAll('var(--band)', back)).join('')}</defs><g fill="#2f7a4f">${leaves.map(l => leaf(...l)).join('')}</g>${plants.map(p => use(...p)).join('')}`);
 const SIDE = [[60, 36, 112], [176, 134, 140], [58, 290, 124], [190, 446, 130], [60, 546, 112]], MIX = ['SE', 'NO', 'FI', 'DK', 'IS'];
-const side = (symbols, back, of) => pic(drawn(symbols, 330, 630, [[178, 22, 140, -22], [40, 196, 116, 24], [200, 336, 150, -26], [42, 478, 120, 20]], SIDE.map((at, i) => [of ?? MIX[i], ...at]), back), 330, 630, { position: 'absolute', right: 0, top: 0 });
+// narrow: without the ones further in, for a wider list
+const side = (symbols, back, of, narrow) => pic(drawn(symbols, 330, 630, [[178, 22, 140, -22], [40, 196, 116, 24], [200, 336, 150, -26], [42, 478, 120, 20]].filter(l => !narrow || l[0] > 170), SIDE.map((at, i) => [of ?? MIX[i], ...at]).filter(p => !narrow || p[1] > 170 || p[2] < 50), back), 330, 630, { position: 'absolute', right: 0, top: 0 });
 const corner = (symbols, of) => pic(drawn(symbols, 420, 360, [[80, 30, 190, 20], [230, 190, 220, -24], [20, 215, 150, -20]], [[of, 230, 10, 190], [of, 100, 110, 140], [of, 310, 260, 100]], BAND), 420, 360, { position: 'absolute', right: 0, top: 0 });
 const heart = (symbols, size) => pic(svg(20, 20, symbols.heart.replace(/<\/?symbol[^>]*>/g, '')), size, size, { marginLeft: size * .3 });
 const star = (symbols, size, colour) => pic(svg(16, 16, symbols.star.replace(/<\/?symbol[^>]*>/g, '').replaceAll('currentColor', colour)), size, size, { marginRight: size * .2 });
@@ -63,14 +64,15 @@ export async function draw(card) {
   const page = { width: 1200, height: 630, position: 'relative', flexDirection: 'column', background: BAND, color: INK, fontFamily: 'Schibsted', lineHeight: 1.15 };
 
   const KINDS = {
-    list: () => box({ ...page, padding: '48px 64px' }, side(symbols, BAND, card.plant), head(card.title, card.sub, 830),
-      box({ flexDirection: 'column', background: '#fff', borderRadius: 20, marginTop: 22, width: 820, color: DARK },
-        card.rows.map((r, i) => box({ alignItems: 'center', height: r.ids ? 122 : 78, padding: '0 28px', fontSize: r.ids?.length > 1 ? 34 : 40, borderTop: i ? `2px solid ${LINE}` : 'none' },
-          'set' in r ? covers.get(r.set) ? pic(covers.get(r.set), 104, 54, { borderRadius: 10, marginRight: 22 }) : box({ width: 104, height: 54, borderRadius: 10, marginRight: 22, background: LINE, flexShrink: 0 }) : box({ width: 50, fontWeight: 800, color: SOFT }, `${i + 1}`),
+    list: () => box({ ...page, padding: '48px 64px' }, side(symbols, BAND, card.plant, card.wide), head(card.title, card.sub, 830),
+      box({ flexDirection: 'column', background: '#fff', borderRadius: 20, marginTop: 22, width: card.wide ? 970 : 820, color: DARK },
+        card.rows.map((r, i) => box({ alignItems: 'center', height: r.ids ? 122 : card.rows.length > 5 ? 65 : 78, padding: '0 28px', fontSize: r.ids?.length > 1 ? 34 : card.wide ? 36 : 40, borderTop: i ? `2px solid ${LINE}` : 'none' },
+          'set' in r ? covers.get(r.set) ? pic(covers.get(r.set), 104, card.rows.length > 5 ? 49 : 54, { borderRadius: 10, marginRight: 22 }) : box({ width: 104, height: card.rows.length > 5 ? 49 : 54, borderRadius: 10, marginRight: 22, background: LINE, flexShrink: 0 }) : box({ width: 50, fontWeight: 800, color: SOFT }, `${i + 1}`),
           box({ alignItems: 'center', flex: 1, minWidth: 0, opacity: r.faded ? .5 : 1 },
             (r.ids ?? (r.id ? [r.id] : [])).map(id => avatar(id, 58, '50%', { marginRight: r.ids ? 10 : 20 })),
             r.country && flagPic(r.country, 34, { marginRight: 20, borderRadius: 5 }),
             box({ display: 'block', fontWeight: 600, flexShrink: 1, minWidth: 0, ...r.ids ? { marginLeft: 10, lineClamp: 2 } : cut }, plain(r.name)),
+            r.asks && box({ fontWeight: 800, marginLeft: 14, flexShrink: 0, whiteSpace: 'nowrap' }, r.asks),
             r.heart && heart(symbols, 32)),
           r.value && box({ alignItems: 'baseline', marginLeft: 20, flexShrink: 0, whiteSpace: 'nowrap', opacity: r.faded ? .5 : 1 }, box({ fontWeight: 800, color: GREEN }, r.value), r.unit && box({ fontSize: 28, color: SOFT, marginLeft: 10 }, r.unit)))))),
 

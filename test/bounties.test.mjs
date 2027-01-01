@@ -6,7 +6,7 @@ import site from '../api/site.js';
 import { about } from '../api/_about.js';
 import { seal } from '../api/_session.js';
 import { bounties, bountiesNow, bountyOver, payers } from '../site/events.js';
-import { goalKey } from '../site/mods.js';
+import { goalKey, goalShort } from '../site/mods.js';
 import { turso } from './turso.mjs';
 
 const listen = s => new Promise(r => s.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${s.address().port}`)));
@@ -84,6 +84,7 @@ test('a bounty gets its map from osu!, and is newest first', async () => {
 
 test('the stars are with the mods the goal asks for, also after the goal changes', async () => {
   assert.deepEqual(['First FC with HDHR', 'First FC with DT, HDDT or NFDT', 'First FC with EZNC', 'First pass with HR, without HT or NF', 'First FC with NM', 'FC with less than 90% accuracy, with NM, HD or HR', 'First FC, without HT or EZ', 'First FC'].map(goalKey), ['HR', 'DT', 'EZDT', 'HR', '', '', '', '']);
+  assert.deepEqual(['First FC with HDHR', 'First FC with DT, HDDT or NFDT', 'First FC with EZNC', 'First FC with NM', 'First FC with HR and 100% accuracy', 'First FC, without HT or EZ', 'First FC', 'First SS with NM', 'First SS with HDHR', 'First SS, without HT or EZ'].map(goalShort), ['+HDHR', '+DT/HDDT/NFDT', '+EZNC', 'NM', '+HR', '', '', 'SS NM', 'SS +HDHR', 'SS']); // in the list's picture
   await post(11, one);
   const [{ id }] = await now(), sr = async goal => { assert.equal((await post(11, { ...one, id, goal })).status, 200); return (await now())[0].sr; };
   assert.deepEqual([await sr('First FC with HDDT'), await sr('First FC'), await sr('First FC with HDHR')], [8.5, 5.31, 7.13]);

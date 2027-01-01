@@ -8,7 +8,10 @@ export function starKey(mods) {
 
 // The mods in a bounty's goal after "with" or "without", one list for each choice: "First FC with DT or HDDT" -> [['DT'], ['HD', 'DT']]
 export const split = mods => (mods.match(/[A-Z]{2}/g) ?? []).map(m => SAME[m] ?? m);
-export const named = (goal, word) => (goal.match(new RegExp(`\\b${word} ((?:(?:[A-Z]{2})+\\b(?:, | or | and )?)+)`))?.[1].match(/[A-Z]+/g) ?? []).map(split);
+const written = (goal, word) => goal.match(new RegExp(`\\b${word} ((?:(?:[A-Z]{2})+\\b(?:, | or | and )?)+)`))?.[1].match(/[A-Z]+/g) ?? [];
+export const named = (goal, word) => written(goal, word).map(split);
+// What a goal asks for on top of an FC, in short for next to a map's title: 'First FC with DT or HDDT' -> '+DT/HDDT', 'First SS with NM' -> 'SS NM'
+export const goalShort = goal => { const sets = written(goal, 'with'); return [/^(first )?SS\b/i.test(goal) && 'SS', sets.length && `${sets[0] === 'NM' ? '' : '+'}${sets.join('/')}`].filter(Boolean).join(' '); };
 // The star rating a goal is played at, named like above. '' (no mods) when its choices have different ratings, like "with NM or HR"
 export function goalKey(goal) {
   const keys = new Set(named(goal, 'with').map(set => starKey(set.join(''))));
