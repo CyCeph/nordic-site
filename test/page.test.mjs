@@ -118,6 +118,9 @@ test('a map gets everyone’s plays on it, and Best play the highest of each pla
   const [, { plays: top }] = await get('/embed/best.json');
   assert.equal(top.length, new Set(all.map(s => s[0])).size);
   for (const [uid, map, pp, , title] of top.slice(0, 50)) { assert.equal(pp, Math.max(...all.filter(s => s[0] === uid).map(s => s[2]))); assert.equal(title, (best.maps[map] ?? plays.maps[map]).title); }
+  // Countries counts the clears since the dump the way Challenges does, from every top play
+  const [, fresh] = await get('/embed/cleared.json'), land = new Map([...data('players').players.map(p => [p[0], p[2]]), ...data('nordic').players.map(p => [p.id, p.country])]);
+  for (const m of data('completion').left) assert.deepEqual(new Set(fresh[m.map]), new Set(best.scores.filter(s => s[1] === m.map && !s[6].includes('NF')).map(s => land.get(s[0])).filter(Boolean)), `${m.map}`);
   for (const none of ['/embed/map/x.json', '/embed/player/x.json', '/embed/map/__proto__.json', '/embed/plays.json']) assert.equal((await get(none))[0], 404, none);
 });
 test('Events has no other pages than its own, and the sitemap only lists what is there', async () => {

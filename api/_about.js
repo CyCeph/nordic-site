@@ -38,6 +38,13 @@ export async function bestPlays() {
   for (const s of files.flatMap(f => f.scores)) if (!(top.get(s[0])?.[2] >= s[2])) top.set(s[0], s);
   return { plays: [...top.values()].map(([uid, map, pp, , , , mods]) => [uid, map, pp, mods, files.map(f => f.maps[map]).find(Boolean).title]) };
 }
+// The maps still left in the monthly dump that someone has a top play on without NoFail, and from which countries: { map id: [countries] }. The same rule as clearedBy in site/app.js
+export async function newClears() {
+  const [{ left }, { scores }, { players }, all] = await Promise.all(['completion', 'best', 'nordic', 'players'].map(load));
+  const open = new Set(left.map(m => m.map)), from = new Map([...all.players.map(p => [p[0], p[2]]), ...players.map(p => [p.id, p.country])]), out = {};
+  for (const [uid, map, , , , , mods] of scores) if (open.has(map) && !mods.includes('NF') && from.get(uid) && !out[map]?.includes(from.get(uid))) (out[map] ??= []).push(from.get(uid));
+  return out;
+}
 const saved = async () => (await Promise.all([load('best'), load('plays')])).flatMap(f => f.scores); // [player, map, pp, …]
 const face = p => ({ id: p.id, name: p.name, ...p.country && { country: p.country }, ...p.inactive && { faded: true }, ...Object.hasOwn(remembered, p.id) && { heart: true } });
 
