@@ -36,8 +36,8 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.5 Schib
 :focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
 .top { --ring: #e08a12; } /* the top bar is dark in both themes */
 main { flex: 1; padding-bottom: 5rem; }
-main:focus, h1:focus, #top-plays:focus, #to-try:focus, #help:focus, #conv-left:focus, #bounties:focus, #voted:focus, #how:focus, #round-title:focus, #poll-said:focus { outline: none; }
-#help, #conv-left, #bounties, #top-plays, #to-try { scroll-margin-top: 1rem; }
+main:focus, h1:focus, #top-plays:focus, #to-try:focus, #help:focus, #conv-left:focus, #bounties:focus, #done:focus, #voted:focus, #how:focus, #round-title:focus, #poll-said:focus { outline: none; }
+#help, #conv-left, #bounties, #done, #top-plays, #to-try { scroll-margin-top: 1rem; }
 .wrap { width: min(1040px, 100% - 2rem); margin-inline: auto; }
 a { color: var(--action); text-underline-offset: .2em; text-decoration-thickness: 1px; }
 a:hover { text-decoration-thickness: 2px; }
@@ -309,8 +309,8 @@ tbody tr.me { background: var(--you); }
 /* Bounties: the map, what to do on it and what you get for it, then the timer, as high as the two small lines beside it */
 .list.bounties > li { display: grid; grid-template: auto auto 1fr / auto minmax(0, 1.5fr) minmax(13.75rem, 1fr) 12rem auto; gap: 0 1rem; align-items: start; }
 .bounties .cover { grid-row: 1 / -1; align-self: center; }
-.bounties span.cover { display: grid; place-items: center; color: var(--soft); }
-.bounties .cover svg { width: 1.25rem; height: 1.25rem; }
+span.cover:has(svg) { display: grid; place-items: center; color: var(--soft); }
+.cover svg { width: 1.25rem; height: 1.25rem; }
 .bounties .map { grid-area: 1 / 2 / -1; }
 .bounties :is(.goal, .pp), .bounties .map > :is(a, b) { color: var(--ink); font-size: 1.125rem; font-weight: 750; line-height: 1.35; overflow-wrap: anywhere; }
 .bounties .map > :is(a, b) { display: block; width: fit-content; text-wrap: pretty; }
@@ -421,14 +421,16 @@ main p.soft.small, .next > p { max-width: 65ch; }
 .main-col > section:first-child h2 { margin-top: .25rem; }
 /* side by side: the first heading is level with the osu! button, and what's under it with the Compare box */
 @media (min-width: 861px) {
-  .main-col > section:first-child > h2 { display: flex; align-items: center; min-height: 2.75rem; margin: 0; }
-  .main-col > section:first-child > h2 + * { margin-top: .5rem; }
+  .main-col > section:first-child > .heading { align-items: center; min-height: 2.75rem; }
+  .main-col > section:first-child h2 { margin: 0; }
+  .main-col > section:first-child > .heading + * { margin-top: .5rem; }
   .actions + .facts { margin-top: .25rem; }
 }
-@media (max-width: 860px) { .two { grid-template-columns: minmax(0, 1fr); gap: 2.5rem; padding-top: 1.75rem; } .side-col { position: static; } }
+@media (max-width: 860px) { .main-col .heading .btn { display: none; } .two { grid-template-columns: minmax(0, 1fr); gap: 2.5rem; padding-top: 1.75rem; } .side-col { position: static; } }
 @media (min-width: 761px) { .played th:nth-child(2) { width: 34%; } } /* a map's page: the two lists' scores start on the same line */
 .jump { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-bottom: .5rem; } /* phones: past the facts and playstyle, straight to the maps */
-@media (min-width: 861px) { .jump { display: none; } }
+.jump.always { grid-template-columns: auto auto; margin-bottom: 0; } .jump + section { margin-top: 1.75rem; }
+@media (min-width: 861px) { .jump { display: none; } .jump.always { display: flex; } }
 .facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem .75rem; padding: 1rem 0; margin: 0; border-block: 1px solid var(--line); }
 .facts div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
 .facts dt { font-size: .875rem; color: var(--soft); }
@@ -603,11 +605,12 @@ footer p { flex: 1 1 24rem; }
   .lineups > li { grid-template-columns: 1fr; }
   .names { grid-column: 1; }
   .cover { width: 3rem; }
+  #next .side { max-width: 6rem; } /* leaves the room to the title */
   .diffs { padding-left: 0; }
   .list > li { gap: .75rem; padding-inline: .75rem; }
 }
 @media (max-width: 370px) { th.r { white-space: normal; } } /* “Global #1s” on two lines where the names need the room */
-@media (max-width: 350px) { th, td { padding-inline: .35rem; } .tools + .you { padding-inline: calc(.35rem - 1px); } .pos { width: 2rem; } .top .wrap { column-gap: .5rem; } .account { gap: 0; } nav { --side: .1rem; } }
+@media (max-width: 350px) { .jump.always .btn { padding-inline: .5rem; } th, td { padding-inline: .35rem; } .tools + .you { padding-inline: calc(.35rem - 1px); } .pos { width: 2rem; } .top .wrap { column-gap: .5rem; } .account { gap: 0; } nav { --side: .1rem; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 /* the Nordic map on the home page */
@@ -1047,15 +1050,14 @@ input[type=checkbox]:checked::before { visibility: visible; }
 @media (min-width: 761px) { .phone { display: none; } .weekly .map > * { white-space: normal; overflow-wrap: anywhere; } }
 /* phones: the text on top of the picture, always light on dark, and the newest top play as a line under All Nordics */
 @media (max-width: 760px) {
-  .marks > li:nth-child(n+4) { display: none; } .marks > li:nth-child(3) { border-bottom: 0; } .marks + .more { width: fit-content; } /* the Feed starts with three milestones, so the newest plays aren't a screen down */
   .newest { display: none; }
   .weekly ul { grid-template-columns: minmax(0, 1fr); gap: .6rem; }
-  .weekly li { height: 6.5rem; background: #10201c; }
-  .weekly .map { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; background: linear-gradient(0deg, #0b1714f2 30%, #0b1714a6 65%, #0b171433); }
-  .weekly .map :is(a, p, b, .stars) { color: #fff; }
+  .weekly:not(.brief) li { height: 6.5rem; background: #10201c; }
+  .weekly:not(.brief) .map { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; background: linear-gradient(0deg, #0b1714f2 30%, #0b1714a6 65%, #0b171433); }
+  .weekly:not(.brief) .map :is(a, p, b, .stars) { color: #fff; }
 }
 
-/* On a computer: map, country and newest top plays side by side, with the maps below */
+/* On a computer: a big map, the country and newest top plays beside it, and the week's maps and bounties below */
 @media (min-width: 1000px) {
   main:has(.home) { padding-bottom: 1.5rem; }
   main:has(.home) + footer { padding: .4rem 0; }
@@ -1071,8 +1073,6 @@ input[type=checkbox]:checked::before { visibility: visible; }
   .home .card .links { margin-top: auto; }
   .band + .home > section:nth-child(n) { margin-top: 1.25rem; }
   .home .atlas { flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: stretch; margin: .75rem 0 0; }
-  .home .atlas .hit:not(rect) { stroke-width: 66; } /* the map is smaller here, so the same room around it to click */
-  .home .atlas text { font-size: 24px; }
   .home .atlas .chips { display: grid; grid-template-columns: repeat(3, auto); gap: .35rem; flex: none; margin: 0; padding-top: .5rem; } /* the same size and place for every country, however tall its card is */
   .home .atlas .chip { min-height: 2.25rem; padding: .2rem .1rem; gap: .25rem; font-size: clamp(.8125rem, .4rem + .6vw, .875rem); white-space: nowrap; }
   .home .card { padding: 1rem; }
@@ -1085,9 +1085,10 @@ input[type=checkbox]:checked::before { visibility: visible; }
   .newest .map p, .newest .side { font-size: .8125rem; }
   .newest .side .pp { font-size: .9375rem; }
   .weekly { grid-column: 1 / -1; }
+  .band + .home > .weekly:nth-child(n) { margin-top: 2rem; }
 }
-/* large monitors: a big map, with the country and newest top plays stacked beside it */
-@media (min-width: 1000px) and (min-height: 1290px) {
+/* the map takes two of the three columns, with the country and newest top plays stacked in the third */
+@media (min-width: 1000px) {
   .home { grid-template-rows: auto auto 1fr; gap: 0 1rem; }
   .home > section:first-child:not(.weekly), .home #atlas, .home .atlas { display: contents; }
   .home > section:first-child > h2 { grid-area: 1 / 1 / 2 / 3; margin-top: 1.5rem; }
@@ -1096,6 +1097,7 @@ input[type=checkbox]:checked::before { visibility: visible; }
   .home .atlas > .card { grid-area: 1 / 3 / 3 / 4; margin-top: 1.5rem; }
   .home > .newest { grid-area: 3 / 3; }
   .home .newest .list > li { padding-block: .2rem; } /* the rows share the room that's left, so a taller card takes it from them and the page keeps its height */
+  .home:has(.atlas a[aria-current]) .newest li:nth-child(5) { display: none; } .home:has(.atlas a[aria-current]) .newest li:nth-child(4) { border-bottom: 0; } /* one country's card is taller than All Nordics */
   .home .card { padding-block: .75rem; }
   .home .card h4 { margin-top: .5rem; }
   .home .card .small { margin-block: .35rem; }
@@ -1127,11 +1129,10 @@ input[type=checkbox]:checked::before { visibility: visible; }
   .pitch { max-width: 24.5rem; }
   .pitch h1 { font-size: 2.625rem; }
 }
-/* tighter where the page would only just miss fitting: laptops and 1080p, and the big map on a 1440p monitor */
+/* tighter on laptops, 1080p and 1440p monitors, so more of the map is on the first screen */
 @media (min-width: 1000px) and (max-height: 1125px), (min-width: 1000px) and (min-height: 1290px) and (max-height: 1405px) {
   .tall .wrap { min-height: 10rem; padding-block: .5rem; }
   .band + .home > section:nth-child(n) { margin-top: .875rem; }
-  main:has(.home) { padding-bottom: .25rem; }
   .weekly li > img { height: 5.25rem; }
   .tall:not(:has(.sign)) .print { width: 28.125rem; } /* as wide as it is at 10rem high, so no fruit is cut off */
   .home h2 { font-size: 1.2rem; }
@@ -1144,8 +1145,6 @@ input[type=checkbox]:checked::before { visibility: visible; }
 }
 @media (min-width: 1000px) and (max-height: 1125px) {
   .weekly li > img { height: 4.5rem; } /* what it gives up, the heading at the top gets */
-  .home .atlas svg { width: auto; max-width: 100%; height: 13.5rem; }
-  .home .atlas text { font-size: 28px; }
 }
 /* the banner on smaller screens: fewer plants, so they stay clear of the title */
 @media (max-width: 999px) {

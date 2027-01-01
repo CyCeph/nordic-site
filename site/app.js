@@ -287,7 +287,7 @@ async function showNextUp(me) {
     }
     return [...found.values()].map(({ map, m, pps }) => ({ map, m, set: m.set, count: pps.length, pp: pps.sort((a, b) => a - b)[pps.length >> 1], near: players !== nearest })).filter(ok).sort(order);
   };
-  const row = x => `<li>${cover(x.m)}${mapText(x.map, x.m, `${x.m.mods ? `, +${x.m.mods}` : ''}, ${clock(x.m.len)}${arText(x.m.ar)}`)}<div class="side"><span class="pp"><span class="opt">about </span>${n(x.pp)} pp</span>${x.near ? `${x.count} nearby` : plural(x.count, 'player')}</div></li>`;
+  const row = x => `<li>${cover(x.m)}${mapText(x.map, x.m, `${x.m.mods ? `, +${x.m.mods}` : ''}, ${clock(x.m.len)}${arText(x.m.ar)}`)}<div class="side"><span class="pp">~${n(x.pp)} pp</span>${plural(x.count, 'player')}${x.near ? ` near ${own ? 'your' : 'their'} pp` : ''}</div></li>`;
   const best = [], songs = new Set(), turn = el.turn = {};
   // Up to 7 that would give pp, one difficulty per song. Already passed is fine here: a better score still counts
   for (const x of [...from(near.slice(0, 12), x => x.pp >= nth(50), byCount), ...from(near, x => x.pp >= nth(100), byCount)]) if (best.length < 7 && !songs.has(x.set)) { songs.add(x.set); best.push(x); }
@@ -549,6 +549,12 @@ function weeklyCards() {
     const m = week.maps[map], [s] = passesOn(week, map);
     return `<li><img src="https://assets.ppy.sh/beatmaps/${m.set}/covers/card.jpg" alt=""><div class="map"><a href="/map/${map}">${esc(m.title)}</a><p>${stars(m)} ${s ? `<img src="https://a.ppy.sh/${s.uid}" alt="" width="20" height="20"><b>${esc(byId.get(s.uid).name)}</b> leads, ${n(s.pp)} pp` : over ? 'No passes yet' : 'No passes yet, be the first'}</p></div></li>`;
   }).join('')}</ul></section>`;
+}
+
+// The newest bounties, small and without pictures, so the map stays the main thing. Drawn again when the ones from /api/site are in (applySite)
+function bountyCards() {
+  const list = openNow(site.bounties).filter(b => b.map).slice(0, 3);
+  return `<section class="weekly brief" id="new-bounties"${list.length ? '' : ' hidden'}><div class="heading"><h2>Newest bounties</h2><a href="/bounties">All bounties</a></div><ul>${list.map(b => `<li><div class="map"><a href="/bounties/${b.id}" aria-label="${esc(`${b.goal}, ${b.title}`)}">${esc(b.title)}</a><p><b>${esc(b.prize)}</b>${b.also ? ` ${esc(b.also)}` : ''} · ${esc(b.goal)}</p></div></li>`).join('')}</ul></section>`;
 }
 
 // ---------- every ranked map, together (data/completion.json: tools/completion.mjs)
@@ -1230,6 +1236,8 @@ function applySite(s) {
   site = { feedOff: [], signups: {}, bounties: {}, bountyManagers: [], ...s };
   const coming = document.getElementById('coming');
   if (coming) coming.innerHTML = comingUp();
+  const cards = document.getElementById('new-bounties');
+  if (cards) { const refocus = holdFocus(); cards.outerHTML = bountyCards(); refocus(); }
   for (const [key, w] of Object.entries(weekly.weeks)) for (const p of w.picks) {
     const swap = s.weeks[key]?.[p.level];
     p.auto ??= p.map;
@@ -1284,7 +1292,7 @@ const pages = {
         </div></div></div>
         <div class="wrap home"><section><h2>The Nordics on a map</h2><div id="atlas"><p class="soft">Loading the map…</p></div><p class="sr" id="atlas-said" role="status"></p></section>
         <section class="newest"><div class="heading"><h2>Newest top plays</h2><a href="/feed">Feed</a></div><div id="newest"></div></section>
-        ${weeklyCards()}</div>`,
+        ${weeklyCards()}${bountyCards()}</div>`,
       after: () => { showAtlas(); showNewest(); },
     };
   },
@@ -1352,7 +1360,7 @@ const pages = {
     };
     return {
       title: 'Challenges',
-      html: `${head('Challenges', '', 2)}<div class="wrap">
+      html: `${head('Challenges', '', 2)}<div class="wrap"><div class="jump always" role="group" aria-label="Go to"><button class="btn" type="button" data-go="bounties">Bounties</button><button class="btn" type="button" data-go="done">Clearing every map</button></div>
         <section><h2>Maps of week ${+key.slice(6)} <span class="soft">· ${weekSpan(key)}</span></h2><p>${weekOver(key) ? 'This week is over. New maps come with the next update.' : `Most pp wins. New maps on ${longDay(nextMonday(key))}.`}</p><div class="week">${week.picks.map(card).join('')}</div><p class="soft small gap">Last checked ${stampToday(data.updated)}. New passes can take up to a day.</p>
         <details class="rest"><summary>Which passes count</summary><ul class="soft small"><li>Set this week, without NoFail. It’s fine if you’ve passed the map before.</li><li>By the top 25 in each country, and Nordic players who ${session.ready && !session.user ? '<a href="/api/login">sign in here</a>' : 'sign in here'}.</li><li>If it’s a tie, whoever got it first wins.</li></ul></details></section>
         ${pastWeeks(key)}
@@ -1399,19 +1407,24 @@ const pages = {
       }
     }
     if ((all || show === 'ranked') && !pp && country === 'all' && !off.includes('ranked')) list.push(...(data.ranked ?? []).map(r => ({ ...r, date: new Date(r.date), ranked: true })).filter(r => r.date > since));
+    // Days and times in the visitor's own time zone
+    const day = d => d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', ...d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' } });
+    const GOT = { pp: v => `crossed ${n(v)} pp`, global_rank: v => `broke into the global top ${n(v)}`, country_rank: v => `broke into the top ${n(v)} of their country` };
+    const allMarks = off.includes('milestones') || pp || !(all || show === 'milestones') ? [] : (live.milestones ?? []).filter(r => here(r.country) && GOT[r.kind] && new Date(r.reached_at) > since);
+    // Under Everything they stand among the plays of their day: one row per player a day, with the furthest they got of each kind
+    if (all) for (const g of groupBy(allMarks, r => `${r.user_id}:${day(new Date(r.reached_at))}`).values()) {
+      const best = Object.keys(GOT).map(k => g.filter(r => r.kind === k).sort((a, b) => k === 'pp' ? b.value - a.value : a.value - b.value)[0]).filter(Boolean);
+      list.push({ marks: best, date: new Date(Math.max(...g.map(r => new Date(r.reached_at)))) });
+    }
     list.sort((a, b) => b.date - a.date);
     // Past year: the last 12 months as boxes, and one month's events at a time, the newest month with any first
     const monthOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, today = new Date();
     const months = span === 'year' ? Array.from({ length: 12 }, (_, i) => monthOf(new Date(today.getFullYear(), today.getMonth() - i, 1))) : [];
-    const GOT = { pp: v => `crossed ${n(v)} pp`, global_rank: v => `broke into the global top ${n(v)}`, country_rank: v => `broke into the top ${n(v)} of their country` };
-    const allMarks = off.includes('milestones') || pp || !(all || show === 'milestones') ? [] : (live.milestones ?? []).filter(r => here(r.country) && GOT[r.kind] && new Date(r.reached_at) > since);
     const counts = {};
-    for (const d of [...list.map(s => s.date), ...allMarks.map(r => new Date(r.reached_at))]) { const k = monthOf(d); counts[k] = (counts[k] ?? 0) + 1; }
+    for (const d of [...list.map(s => s.date), ...(all ? [] : allMarks).map(r => new Date(r.reached_at))]) { const k = monthOf(d); counts[k] = (counts[k] ?? 0) + 1; }
     const month = months.includes(asked) && counts[asked] ? asked : null; // no month open until one is picked
     if (months.length) list = month ? list.filter(s => monthOf(s.date) === month) : [];
     const days = new Map();
-    // Days and times in the visitor's own time zone
-    const day = d => d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', ...d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' } });
     const time = d => `<time datetime="${d.toISOString()}">${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</time>`;
     for (const s of list.slice(0, size)) { const d = day(s.date); days.set(d, [...(days.get(d) ?? []), s]); }
     // Players and maps we don't hold link to osu! instead of a page here
@@ -1427,8 +1440,10 @@ const pages = {
     // The arrow (or a click anywhere on the row) shows the set's difficulties; until a refresh has saved those, there's no arrow
     const diffs = r => { const open = view.opened.has(`set:${r.set}`); return `<button class="fold" type="button" data-diffs="${+r.set}" aria-expanded="${open}" aria-label="Difficulties of ${esc(r.title)}"><span class="caret" aria-hidden="true"></span></button><div class="diffs"${open ? '' : ' hidden'}><ul>${r.maps.map(([id, name, sr, pp]) => `<li><a href="${osuMap(r.set, id)}">${esc(name)}</a>${stars({ sr })}<b>${pp == null ? '–' : `${n(pp)} pp`}</b></li>`).join('')}</ul><p class="soft small">pp for a perfect play without mods.</p></div>`; };
     const stat = r => `<li${r.maps ? ' class="folds"' : ''}>${cover(r)}<div class="map"><b>Newly ranked:</b> <a href="https://osu.ppy.sh/beatmapsets/${+r.set}#fruits">${esc(r.artist)} – ${esc(r.title)}</a><p>${stars({ sr: r.sr[0] })}${r.sr.length > 1 ? ` to ${stars({ sr: r.sr.at(-1) })}` : ''}, ${plural(r.sr.length, 'difficulty', 'difficulties')}, mapped by ${esc(r.mapper)}</p></div>${r.maps ? diffs(r) : ''}</li>`;
-    const marks = months.length && !month ? [] : allMarks.filter(r => !month || monthOf(new Date(r.reached_at)) === month).slice(0, all && !month ? 8 : 200);
-    const mark = r => `<li data-key="${r.user_id}:${r.kind}:${r.value}:${+new Date(r.reached_at)}" data-mark><div class="map">${who(byId.get(r.user_id) ?? { id: r.user_id, name: r.username, away: true })} ${GOT[r.kind](r.value)}</div><div class="side">${localDay(new Date(r.reached_at))} ${time(new Date(r.reached_at))}</div></li>`;
+    const marks = all || months.length && !month ? [] : allMarks.filter(r => !month || monthOf(new Date(r.reached_at)) === month).slice(0, 200);
+    const marker = r => who(byId.get(r.user_id) ?? { id: r.user_id, name: r.username, away: true });
+    const reached = s => `<li data-key="${s.marks[0].user_id}:marks:${+s.date}" data-mark><span class="cover"><svg aria-hidden="true"><use href="#star"/></svg></span><div class="map">${marker(s.marks[0])} ${andList(s.marks.map(r => GOT[r.kind](r.value)))}</div><div class="side">${time(s.date)}</div></li>`;
+    const mark = r => `<li data-key="${r.user_id}:${r.kind}:${r.value}:${+new Date(r.reached_at)}" data-mark><div class="map">${marker(r)} ${GOT[r.kind](r.value)}</div><div class="side">${localDay(new Date(r.reached_at))} ${time(new Date(r.reached_at))}</div></li>`;
     const link = (label, change, on) => `<a class="chip" href="/feed?${feedQuery({ show, pp, span, month, country, ...change }) || 'show=all'}" aria-current="${on ? 'page' : 'false'}">${label}</a>`;
     const monthName = k => { const d = new Date(+k.slice(0, 4), +k.slice(5) - 1, 1); return [d.toLocaleDateString('en-GB', { month: 'long' }), d.getFullYear() !== today.getFullYear() && d.getFullYear()]; };
     // One row per month with an arrow; the open month's events go right under its row
@@ -1453,8 +1468,8 @@ const pages = {
         ${failed && (some || months.length) ? '<p class="soft partly" role="status">Some of the Feed didn’t load. Refresh the page to try again.</p>' : ''}
         ${months.length ? `<div role="group" aria-label="Months"><ul class="mlist">${months.map(k => monthRow(k, k === month ? body() : "")).join('')}</ul></div>` : body()}</div>`,
     };
-    function body() { return `${marks.length ? `<section><h2>Milestones</h2><ul class="list${show === 'all' ? ' marks' : ''}">${marks.map(mark).join('')}</ul>${show === 'all' && marks.length > 3 ? `<a class="btn more phone" href="/feed?${feedQuery({ show: 'milestones', span, month, country })}">Show all milestones</a>` : ''}</section>` : ''}
-        ${list.length ? [...days].map(([d, l]) => `<section><h2>${d}</h2><ul class="list">${l.map(s => s.ranked ? stat(s) : s.many ? group(s) : item(s)).join('')}</ul></section>`).join('') : marks.length ? '' : `<p class="empty">${busy ? 'Loading…' : failed ? 'The Feed didn’t load. Refresh the page to try again.' : `Nothing here${days30 ? ` in the ${SPANS[span][0].toLowerCase()}` : ' yet'}. Try another filter.`}</p>`}
+    function body() { return `${marks.length ? `<section><h2>Milestones</h2><ul class="list">${marks.map(mark).join('')}</ul></section>` : ''}
+        ${list.length ? [...days].map(([d, l]) => `<section><h2>${d}</h2><ul class="list">${l.map(s => s.marks ? reached(s) : s.ranked ? stat(s) : s.many ? group(s) : item(s)).join('')}</ul></section>`).join('') : marks.length ? '' : `<p class="empty">${busy ? 'Loading…' : failed ? 'The Feed didn’t load. Refresh the page to try again.' : `Nothing here${days30 ? ` in the ${SPANS[span][0].toLowerCase()}` : ' yet'}. Try another filter.`}</p>`}
         ${more(list.length, size, 'Show older')}`; }
   },
 
@@ -1512,7 +1527,7 @@ const pages = {
         <dl class="facts">${Object.entries(facts).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
         ${list.length >= ENOUGH ? playstyle(p, list) + whenSet(list) : ''}
       </aside><div class="main-col">
-        <section><h2 id="top-plays">Top plays</h2>${list.length ? `<ul class="list">${list.slice(0, size).map(s => `<li>${cover(data.maps[s.map])}${mapText(s.map, data.maps[s.map], `, ${scoreLine(s)}`, starsOf(s))}<div class="side"><span class="pp">${n(s.pp)} pp</span><span class="opt">${localDay(s.date)}</span></div></li>`).join('')}</ul>${more(list.length, size, 'Show more plays')}` : noPlays(p)}${listing(p)}</section>
+        <section><div class="heading"><h2 id="top-plays">Top plays</h2>${list.length >= ENOUGH ? '<button class="btn" type="button" data-go="to-try">Maps to try</button>' : ''}</div>${list.length ? `<ul class="list">${list.slice(0, size).map(s => `<li>${cover(data.maps[s.map])}${mapText(s.map, data.maps[s.map], `, ${scoreLine(s)}`, starsOf(s))}<div class="side"><span class="pp">${n(s.pp)} pp</span><span class="opt">${localDay(s.date)}</span></div></li>`).join('')}</ul>${more(list.length, size, 'Show more plays')}` : noPlays(p)}${listing(p)}</section>
         ${list.length >= ENOUGH ? `<section><h2 id="to-try">Maps to try</h2><div class="seg try" role="group" aria-label="Maps to try">${[['next', 'Next up'], ['farm', 'Farm picks']].map(([k, label]) => `<button class="chip" type="button" data-maps="${k}" aria-pressed="${view.maps === k}">${label}</button>`).join('')}</div>
           <div id="m-next"${view.maps === 'next' ? '' : ' hidden'}>${nextUp(p)}</div>
           <div id="m-farm"${view.maps === 'farm' ? '' : ' hidden'}><p>Often FC’d for how much pp they’re worth. Not all of them would give pp.</p><div id="farm-picks">${tryPicks(Object.keys(TRY))}</div><div id="farm" role="status"><p class="empty">Loading farm picks…</p></div></div></section>` : ''}
@@ -1831,9 +1846,9 @@ function slideIn() {
   const next = document.createElement('template');
   next.innerHTML = pages.feed().html;
   const added = [...next.content.querySelectorAll('li[data-key]')].filter(li => !old.has(li.dataset.key));
-  // A row is news when it's later than everything its list had; scores and milestones are two lists
+  // A row is news when it's later than every row of its kind: milestones come in later than scores
   const isMark = li => 'mark' in li.dataset, when = li => +li.dataset.key.split(':').at(-1), list = mark => [...old.values()].filter(li => isMark(li) === mark);
-  const had = new Map([true, false].map(mark => [mark, { newest: Math.max(0, ...list(mark).map(when)), top: list(mark)[0]?.getBoundingClientRect().top ?? 0 }]));
+  const had = new Map([true, false].map(mark => [mark, { newest: Math.max(0, ...list(mark).map(when)), top: rows()[0]?.getBoundingClientRect().top ?? 0 }]));
   const fresh = added.filter(li => when(li) > had.get(isMark(li)).newest);
   if (!added.length) return;
   // Keep the rows already there, what has focus, and the reader's place on the page

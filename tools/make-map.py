@@ -74,6 +74,6 @@ for c, box in INSETS.items():
     lat = sum(lat for r in rings[c] for _, lat in r) / sum(len(r) for r in rings[c])
     inset, _ = fit(rings[c], (box[0] + 8, box[1] + 8, box[2] - 16, box[3] - 46), (lon, lat), 0)  # the name goes under it
     insets[c] = {'box': box, 'd': path(inset, 0.6 if c == 'SJ' else 0.3, 0.6)}
-OUT.write_text(json.dumps({'viewBox': '0 0 790 580', 'shapes': shapes, 'spots': spots, 'insets': insets,
+OUT.write_text(json.dumps({'viewBox': '13 13 768 554', 'shapes': shapes, 'spots': spots, 'insets': insets,
                            'credit': 'Outlines: Natural Earth (public domain)'}, separators=(',', ':')), encoding='utf8')
 print(OUT, OUT.stat().st_size, 'bytes')
