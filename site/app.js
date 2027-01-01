@@ -1,6 +1,6 @@
 import { plain, starKey } from './mods.js';
 import { ENOUGH, traitsOf } from './traits.js';
-import { bounties, bountiesNow, bountyOver, byPp, countries as COUNTRY, cupSlug, cupStatus, firstYear, levelName, next, past, remembered, specialists, topLists, tournamentsPast } from './events.js';
+import { bounties, bountiesNow, bountyOver, byPp, countries as COUNTRY, cupSlug, cupStatus, firstYear, levelName, next, past, payers, remembered, specialists, topLists, tournamentsPast } from './events.js';
 import { cupNames, worldCups } from './world-cups.js';
 const lands = () => Object.keys(COUNTRY).filter(c => data.counts[c]); // the ones with players, for menus and lists
 const inCountry = c => (c === 'FO' ? 'the ' : '') + COUNTRY[c];
@@ -456,7 +456,7 @@ function clockFor(b) {
 function bountyRow(b, tools) {
   const age = [['Ranked', b.ranked], ['Loved', b.loved]].filter(([, d]) => d).map(([how, d]) => `${how} ${plural(Math.floor((Date.now() - new Date(d)) / 864e5), 'day')} ago, `)[0] ?? '';
   const what = b.map ? `<a href="${osuMap(b.set, b.map)}">${esc(b.artist)} – ${esc(b.title)}</a><p>${stars(b)} ${esc(b.diff)}, ${clock(b.len)}</p>` : `${b.url ? `<a href="${esc(b.url)}">${esc(b.title)}</a>` : `<b>${esc(b.title)}</b>`}<p>${esc(b.about)}</p>`;
-  return `<li>${b.map ? cover(b) : '<span class="cover"><svg aria-hidden="true"><use href="#star"/></svg></span>'}<p class="goal">${esc(b.goal)}</p><div class="side"><span class="pp">${esc(b.prize)}</span>${b.also ? ` <span class="piece">${esc(b.also)}</span>` : ''}</div><div class="map">${what}<p>${age}<span class="piece">${age ? 'bounty' : 'Bounty'} by ${userLink(...b.by ?? bounties.by)}</span></p></div>${clockFor(b)}<div class="does"><button class="icon" data-copy="/bounties/${b.id}" title="Copy link"><svg aria-hidden="true"><use href="#link"/></svg><span class="sr">Copy link to ${esc(`${b.goal}, ${b.title}`)}</span></button><span class="sr" role="status"></span>${tools ? bountyCog(b) : ''}</div>${tools && bountyForm?.id === b.id ? bountyEdit(b) : ''}</li>`;
+  return `<li>${b.map ? cover(b) : '<span class="cover"><svg aria-hidden="true"><use href="#star"/></svg></span>'}<p class="goal">${esc(b.goal)}</p><div class="side"><span class="pp">${esc(b.prize)}</span>${b.also ? ` <span class="piece">${esc(b.also)}</span>` : ''}</div><div class="map">${what}<p>${age}<span class="piece">${age ? 'bounty' : 'Bounty'} by ${andList(payers(b).map(x => userLink(...x)))}</span></p></div>${clockFor(b)}<div class="does"><button class="icon" data-copy="/bounties/${b.id}" title="Copy link"><svg aria-hidden="true"><use href="#link"/></svg><span class="sr">Copy link to ${esc(`${b.goal}, ${b.title}`)}</span></button><span class="sr" role="status"></span>${tools ? bountyCog(b) : ''}</div>${tools && bountyForm?.id === b.id ? bountyEdit(b) : ''}</li>`;
 }
 // Admins and bounty managers change them on /bounties. The server checks everything again (api/_bounties.js)
 let bountyForm = null, bountySaid = ''; // the row being changed: { id, won: true for who won it }
@@ -467,7 +467,7 @@ function bountyEdit(b) {
   if (b && bountyForm.won) return `<form class="bounty-form fields wide" data-id="${b.id}" data-won="1">${field('Link to the score, or the winner’s osu! name', `name="who" required maxlength="200" placeholder="https://osu.ppy.sh/scores/…"`)}${buttons('Mark as done')}`;
   const event = `${field('Name', `name="title" maxlength="60" value="${esc(b?.title ?? '')}" placeholder="Christmas event"`)}${field('Which maps', `name="about" maxlength="80" value="${esc(b?.about ?? '')}" placeholder="Any ranked specific, 6 stars and up"`)}`;
   return `<form class="bounty-form fields" data-id="${b?.id ?? 0}">${b ? b.map ? '' : event : `${choice('For', 'for', [['map', 'One map'], ['maps', 'Several maps']], 'map')}<div class="fields one">${field('Link to the difficulty', 'name="map" type="url" maxlength="300" placeholder="https://osu.ppy.sh/beatmapsets/…"')}</div><div class="fields several">${event}</div>`}
-    ${field('What to do', `name="goal" required maxlength="80" value="${esc(b?.goal ?? '')}" placeholder="First FC with HR"`)}${field('Bounty by', `name="by" required maxlength="100" data-list="players" value="${esc((b ? b.by ?? bounties.by : [0, session.user.name])[1])}"`)}
+    ${field('What to do', `name="goal" required maxlength="80" value="${esc(b?.goal ?? '')}" placeholder="First FC with HR"`)}${field('Bounty by', `name="by" required maxlength="200" data-list="players" data-several value="${esc(b ? andList(payers(b).map(x => x[1])) : session.user.name)}"`)}
     ${field('Reward', `name="prize" required maxlength="24" value="${esc(b?.prize ?? '')}" placeholder="12 months"`)}${field('More about the reward (optional)', `name="also" maxlength="40" value="${esc(b?.also ?? '')}" placeholder="supporter or $26"`)}
     ${field('Deadline, in your own time zone (optional)', `name="ends" type="datetime-local" value="${b?.ends ? localTime(b.ends) : ''}"`)}${buttons(b ? 'Save' : 'Add bounty')}`;
 }
@@ -612,6 +612,7 @@ function convertsPart(c, { meter, byCountry, folded, chosen, tools, rows }) {
 
 // ---------- speedmapping: the round, songs, votes and newly finished rounds from /api/event, older rounds in events.js
 const LOGIN = { off: 'Sign-in isn’t switched on yet.', cancelled: 'You cancelled the sign-in. Nothing was shared.', expired: 'That sign-in took too long. Try again.', failed: 'osu! didn’t answer. Try again in a minute.' };
+const andList = all => [all.slice(0, -1).join(', '), all.at(-1)].filter(Boolean).join(' and '); // A, B and C
 const userLink = (id, name) => byId.has(id) ? `<a href="/player/${id}">${named(byId.get(id))}</a>` : `<a href="https://osu.ppy.sh/users/${+id}/fruits">${esc(name)}</a>`;
 const roundRow = r => `<li><img src="https://assets.ppy.sh/beatmaps/${r.set}/covers/card.jpg" alt="" loading="lazy"><div><h4>Round ${r.round}: <a href="https://osu.ppy.sh/beatmapsets/${r.set}#fruits">${esc(r.artist)} – ${esc(r.title)}</a></h4>
     <p class="soft small">${shortDay(new Date(r.date))}, ${plural(new Set(r.maps.map(m => m[1])).size, 'mapper')}</p>
@@ -1391,7 +1392,7 @@ const pages = {
     const rating = s => { const r = s.sr ? s : starsOf(s); return r.sr ? `${stars(r)}, ` : ''; }; // the bot's own rating first
     const did = s => {
       const parts = [s.nth && (s.better ? `improved their score to a ${s.nth === 1 ? 'new best' : `#${s.nth}`} play` : s.nth === 1 ? 'set a new best play' : `set their #${s.nth} play`), s.first && 'took global #1', s.passed && `took Nordic #1 from ${byId.has(s.passed) ? who(byId.get(s.passed)) : 'someone'}`].filter(Boolean);
-      return [parts.slice(0, -1).join(', '), parts.at(-1)].filter(Boolean).join(' and ');
+      return andList(parts);
     };
     const item = s => `<li data-key="${s.uid}:${s.map}:${+s.date}">${cover(s.m)}<div class="map">${who(s.who)} ${did(s)}<p><a href="${mapLink(s)}">${esc(s.m.title)}</a> ${rating(s)}${scoreLine(s)}</p></div><div class="side">${s.pp ? `<span class="pp">${n(s.pp)} pp</span>` : ''}${time(s.date)}</div></li>`;
     const group = s => `<li data-key="${s.uid}:firsts:${+s.date}">${cover(s.m)}<div class="map">${who(s.who)} took ${s.many.length} global #1s<details><summary>Show the maps</summary>${s.many.map(x => `<p><a href="${mapLink(x)}">${esc(x.m.title)}</a> ${rating(x)}${scoreLine(x)}</p>`).join('')}</details></div><div class="side">${time(s.date)}</div></li>`;
@@ -1737,8 +1738,10 @@ function closeOptions() {
   asking.setAttribute('aria-expanded', 'false'); asking.removeAttribute('aria-activedescendant');
   asking = null; options.hidden = true;
 }
+// With data-several the box takes more names, and the suggestions are for the last one
+const namesBefore = input => 'several' in input.dataset ? input.value.match(/^.*(?:[,&]|\sand\s)\s*/i)?.[0] ?? '' : '';
 function openOptions(input) {
-  const typed = input.value.trim().toLowerCase();
+  const typed = input.value.slice(namesBefore(input).length).trim().toLowerCase();
   const found = closest(LISTS[input.dataset.list](), typed).filter(o => o.value.toLowerCase() !== typed).slice(0, 8);
   closeOptions();
   if (!found.length) return;
@@ -1751,7 +1754,7 @@ function openOptions(input) {
 }
 function choose(li) {
   const input = asking;
-  input.value = li.dataset.value;
+  input.value = namesBefore(input) + li.dataset.value;
   closeOptions();
   input.dispatchEvent(new CustomEvent('input', { bubbles: true, detail: 'chosen' }));
 }

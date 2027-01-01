@@ -5,7 +5,7 @@ import admin from '../api/admin.js';
 import site from '../api/site.js';
 import { about } from '../api/_about.js';
 import { seal } from '../api/_session.js';
-import { bounties, bountiesNow, bountyOver } from '../site/events.js';
+import { bounties, bountiesNow, bountyOver, payers } from '../site/events.js';
 import { turso } from './turso.mjs';
 
 const listen = s => new Promise(r => s.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${s.address().port}`)));
@@ -75,6 +75,24 @@ test('a bounty gets its map from osu!, and is newest first', async () => {
   await post(11, { do: 'unbounty', id: event });
   assert.equal(await about(`/bounties/${event}`), null);
   await post(11, { do: 'unbounty', id });
+});
+
+test('more than one player can put up a bounty', async () => {
+  known[13] = 'Salt and Pepper';
+  const by = async who => { const r = await post(11, { ...one, by: who }); if (r.status !== 200) return r.error; const [b] = await now(); await post(11, { do: 'unbounty', id: b.id }); return b.by; };
+  const both = [[11, 'Eleven'], [12, 'Twelve']];
+  for (const who of ['Eleven and Twelve', 'eleven, twelve', 'Eleven & Twelve', 'Eleven, and Twelve', 'Eleven, Twelve, eleven', 'https://osu.ppy.sh/users/11, Twelve']) assert.deepEqual(await by(who), both, who);
+  assert.deepEqual(await by('Salt and Pepper'), [13, 'Salt and Pepper']); // one player
+  assert.deepEqual(await by('Eleven, Twelve, Salt and Pepper'), [...both, [13, 'Salt and Pepper']]);
+  assert.match(await by('Eleven and Nobody'), /“Nobody”/);
+  assert.equal(await by('a, b, c, d, e, f'), 'Write up to 5 players.');
+  assert.deepEqual(payers({ by: both }), both); assert.deepEqual(payers({ by: both[0] }), [both[0]]); assert.deepEqual(payers({}), [bounties.by]);
+  await post(11, { ...one, by: 'Eleven and Twelve' });
+  const { id } = (await now())[0];
+  delete known[12]; // the ones already on it aren't looked up again
+  assert.equal((await post(11, { ...one, id, by: 'Eleven and Twelve' })).status, 200);
+  assert.deepEqual((await now())[0].by, both);
+  known[12] = 'Twelve'; await post(11, { do: 'unbounty', id });
 });
 
 test('says what is wrong with a bounty', async () => {

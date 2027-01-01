@@ -1,9 +1,9 @@
 // Adding and changing bounties on /bounties, for admins and bounty managers. Served by api/admin.js: Vercel's free plan takes 12 functions, and that's how many there are.
-// { do: 'bounty', id, map: 'link', title, about, goal, prize, also, ends, by: 'osu! name' } without an id adds one, { do: 'wonbounty', id, who: 'score link or osu! name' }, { do: 'openbounty', id } and { do: 'unbounty', id }
+// { do: 'bounty', id, map: 'link', title, about, goal, prize, also, ends, by: 'osu! name, or several: A, B and C' } without an id adds one, { do: 'wonbounty', id, who: 'score link or osu! name' }, { do: 'openbounty', id } and { do: 'unbounty', id }
 // Each is saved whole in the settings table under 'bounty:' and its id. null there means it was removed.
 import { askOsu } from './_session.js';
 import { text } from './_events.js';
-import { bountiesNow } from '../site/events.js';
+import { bountiesNow, payers } from '../site/events.js';
 
 export const isBounty = b => ['bounty', 'wonbounty', 'openbounty', 'unbounty'].includes(b.do);
 
@@ -16,6 +16,18 @@ async function mapOf(link) {
   const s = m.beatmapset, sr = m.mode === 'fruits' ? m.difficulty_rating : (await askOsu(`beatmaps/${id}/attributes`, { ruleset: 'fruits' })).attributes.star_rating; // a convert has other stars in osu!catch
   const when = s.ranked_date?.slice(0, 10);
   return { map: m.id, set: s.id, artist: s.artist, title: s.title, diff: m.version, sr: Math.round(sr * 100) / 100, len: m.total_length, ...when && ([1, 2].includes(m.ranked) ? { ranked: when } : m.ranked === 4 ? { loved: when } : {}) };
+}
+
+// 'A, B and C' -> [[id, name], …], or the reason it can't be done. "and" can be part of a name too, so osu! is asked about the whole of it first
+async function everyone(by, find) {
+  const ask = async who => { const p = await find(who); return p ? [[p.id, p.name]] : null; };
+  const names = by.split(/[,&]/).map(x => x.trim().replace(/^and\s+/i, '')).filter(Boolean);
+  if (names.length > 5) return [400, 'Write up to 5 players.'];
+  const found = (await Promise.all(names.map(async who => await ask(who) ?? (/\sand\s/i.test(who) ? (await Promise.all(who.split(/\s+and\s+/i).map(async x => await ask(x) ?? [x]))).flat() : [who])))).flat();
+  const missing = found.find(x => typeof x === 'string');
+  if (missing != null) return [404, `osu! has no player called “${missing}”. Check the spelling.`];
+  const all = [...new Map(found.map(x => [x[0], x])).values()];
+  return all.length > 5 ? [400, 'Write up to 5 players.'] : { all };
 }
 
 // player: finds someone by osu! name or profile link. Returns { key, value, did }, or the reason it can't be done: [status, text]
@@ -49,8 +61,9 @@ export async function changeBounty(b, me, saved, player) {
   if (end && (Number.isNaN(+end) || end <= now && end.toISOString() !== old?.ends)) return [400, 'Pick a deadline that hasn’t passed.'];
   const what = old ? event ? { title, about } : {} : event ? { title, about } : await mapOf(link);
   if (Array.isArray(what)) return what;
-  const payer = old?.by && by.toLowerCase() === old.by[1].toLowerCase() ? { id: old.by[0], name: old.by[1] } : await find(by || me.name);
-  if (!payer) return [404, `osu! has no player called “${by}”. Check the spelling.`];
+  const before = old ? payers(old) : [];
+  const paying = await everyone(by || me.name, who => { const same = before.find(x => x[1].toLowerCase() === who.toLowerCase()); return same ? { id: same[0], name: same[1] } : find(who); });
+  if (Array.isArray(paying)) return paying;
   const { ends: _, also: __, ...rest } = old ?? { id: +now, since: now.toISOString() };
-  return save({ ...rest, ...what, goal, prize, ...also && { also }, ...end && { ends: end.toISOString() }, by: [payer.id, payer.name] }, old ? 'Saved.' : 'The bounty is up.');
+  return save({ ...rest, ...what, goal, prize, ...also && { also }, ...end && { ends: end.toISOString() }, by: paying.all.length > 1 ? paying.all : paying.all[0] }, old ? 'Saved.' : 'The bounty is up.');
 }
