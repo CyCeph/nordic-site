@@ -427,7 +427,7 @@ main p.soft.small, .next > p { max-width: 65ch; }
   .actions + .facts { margin-top: .25rem; }
 }
 @media (max-width: 860px) { .main-col .heading .btn { display: none; } .two { grid-template-columns: minmax(0, 1fr); gap: 2.5rem; padding-top: 1.75rem; } .side-col { position: static; } }
-@media (min-width: 761px) { .played th:nth-child(2) { width: 34%; } } /* a map's page: the two lists' scores start on the same line */
+@media (min-width: 761px) { .played th:nth-child(2) { width: 34%; } .played th:nth-child(3) { width: 12%; } } /* a map's page: the two lists' scores start on the same line */
 .jump { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-bottom: .5rem; } /* phones: past the facts and playstyle, straight to the maps */
 .jump.always { grid-template-columns: auto auto; margin-bottom: 0; } .jump + section { margin-top: 1.75rem; }
 @media (min-width: 861px) { .jump { display: none; } .jump.always { display: flex; } }
@@ -629,7 +629,7 @@ footer p { flex: 1 1 24rem; }
 .atlas text { fill: var(--soft); font-size: 18px; font-weight: 600; text-anchor: middle; pointer-events: none; }
 .atlas .chips { margin: .75rem 0 .5rem; min-width: 0; }
 @media (max-width: 760px) { .atlas .chips { flex-wrap: wrap; overflow: visible; margin: .75rem 0 .5rem; padding: 0; flex: none; } .atlas .chip { flex: 1 1 auto; min-height: 2.5rem; padding: .3rem .65rem; font-size: .9rem; } }
-@media (min-width: 375px) and (max-width: 760px) { .atlas .chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); } .atlas .chip { padding-inline: .1rem; gap: .25rem; font-size: clamp(.8125rem, 3.4vw, .9rem); white-space: nowrap; } }
+@media (min-width: 375px) and (max-width: 760px) { .atlas .chips { display: grid; grid-template-columns: repeat(3, auto); } .atlas .chip { padding-inline: .1rem; gap: .25rem; font-size: clamp(.8125rem, 3.4vw, .9rem); white-space: nowrap; } }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 1.25rem; }
 .card h3 { margin: 0 0 .25rem; font-size: 1.35rem; display: flex; align-items: center; gap: .4rem; }
 .card .small { margin: .5rem 0; }

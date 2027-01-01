@@ -398,7 +398,7 @@ function placeCard(c, recent) {
   const player = (id, name) => byId.has(id) ? `<a href="/player/${id}">${esc(name)}</a>` : `<a href="https://osu.ppy.sh/users/${id}/fruits">${esc(name)}</a>`;
   const map = s => `<a href="${s.away ? osuMap(s.set, s.map) : `/map/${s.map}`}">${esc(s.title)}</a>`;
   return `<article class="card"><h3>${c ? place(c) : 'All Nordics'}</h3>
-    <p class="soft small">${plural(c ? data.counts[c] : Object.values(data.counts).reduce((a, x) => a + x, 0), 'player')} on the site · ${plural(mine.length, 'top play')} this week</p>
+    <p class="soft small">${plural(c ? data.counts[c] : Object.values(data.counts).reduce((a, x) => a + x, 0), 'player')} on the site<span${live.plays || liveTried ? '' : ' style="visibility:hidden"'}> · ${plural(mine.length, 'top play')} this week</span></p>
     ${top.length || since ? `<h4>${since ? `<a href="/leaderboard?by=gains${c ? `&country=${c}` : ''}">Most pp gained ${gainSpan(since)}</a>` : 'Highest pp'}</h4>` : ''}
     ${top.length ? `<ol class="podium">${top.map((p, i) => `<li><span class="pos">${i + 1}</span>${who(p, c ? undefined : `${flag(p.country)} ${named(p)}`)}<span class="pp">${since ? '+' : ''}${n(p.pp)} pp${p.from > since ? `<small>since ${dayMonth(p.from, 'short')}</small>` : ''}</span></li>`).join('')}</ol>` : since ? '<p class="soft small">Nobody here has gained a whole pp yet.</p>' : ''}
     <p class="small${c ? '' : ' phone'}">${newest ? `Newest top play: ${player(newest.uid, newest.name)} got <b>${n(newest.pp)} pp</b> on ${map(newest)}, ${localDay(newest.date)}.` : 'No new top plays this week.'}</p>
@@ -1006,7 +1006,7 @@ const comingUp = () => {
   const added = vote?.tournaments ?? [], listed = s => added.some(t => cupSlug(t) === s.slug); // one an admin added by hand is not shown twice
   const row = (t, status, end) => [(status[0] === 'ended' ? 1 : 0) + t.date, cupRow(t, end, status)]; // ended ones go last
   const rows = [...added.map(t => row(t, cupStatus({ start: t.date }) ?? ['ended', 'Ended'])), ...signupsNow().filter(s => isShown(s) && !listed(s)).map(s => row({ name: s.name, url: onWybin(s), date: s.start, note: signupNote(s) }, cupStatus(s), `<a class="btn${joinable(s) ? ' main' : ''}" href="${onWybin(s)}" rel="noopener">${joinable(s) ? 'Sign up' : 'See'} on wyBin<span class="sr">: ${esc(s.name)}</span></a>`))];
-  return rows.length ? `<ul class="list coming">${rows.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0).map(r => r[1]).join('')}</ul>` : '<p class="empty">Nothing listed yet. If you know of one, tell an admin.</p>';
+  return rows.length ? `<ul class="list coming">${rows.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0).map(r => r[1]).join('')}</ul>` : `<p class="empty">Nothing listed yet. If you know of one, ${session.feedback ? '<a href="/feedback">tell an admin</a>' : 'tell an admin'}.</p>`;
 };
 const teamsNow = () => {
   const teams = teamsToday(), most = teams[0].avg;
@@ -1503,13 +1503,13 @@ const pages = {
 
   discords: q => {
     const why = LOGIN[q.get('login')];
-    const signedIn = !!session.user;
+    const signedIn = !!session.user, has = ([c]) => +!!site.servers?.includes(c);
     return {
       title: 'Discords',
       html: `${head('Discords', signedIn ? '' : session.ready ? 'Sign in to see the invites.' : 'Invites show here once sign-in opens.', 1)}<div class="wrap">
         ${why && !signedIn ? `<p class="you" role="alert">${why}</p>` : ''}
         ${signedIn ? '' : session.ready ? '<a class="btn main" href="/api/login">Sign in with osu!</a>' + signNote() : ''}
-        <ul class="list"${signedIn || !session.ready ? '' : ' style="margin-top:1.5rem"'}>${servers().map(([c, name]) => `<li class="server">${serverIcon(c)}<b>${c === 'NORDIC' ? `${name} <span class="soft small">all countries</span>` : name}</b>${signedIn ? `<span data-invite="${c}" class="soft">Loading…</span>` : site.servers ? `<span class="soft">${site.servers.includes(c) ? 'Has a server' : 'No server listed yet'}</span>` : ''}</li>`).join('')}</ul></div>`,
+        <ul class="list"${signedIn || !session.ready ? '' : ' style="margin-top:1.5rem"'}>${servers().sort((a, b) => has(b) - has(a)).map(([c, name]) => `<li class="server">${serverIcon(c)}<b>${c === 'NORDIC' ? `${name} <span class="soft small">all countries</span>` : name}</b>${signedIn ? `<span data-invite="${c}" class="soft">Loading…</span>` : site.servers ? `<span class="soft">${site.servers.includes(c) ? 'Has a server' : 'No server listed yet'}</span>` : ''}</li>`).join('')}</ul></div>`,
       after: signedIn && showInvites,
     };
   },
@@ -1585,7 +1585,7 @@ const pages = {
     const file = `map/${id}`, m = data.maps[id] ?? Object.values(weekly.weeks).map(w => w.maps[id]).find(Boolean);
     if (!m) return ID.test(id) && loading(file) ? wait : missing(files[file] === 'failed' ? NOT_LOADED : 'No Nordic player has this map in their top plays.');
     const list = (mapScores.get(+id) ?? []).filter(s => byId.has(s.uid)).sort((a, b) => b.pp - a.pp), late = until(file, 'players');
-    const table = l => `<table class="played"><thead><tr><th>#</th><th>Player</th><th class="opt">Score</th><th class="r">pp</th></tr></thead><tbody>${l.map((s, i) => `<tr${s.uid === myId() ? ' class="me"' : ''}><td class="pos">${i + 1}</td><td>${who(byId.get(s.uid))}<p class="ph soft small">${scoreLine(s)}</p></td><td class="opt">${starKey(s.mods) && data.stars[`${s.map}:${starKey(s.mods)}`] ? stars(starsOf(s)) + ' ' : ''}${scoreLine(s)}</td><td class="r pp">${n(s.pp)}</td></tr>`).join('')}</tbody></table>`;
+    const table = l => `<table class="played"><thead><tr><th>#</th><th>Player</th><th class="opt">Stars</th><th class="opt">Score</th><th class="r">pp</th></tr></thead><tbody>${l.map((s, i) => `<tr${s.uid === myId() ? ' class="me"' : ''}><td class="pos">${i + 1}</td><td>${who(byId.get(s.uid))}<p class="ph soft small">${scoreLine(s)}</p></td><td class="opt">${!starKey(s.mods) ? stars(m) : data.stars[`${s.map}:${starKey(s.mods)}`] ? stars(starsOf(s)) : '–'}</td><td class="opt">${scoreLine(s)}</td><td class="r pp">${n(s.pp)}</td></tr>`).join('')}</tbody></table>`;
     // Was it one of the weekly maps? Then who passed it that week, also those who don't have it in their top 100
     const week = Object.keys(weekly.weeks).sort().reverse().find(k => weekly.weeks[k].picks.some(p => p.map === +id)), passed = week ? passesOn(weekly.weeks[week], +id) : [], now = week === latestWeek().key && !weekOver(week);
     return {
@@ -1831,9 +1831,9 @@ addEventListener('resize', closeOptions);
 // ---------- live scores: while the Feed is open and on screen, ask every half minute and slide in what's new
 const EVERY = 30e3, onFeed = () => /^\/(feed|community)\b/.test(address());
 let asked = 0;
-async function getLive() {
-  asked = Date.now();
-  const l = await json('/api/live', { cache: 'no-store' }); // past the browser's copy; the host's shared one still spares the database
+const askLive = () => { asked = Date.now(); return json('/api/live', { cache: 'no-store' }); }; // past the browser's copy; the host's shared one still spares the database
+async function getLive(answer = askLive()) {
+  const l = await answer;
   if (l.ready && !l.plays) return;
   const first = !live.plays;
   live = { ...l, off: !l.ready }; // off: this host has no live feed, which is not an error
@@ -1993,6 +1993,8 @@ document.querySelector('.skip').addEventListener('click', e => { e.preventDefaul
 
 // The settings are small and usually here before the rest. The notice is drawn together with the page, so it doesn't push that down
 const settings = json('/api/site').catch(() => null);
+const firstLive = askLive();
+firstLive.catch(() => {}); // looked at below
 try {
   const outlines = address() === '/' && json('/data/nordic-map.json').then(m => { atlas = m; }, () => {}); // so the map is drawn with the rest of the home page
   [data, weekly, session] = await Promise.all([json('/data/nordic.json'), json('/data/weekly.json'), json('/api/me').catch(() => session),
@@ -2003,11 +2005,13 @@ try {
   document.getElementById('updated').textContent = `Updated ${new Date(data.updated).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.`;
   document.getElementById('account').innerHTML = session.user ? `<a class="me-name icon" ${guest() ? `href="https://osu.ppy.sh/users/${+session.user.id}/fruits" title="Your osu! profile"` : `href="/player/${session.user.id}" title="Your profile"`}><img src="https://a.ppy.sh/${+session.user.id}" alt="" width="28" height="28"><span>${esc(session.user.name)}</span></a> <form action="/api/login" method="post"><button class="icon">Sign out</button></form>` : session.ready ? '<a class="icon" href="/api/login">Sign in</a>' : '';
   document.getElementById('feedback').hidden = !session.feedback;
-  const early = await Promise.race([settings, new Promise(r => setTimeout(r, 300))]);
+  const soon = new Promise(r => setTimeout(r, 300));
+  const [early, now] = await Promise.all([Promise.race([settings, soon]), Promise.race([firstLive.catch(() => {}), soon])]);
   if (early) applySite(early);
+  if (now?.plays) live = { ...now, off: !now.ready }; // in time to be drawn with the rest, so the numbers don't change after
   render();
   addEventListener('popstate', render); // go() too
-  getLive().catch(() => {}).finally(() => { liveTried = true; const said = document.getElementById('live-said'); if (said) said.textContent = liveState(); if (onFeed() && !live.plays) again(); });
+  if (!live.plays) getLive(firstLive).catch(() => {}).finally(() => { liveTried = true; if (!live.plays) { const refocus = holdFocus(); showAtlas(); refocus(); } const said = document.getElementById('live-said'); if (said) said.textContent = liveState(); if (onFeed() && !live.plays) again(); });
   if (!early) settings.then(s => { if (!s) { site.late = false; if (/^bounties\/./.test(lastPath)) again(); return; } applySite(s); if (Object.keys(s.weeks).length && /^\/(challenges)?$/.test(address()) && !main.querySelector('input:focus')) again(); });
   if (session.user) askStaff().then(() => { if (looksAfter()) document.getElementById('account').insertAdjacentHTML('afterbegin', '<a class="icon" href="/admin">Admin</a> '); if (runsBounties() && /^bounties(\/completed)?$/.test(lastPath)) again(); });
   setInterval(checkLive, EVERY);
