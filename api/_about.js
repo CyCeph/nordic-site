@@ -186,7 +186,6 @@ const TEXTS = {
   'events/tournaments': ['Tournaments', 'Tournaments to join, and the results of the Nordic cups.'],
   'events/speedmapping': ['Speedmapping', 'Suggest songs, vote, and see the maps from earlier rounds.'],
   discords: ['Discords', 'Catch the Beat for everyone, and servers for the Nordic countries.'],
-  links: ['Links', 'Leaderboards, maps, tools and guides for osu!catch.'],
   feedback: ['Feedback', 'Something wrong, or an idea for the site? Tell us here.'],
   admin: ['Admin'],
 };

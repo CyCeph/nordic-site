@@ -1,4 +1,4 @@
-{ "outputDirectory": "site", "framework": null, "buildCommand": "", "rewrites": [{ "source": "/embed/(.*)", "destination": "/api/page" }, { "source": "/api/logout", "destination": "/api/login" }, { "source": "/((?!api/)[^.]+)", "destination": "/api/page" }],
+{ "outputDirectory": "site", "framework": null, "buildCommand": "", "redirects": [{ "source": "/links", "destination": "https://links.cyceph.xyz/", "permanent": false }], "rewrites": [{ "source": "/embed/(.*)", "destination": "/api/page" }, { "source": "/api/logout", "destination": "/api/login" }, { "source": "/((?!api/)[^.]+)", "destination": "/api/page" }],
   "functions": { "api/page.js": { "includeFiles": "{site/index.html,site/data/*.json,site/flags/*.svg,api/_fonts/*.woff2,node_modules/@vercel/og/dist/*.wasm,node_modules/@vercel/og/dist/*.ttf}" } },
   "headers": [{ "source": "/(.*)", "headers": [
     { "key": "Content-Security-Policy", "value": "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" },

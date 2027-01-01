@@ -2,7 +2,6 @@ import { plain, starKey } from './mods.js';
 import { ENOUGH, traitsOf } from './traits.js';
 import { bounties, bountiesNow, bountyOver, bountyStats, byPp, countries as COUNTRY, cupSlug, cupStatus, firstFc, firstYear, levelName, next, openNow, overAt, overNow, past, payers, remembered, renumbered, specialists, topLists, tournamentsPast, voteRank, winners } from './events.js';
 import { cupNames, worldCups } from './world-cups.js';
-import { linksNow } from './links.js';
 const lands = () => Object.keys(COUNTRY).filter(c => data.counts[c]); // the ones with players, for menus and lists
 const inCountry = c => (c === 'FO' ? 'the ' : '') + COUNTRY[c];
 // Stays on the leaderboard with profile and scores, but left out of line-ups, "pp to pass" and suggestions
@@ -502,48 +501,6 @@ function pressBounty({ bounty: what, id }) {
   bountySaid = ''; bountyForm = what === 'cancel' ? null : { id: b.id, won: what === 'won' };
   again();
   main.querySelector(bountyForm ? '.bounties .bounty-form input' : `[data-cog="${id}"]`)?.focus();
-}
-// ---------- the Links page. Admins change it right there, and the server checks everything again (api/_links.js)
-let linkForm = null, linkSaid = ''; // the id of the link being changed
-function linkEdit(l) {
-  return `<form class="link-form fields" data-id="${l?.id ?? 0}">${field('Name', `name="name" required maxlength="60" value="${esc(l?.name ?? '')}"`)}${field('Heading', `name="group" required maxlength="40" data-list="headings" value="${esc(l?.group ?? '')}" placeholder="Maps, or a new one"`)}
-    ${field('Link', `name="url" type="url" maxlength="300" value="${esc(l?.url ?? '')}" placeholder="https://"`)}${field('Description (optional)', `name="about" maxlength="120" value="${esc(l?.about ?? '')}"`)}
-    <label>More links, one per line (optional)<textarea name="more" maxlength="1400" placeholder="Sheet https://">${esc((l?.more ?? []).map(x => x.join(' ')).join('\n'))}</textarea></label>
-    <div><button class="btn main">${l ? 'Save' : 'Add link'}</button>${l ? ` <button type="button" class="btn" data-link="cancel" data-id="${l.id}">Cancel</button>` : ''}</div><p class="miss" role="alert"></p></form>`;
-}
-function linkRow(l, i, list) {
-  if (manages() && linkForm === l.id) return `<li>${linkEdit(l)}</li>`;
-  const to = (url, label, how = '') => `<a${how} href="${esc(url)}" rel="noopener">${esc(label)}</a>`, extra = l.more.map(([label, url]) => to(url, label)).join(', ');
-  return `<li><div>${l.url ? to(l.url, l.name, ' class="go"') : `<b>${esc(l.name)}</b>`}${l.about || extra ? `<p>${esc(l.about)}${l.about && extra ? l.about.endsWith(':') ? ' ' : ' · ' : ''}${extra}</p>` : ''}</div>${manages()
-    ? cog(l.id, l.name, [['edit', 'Edit'], i && ['up', 'Move up'], i < list.length - 1 && ['down', 'Move down'], ['remove', 'Remove']].filter(Boolean).map(([k, label]) => `<button class="chip" data-link="${k}" data-id="${l.id}">${label}</button>`).join('')) : ''}</li>`;
-}
-// The headings in two columns that end as close to each other as they can. On a phone the second goes below the first
-function linkShelves() {
-  const groups = [...groupBy(linksNow(site.links), l => l.group)], size = list => list.reduce((s, [, l]) => s + l.length + 1.5, 0), apart = i => Math.abs(size(groups.slice(0, i)) - size(groups.slice(i)));
-  const half = groups.map((_, i) => i).reduce((a, i) => apart(i) < apart(a) ? i : a, groups.length);
-  return `<div class="shelves">${[groups.slice(0, half), groups.slice(half)].map(col => `<div>${col.map(([name, list]) => `<section><h2>${esc(name)}</h2><ul class="list">${list.map(linkRow).join('')}</ul></section>`).join('')}</div>`).join('')}</div>`;
-}
-async function changeLink(body, form) {
-  const buttons = [...main.querySelectorAll('.shelves button, .bounty-bar button')];
-  for (const b of buttons) b.disabled = true;
-  const error = await askStaff(body);
-  if (error) {
-    for (const b of buttons) b.disabled = false;
-    (form?.querySelector('.miss') ?? document.getElementById('link-said')).textContent = error;
-    return;
-  }
-  linkForm = null; linkSaid = staff.did; again();
-  const at = main.querySelector(`[data-cog="${body.id}"]`) ?? main.querySelector('.bounty-bar summary');
-  at?.focus({ preventScroll: true }); at?.scrollIntoView({ block: 'nearest' });
-}
-function pressLink({ link: what, id }) {
-  const l = linksNow(site.links).find(x => x.id === +id), menu = main.querySelector('.cog[open]');
-  if (menu) menu.open = false;
-  if (what === 'remove') { if (confirm(`Remove ${l.name}? It can’t be undone.`)) changeLink({ do: 'unlink', id: l.id }); return; }
-  if (what === 'up' || what === 'down') { changeLink({ do: 'movelink', id: l.id, by: what === 'up' ? -1 : 1 }); return; }
-  linkSaid = ''; linkForm = what === 'cancel' ? null : l.id;
-  again();
-  main.querySelector(linkForm ? '.shelves .link-form input' : `[data-cog="${id}"]`)?.focus();
 }
 // Copies the link to a bounty. Where a browser won't, like some inside other apps, its page opens instead
 async function copyLink(b) {
@@ -1278,7 +1235,7 @@ const latestWeek = () => { const key = Object.keys(weekly.weeks).sort().pop(); r
 // the notice and swapped weekly maps, from /api/site
 let site = { notice: null, weeks: {}, feedOff: [], signups: {}, bounties: {}, bountyManagers: [], late: true }; // late: not here yet
 function applySite(s) {
-  const redraw = lastPath !== undefined && (onFeed() && String(site.feedOff) !== String(s.feedOff ?? []) || lastPath === 'discords' && String(site.servers) !== String(s.servers) || lastPath === 'links' && JSON.stringify(linksNow(site.links)) !== JSON.stringify(linksNow(s.links)) || site.late && /^bounties\/./.test(lastPath) || /^(challenges|bounties)\b/.test(lastPath) && JSON.stringify([site.bounties, site.bountyManagers]) !== JSON.stringify([s.bounties ?? {}, s.bountyManagers ?? []]));
+  const redraw = lastPath !== undefined && (onFeed() && String(site.feedOff) !== String(s.feedOff ?? []) || lastPath === 'discords' && String(site.servers) !== String(s.servers) || site.late && /^bounties\/./.test(lastPath) || /^(challenges|bounties)\b/.test(lastPath) && JSON.stringify([site.bounties, site.bountyManagers]) !== JSON.stringify([s.bounties ?? {}, s.bountyManagers ?? []]));
   site = { feedOff: [], signups: {}, bounties: {}, bountyManagers: [], ...s };
   const coming = document.getElementById('coming');
   if (coming) coming.innerHTML = comingUp();
@@ -1564,7 +1521,6 @@ const pages = {
     };
   },
 
-  links: () => ({ title: 'Links', html: `${head('Links', '', 3)}<div class="wrap">${manages() ? `<div class="bounty-bar">${fold('Add a link', linkEdit())}<p class="soft" id="link-said" role="status">${esc(linkSaid)}</p></div>` : ''}${linkShelves()}</div>` }),
 
   player: (q, id) => {
     const p = byId.get(+id);
@@ -1769,7 +1725,7 @@ function render() {
   const first = lastPath === undefined, moved = path !== lastPath;
   if (here && seen !== here) places.set(here, { view: spot(), y: places.has(seen) ? null : scrollY }); // after Back or Forward the browser may have scrolled already, so that number can't be trusted
   if (moved || query !== lastQuery) { view.pages = view.left = view.leftConv = 1; view.opened.clear(); }
-  if (moved) { Object.assign(view, { find: '' }, noTry()); bountyForm = linkForm = null; bountySaid = linkSaid = ''; }
+  if (moved) { Object.assign(view, { find: '' }, noTry()); bountyForm = null; bountySaid = ''; }
   const back = seen !== here ? places.get(seen) : null;
   if (back) Object.assign(view, back.view, { try: { ...back.view.try }, own: { ...back.view.own }, opened: new Set(back.view.opened) });
   if (seen && (back || seen === here)) here = seen;
@@ -1829,7 +1785,6 @@ const LISTS = {
   rivals: () => LISTS.players().filter(o => String(o.id) !== address().split('/')[2]), // on a profile: everyone else
   others: () => LISTS.players().filter(o => o.id !== myId() && !missed(o.id) && !still(o.id)),
   voted: () => LISTS.others().filter(o => !picks?.some(x => x[0] === o.id)),
-  headings: () => [...new Set(linksNow(site.links).map(l => l.group))].map(value => ({ value, html: esc(value) })),
   songs: () => (vote?.songs ?? []).map(s => { const value = `${s.artist} – ${s.title}`; return { value, html: esc(value) }; }),
 };
 // Names that start with what's typed come first
@@ -1946,7 +1901,6 @@ main.addEventListener('click', e => {
   else if (b.dataset.unrole) { if (confirm(`Take the role away from ${b.dataset.name}?`)) changeStaff({ do: 'unrole', user: +b.dataset.unrole }, '#role-form input'); }
   else if (b.dataset.copy) copyLink(b);
   else if (b.dataset.bounty) pressBounty(b.dataset);
-  else if (b.dataset.link) pressLink(b.dataset);
   else if (b.dataset.unblock) changeStaff({ do: 'unblock', user: +b.dataset.unblock }, '#block-form input');
   else if ('unnotice' in b.dataset) { if (confirm('Take the notice down for everyone?')) changeStaff({ do: 'notice', text: '', url: '' }, '#notice-form input'); }
   else if ('cast' in b.dataset) castVote();
@@ -2031,7 +1985,6 @@ main.addEventListener('submit', e => {
     changeBounty(e.target.dataset.won ? { do: 'wonbounty', id, ...sent } : { do: 'bounty', id, ...sent, ends: sent.ends && new Date(sent.ends).toISOString() }, e.target);
     return;
   }
-  if (e.target.matches('.link-form')) { e.preventDefault(); changeLink({ do: 'link', id: +e.target.dataset.id || undefined, ...Object.fromEntries(new FormData(e.target)) }, e.target); return; }
   if (e.target.id === 'block-form') { e.preventDefault(); changeStaff({ do: 'block', ...Object.fromEntries(new FormData(e.target)) }, '#block-form input'); return; }
   if (e.target.id === 'notice-form') { e.preventDefault(); changeStaff({ do: 'notice', ...Object.fromEntries(new FormData(e.target)) }, '#notice-form input'); return; }
   if (e.target.dataset.level) { e.preventDefault(); changeStaff({ do: 'map', week: latestWeek().key, level: e.target.dataset.level, map: e.target.elements.map.value }, `#${e.target.id} input`); return; }
@@ -2066,16 +2019,16 @@ try {
   document.getElementById('account').innerHTML = session.user ? `<a class="me-name icon" ${guest() ? `href="https://osu.ppy.sh/users/${+session.user.id}/fruits" title="Your osu! profile"` : `href="/player/${session.user.id}" title="Your profile"`}><img src="https://a.ppy.sh/${+session.user.id}" alt="" width="28" height="28"><span>${esc(session.user.name)}</span></a> <form action="/api/login" method="post"><button class="icon">Sign out</button></form>` : session.ready ? '<a class="icon" href="/api/login">Sign in</a>' : '';
   document.getElementById('feedback').hidden = !session.feedback;
   const soon = ms => new Promise(r => setTimeout(r, ms)), known = session.user && askStaff();
-  // Nothing moves after it is drawn: that waits for the notice and the newest bounties and, for who changes the bounties or links, for the form above them
+  // Nothing moves after it is drawn: that waits for the notice and the newest bounties and, for who changes the bounties, for the form above them
   const [early, now] = await Promise.all([Promise.race([settings, soon(3000)]), Promise.race([firstLive.catch(() => {}), soon(300)]),
-    known && store.get('staff') && /^\/(bounties(\/completed)?|links)(\?|$)/.test(address()) && Promise.race([known, soon(3000)])]);
+    known && store.get('staff') && /^\/bounties(\/completed)?(\?|$)/.test(address()) && Promise.race([known, soon(3000)])]);
   if (early && !staff?.site) applySite(early);
   if (now?.plays) live = { ...now, off: !now.ready }; // in time to be drawn with the rest, so the numbers don't change after
   render();
   addEventListener('popstate', render); // go() too
   if (!live.plays) getLive(firstLive).catch(() => {}).finally(() => { liveTried = true; if (!live.plays) { const refocus = holdFocus(); showAtlas(); refocus(); } const said = document.getElementById('live-said'); if (said) said.textContent = liveState(); if (onFeed() && !live.plays) again(); });
   if (!early) settings.then(s => { if (!s) { site.late = false; if (/^bounties\/./.test(lastPath)) again(); return; } applySite(s); if (Object.keys(s.weeks).length && /^\/(challenges|map\/\d+)?$/.test(address()) && !main.querySelector('input:focus')) again(); });
-  known?.then(() => { store.set('staff', staff?.role && '1'); if (looksAfter()) document.getElementById('account').insertAdjacentHTML('afterbegin', '<a class="icon" href="/admin">Admin</a> '); if (!main.querySelector('.bounty-bar') && (runsBounties() && /^bounties(\/completed)?$/.test(lastPath) || manages() && lastPath === 'links')) again(); });
+  known?.then(() => { store.set('staff', staff?.role && '1'); if (looksAfter()) document.getElementById('account').insertAdjacentHTML('afterbegin', '<a class="icon" href="/admin">Admin</a> '); if (runsBounties() && !main.querySelector('.bounty-bar') && /^bounties(\/completed)?$/.test(lastPath)) again(); });
   setInterval(checkLive, EVERY);
   setInterval(() => { for (const c of main.querySelectorAll('[data-since], [data-ends]')) parts(ticking(c.dataset)).forEach(([x, k], i) => { const { firstChild: b, lastChild: l } = c.children[i]; if (b.textContent !== x) b.textContent = x; if (l.data !== k) l.data = k; }); }, 1000);
   setInterval(() => { const t = document.getElementById('closes-in'); if (t) t.textContent = countdown(t.dateTime); }, 1e4);
