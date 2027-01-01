@@ -27,6 +27,14 @@ test('fewest misses first, then the longest combo, without the mods that don’t
   assert.deepEqual((await r.json()).closest.map(s => s.id), [4, 3, 1]);
   assert.match(r.headers.get('cache-control'), /s-maxage/);
 });
+test('everyone opening a bounty at the same moment shares one question to osu!', async () => {
+  const before = asked, all = await Promise.all(Array.from({ length: 30 }, () => ask(open.id)));
+  for (const r of all) assert.deepEqual((await r.json()).closest.map(s => s.id), [4, 3, 1]);
+  assert.ok(asked - before < 5, `${asked - before} questions`);
+  const then = asked;
+  await ask(open.id);
+  assert.equal(asked, then + 1); // later ones ask again
+});
 test('only open bounties for a first FC ask osu!', async () => {
   const before = asked;
   for (const id of ['', 'x', 999, '__proto__', ...bounties.maps.filter(b => b.won || !firstFc(b)).map(b => b.id)]) assert.equal((await ask(id)).status, 404, `${id}`);
