@@ -119,13 +119,15 @@ test('a new one gets a short number of its own, and the first one keeps its old 
 test('the stats count who won and put up the most, and split a shared reward', async () => {
   const b = (id, prize, won, by) => ({ id, title: 'x', goal: 'First FC', prize, since: '2027-01-01T00:00:00Z', ...won && { won }, ...by && { by } }), at = (h, id, ...more) => [id, `p${id}`, null, `2027-01-01T0${h}:00:00Z`, ...more];
   const none = Object.fromEntries(bounties.maps.map(x => [x.id, null])), s = bountyStats({ ...none, 901: b(901, '6 months', at(3, 5, [2, 'p2'])), 902: b(902, '1 month', at(1, 2)), 903: b(903, '$45', at(2, 3)), 904: b(904, '15$ (or 20)', at(4, 4)), 905: b(905, '12 months', null, [7, 'seven']), 906: b(906, '$1 to $50', at(5, 4)) });
-  assert.deepEqual([s.won, s.months, s.byTime.map(x => x.id)], [5, 7, [902, 903, 901, 904, 906]]);
-  assert.deepEqual(s.winners.map(x => [x.id, x.count, x.months, x.place]), [[4, 2, 0, 1], [2, 2, 4, 2], [3, 1, 0, 3], [5, 1, 3, 4]]);
-  assert.deepEqual(s.earners.map(x => [x.id, x.months, x.dollars, x.place]), [[3, 0, 45, 1], [4, 0, 15, 2], [2, 4, 0, 3], [5, 3, 0, 4]]);
+  assert.deepEqual([s.won, s.dollars, s.byTime.map(x => x.id)], [5, 80, [902, 903, 901, 904, 906]]);
+  assert.deepEqual(s.winners.map(x => [x.id, x.count, x.place]), [[4, 2, 1], [2, 2, 2], [3, 1, 3], [5, 1, 4]]);
+  assert.deepEqual(s.earners.map(x => [x.id, x.dollars, x.place]), [[3, 45, 1], [4, 15, 2], [2, 12, 3], [5, 8, 4]]);
+  const price = prize => bountyStats({ ...none, 901: b(901, prize, at(1, 2)) }).dollars;
+  assert.deepEqual([1, 2, 3, 4, 6, 12, 18, 24, 36].map(m => price(`${m} months`)), [4, 8, 12, 12, 16, 26, 39, 52, 78]); // as osu! sells them
   assert.deepEqual(s.payers.map(x => [x.count, x.place]), [[5, 1], [1, 2]]);
   const { card } = await about('/bounties/stats'), top = bountyStats().winners;
   assert.deepEqual(card.rows.map(r => r.name).length, Math.min(5, top.length));
-  assert.equal(top.reduce((a, x) => a + x.months, 0), bountyStats().months);
+  assert.equal(top.reduce((a, x) => a + x.dollars, 0), bountyStats().dollars);
 });
 test('the completed ones have their own address and picture, and old links lead there', async () => {
   const { title, card } = await about('/bounties/completed'), done = overNow();

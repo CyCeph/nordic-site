@@ -519,15 +519,15 @@ function doneBounties(q, tools) {
   return `${done.length > 1 ? `<div class="tools"><div class="chips" role="group" aria-label="Sort by">${Object.entries(DONE_SORTS).map(([k, [label]]) => `<a class="chip" href="/bounties/completed${k === 'new' ? '' : `?sort=${k}`}" aria-current="${k === by ? 'page' : 'false'}">${label}</a>`).join('')}</div></div>` : ''}${bountyBar()}${done.length ? bountyRows(done.sort(DONE_SORTS[by][1]), tools) : '<p class="empty">No completed bounties yet.</p>'}`;
 }
 function bountyCharts() {
-  const { won, months, byTime, winners: best, earners, payers: gave } = bountyStats(site.bounties), by = x => byId.get(x.id) ?? { id: x.id, name: x.name, away: true };
+  const { won, dollars, byTime, winners: best, earners, payers: gave } = bountyStats(site.bounties), by = x => byId.get(x.id) ?? { id: x.id, name: x.name, away: true };
   if (!won) return '<p class="empty">No completed bounties yet.</p>';
   const time = b => { const min = Math.floor(upFor(b) / 6e4); return `<a href="/bounties/${b.id}">${min < 60 ? plural(min, 'minute') : min < 1440 ? plural(Math.floor(min / 60), 'hour') : plural(Math.floor(min / 1440), 'day')}</a>`; };
-  const earned = x => [x.months && plural(x.months, 'month'), x.dollars && `$${n(x.dollars)}`].filter(Boolean).join(' + '), bountiesOf = x => plural(x.count, 'bounty', 'bounties');
+  const usd = x => x ? `$${n(x)}` : '', bountiesOf = x => plural(x.count, 'bounty', 'bounties');
   const row = (x, side, under) => `<li class="${rowClass(by(x), myId())}"><span class="soft">#${x.place}</span>${who(by(x), named(by(x)), under)}<span class="pp">${side}</span></li>`;
   const card = (title, rows) => rows.length ? `<section><h2>${title}</h2><ol>${rows.join('')}</ol></section>` : '';
-  return `<section><h2>Most bounties won</h2><ol class="stand">${best.slice(0, 3).map(x => `<li class="p${x.place}">${who(by(x))}<b>${bountiesOf(x)}</b><span class="soft small">${earned(x)}</span><span class="step"><span class="sr">Place </span>${x.place}</span></li>`).join('')}</ol></section>
-    <dl class="facts totals">${Object.entries({ 'Bounties won': n(won), 'Supporter months': n(months), 'Fastest win': time(byTime[0]), 'Slowest win': time(byTime.at(-1)) }).map(([k, x]) => `<div><dt>${k}</dt><dd>${x}</dd></div>`).join('')}</dl>
-    <div class="race">${card('Earnings', earners.map(x => row(x, earned(x), bountiesOf(x))))}${card('Most bounties put up', gave.map(x => row(x, n(x.count))))}</div>`;
+  return `<section><h2>Most bounties won</h2><ol class="stand">${best.slice(0, 3).map(x => `<li class="p${x.place}">${who(by(x))}<b>${bountiesOf(x)}</b><span class="soft small">${usd(x.dollars)}</span><span class="step"><span class="sr">Place </span>${x.place}</span></li>`).join('')}</ol></section>
+    <dl class="facts totals">${Object.entries({ 'Bounties won': n(won), 'Total earned': usd(dollars) || '$0', 'Fastest win': time(byTime[0]), 'Slowest win': time(byTime.at(-1)) }).map(([k, x]) => `<div><dt>${k}</dt><dd>${x}</dd></div>`).join('')}</dl>
+    <div class="race">${card('Earnings', earners.map(x => row(x, usd(x.dollars), bountiesOf(x))))}${card('Most bounties put up', gave.map(x => row(x, n(x.count))))}</div>`;
 }
 // Who to message about bounties: the owner and the bounty managers. Always to osu!, since that's where you can message them
 const hosts = () => andList([...new Map([bounties.by, ...site.bountyManagers])].map(([id, name]) => `<a href="https://osu.ppy.sh/users/${+id}">${esc(byId.get(+id)?.name ?? name)}</a>`), 'or');

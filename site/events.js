@@ -171,23 +171,26 @@ export const bountyOver = (b, now = Date.now()) => !!b.won || new Date(b.ends) <
 export const openNow = saved => bountiesNow(saved).filter(b => !bountyOver(b)).sort((a, b) => new Date(b.since) - new Date(a.since)); // newest first
 export const overAt = b => +new Date(b.won?.[3] ?? b.ends);
 export const overNow = saved => bountiesNow(saved).filter(b => bountyOver(b)).sort((a, b) => overAt(b) - overAt(a)); // the latest first
-// What a reward is worth: { months, dollars }. Only what is certain, so "$15 (or $20)" is 15 and "$1 to $50" nothing
-const worth = b => ({ months: +/^(\d+) months?\b/.exec(b.prize)?.[1] || 0, dollars: +/^(?:\$(\d+)|(\d+)\$)(?![\d.,]|\s*(?:to|-|–))/.exec(b.prize)?.slice(1).find(Boolean) || 0 });
-// Who has won, earned and put up the most: { id, name, count, months, dollars, place }. Winners share a reward, and what they earned settles a tie
+// What osu! charges for that many months of supporter, in dollars. The ones it doesn't sell, like 3, cost what the cheapest way to get them does
+const PRICES = [[1, 4], [2, 8], [4, 12], [6, 16], [12, 26], [18, 39], [24, 52]];
+const priceOf = months => { const cost = [0]; for (let i = 1; i <= months; i++) cost[i] = Math.min(...PRICES.map(([m, usd]) => usd + cost[Math.max(0, i - m)])); return cost[months]; };
+// What a reward is worth in dollars, also when it was supporter: some winners take the money instead. Only what is certain, so "$15 (or $20)" is 15 and "$1 to $50" nothing
+const worth = b => priceOf(+/^(\d{1,3}) months?\b/.exec(b.prize)?.[1] || 0) || +/^(?:\$(\d+)|(\d+)\$)(?![\d.,]|\s*(?:to|-|–))/.exec(b.prize)?.slice(1).find(Boolean) || 0;
+// Who has won, earned and put up the most: { id, name, count, dollars, place }. Winners share a reward, and what they earned settles a tie
 export function bountyStats(saved) {
-  const all = bountiesNow(saved), won = all.filter(b => b.won), value = x => x.months * 52 / 24 + x.dollars; // 24 months of supporter cost $52
+  const all = bountiesNow(saved), won = all.filter(b => b.won), richest = (a, b) => b.dollars - a.dollars;
   const ranked = (list, better) => [...list].sort(better).map((x, _, top) => ({ ...x, place: 1 + top.filter(y => better(y, x) < 0).length }));
   const count = (list, who) => {
     const by = new Map();
     for (const b of list) for (const [id, name] of who(b)) {
-      const x = by.get(id) ?? { id, name, count: 0, months: 0, dollars: 0 }, { months, dollars } = worth(b), of = who(b).length;
-      by.set(id, { ...x, count: x.count + 1, months: x.months + months / of, dollars: x.dollars + dollars / of });
+      const x = by.get(id) ?? { id, name, count: 0, dollars: 0 };
+      by.set(id, { ...x, count: x.count + 1, dollars: x.dollars + worth(b) / who(b).length });
     }
     return [...by.values()];
   };
   const best = count(won, winners), most = (a, b) => b.count - a.count;
-  return { won: won.length, months: won.reduce((a, b) => a + worth(b).months, 0), byTime: won.sort((a, b) => overAt(a) - new Date(a.since) - overAt(b) + +new Date(b.since)),
-    winners: ranked(best, (a, b) => most(a, b) || value(b) - value(a)), earners: ranked(best.filter(value), (a, b) => value(b) - value(a)), payers: ranked(count(all, payers), most) };
+  return { won: won.length, dollars: won.reduce((a, b) => a + worth(b), 0), byTime: won.sort((a, b) => overAt(a) - new Date(a.since) - overAt(b) + +new Date(b.since)),
+    winners: ranked(best, (a, b) => most(a, b) || richest(a, b)), earners: ranked(best.filter(x => x.dollars), richest), payers: ranked(count(all, payers), most) };
 }
 
 // A tournament's name on wyBin. Its mappools and results are in site/data/cups.json, saved by tools/cups.mjs
