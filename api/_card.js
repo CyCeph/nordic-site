@@ -104,7 +104,9 @@ export async function draw(card) {
       box({ flexDirection: 'column', padding: '64px 64px 0', position: 'relative' },
         box({ display: 'block', fontSize: 44, maxWidth: 1070, ...cut }, plain(card.artist)),
         box({ display: 'block', fontSize: Math.max(60, fit(card.title, 104, 1070, .52)), fontWeight: 800, letterSpacing: '-.02em', maxWidth: 1070, lineClamp: 2 }, plain(card.title)),
-        box({ alignItems: 'center', fontSize: 42, fontWeight: 600, marginTop: 16 }, star(symbols, 40, '#fff'), card.stars, box({ display: 'block', marginLeft: 18, maxWidth: 850, ...cut }, plain(card.diff)))),
+        box({ alignItems: 'center', fontSize: 42, fontWeight: 600, marginTop: 16 }, card.stars && star(symbols, 40, '#fff'), card.stars, box({ display: 'block', marginLeft: card.stars ? 18 : 0, maxWidth: 850, ...cut }, plain(card.diff)))),
+      card.bounty && box({ position: 'absolute', left: 64, bottom: 52, flexDirection: 'column' }, box({ display: 'block', fontSize: Math.max(32, fit(card.bounty.goal, 42, 1070)), fontWeight: 600, maxWidth: 1070, lineClamp: 2 }, plain(card.bounty.goal)),
+        box({ alignItems: 'baseline', marginTop: 8, fontSize: fit(`${card.bounty.prize} ${card.bounty.also}`, 60, 1070), whiteSpace: 'nowrap' }, box({ color: '#8fd6b4', fontWeight: 800 }, plain(card.bounty.prize)), card.bounty.also && box({ marginLeft: 18 }, plain(card.bounty.also)))),
       card.best && box({ position: 'absolute', left: 64, bottom: 52, flexDirection: 'column' }, box({ fontSize: 32, color: '#cfe0da' }, 'Best Nordic play'),
         box({ alignItems: 'center', fontSize: 48, fontWeight: 600, marginTop: 12 }, avatar(card.best.id, 76), flagPic(card.best.country, 38, { borderRadius: 6, margin: '0 18px' }), plain(card.best.name), box({ color: '#8fd6b4', fontWeight: 800, marginLeft: 28 }, card.best.pp)))),
 

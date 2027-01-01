@@ -76,7 +76,7 @@ async function leaderboard(q) {
 // The one address of a page's picture, so there aren't endless others to draw
 export const plainPath = (path, q) => {
   const parts = path.split('/').filter(Boolean), say = { by: known(Object.keys(SORTS), q.get('by')), country: known(Object.keys(countries), q.get('country')) };
-  return ['/' + parts.slice(0, { leaderboard: 1, challenges: 1, bounties: 1, compare: 3 }[parts[0]] ?? 2).join('/'), new URLSearchParams(parts[0] === 'leaderboard' ? Object.entries(say).filter(([, v]) => v) : [])];
+  return ['/' + parts.slice(0, { leaderboard: 1, challenges: 1, compare: 3 }[parts[0]] ?? 2).join('/'), new URLSearchParams(parts[0] === 'leaderboard' ? Object.entries(say).filter(([, v]) => v) : [])];
 };
 
 // ---------- the other pages
@@ -120,6 +120,14 @@ async function bounty() {
   const open = bountiesNow((await now().catch(() => ({}))).bounties).filter(b => !bountyOver(b));
   return { title: 'Bounties', text: 'Win osu!supporter or money.',
     card: open.length && { kind: 'list', title: 'Bounties', sub: 'Win osu!supporter or money', rows: open.slice(0, 5).map(b => ({ set: b.set ?? 0, name: b.title, value: b.prize })) } };
+}
+// One of them. Without the database it isn't known which there are, so that is an error and not a 404
+async function oneBounty(id) {
+  const b = bountiesNow((await now()).bounties).find(b => `${b.id}` === id);
+  if (!b) return null;
+  const end = b.won ? `Won by ${b.won[1]}` : bountyOver(b) ? 'Ended' : '', goal = b.goal.replace(/\.$/, '');
+  return { title: `Bounty: ${b.title}`, text: `${goal}. ${end || `Reward: ${b.prize}${b.also ? ` (${b.also})` : ''}`}.`,
+    card: { kind: 'map', ...b.map ? { set: b.set, artist: b.artist, stars: b.sr.toFixed(2), diff: b.diff } : { artist: 'Bounty', diff: b.about }, title: b.title, bounty: { goal, prize: end || b.prize, also: end ? '' : b.also ?? '' } } };
 }
 function cup(slug) {
   const t = tournamentsPast.find(t => slug && cupSlug(t) === slug);
@@ -170,7 +178,7 @@ export async function about(path, q = new URLSearchParams()) {
     case 'compare': return compare(a, b);
     case 'map': return map(a);
     case 'challenges': return challenges();
-    case 'bounties': return bounty();
+    case 'bounties': return a ? oneBounty(a) : bounty();
     case 'cup': return cup(a);
     case 'year': return year(a);
     case 'countries': return lands();

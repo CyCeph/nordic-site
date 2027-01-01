@@ -69,7 +69,11 @@ test('a bounty gets its map from osu!, and is newest first', async () => {
   await post(11, { do: 'bounty', title: 'Christmas event', about: 'Any ranked specific', goal: 'First FC', prize: '€1 to €50', by: 'twelve' });
   assert.deepEqual([(await now())[0].title, (await now())[0].by], ['Christmas event', [12, 'Twelve']]);
   assert.ok((await about('/bounties')).card.rows.some(r => r.name === 'Christmas event' && r.value === '€1 to €50')); // in the picture on Discord too
-  await post(11, { do: 'unbounty', id: (await now())[0].id });
+  const event = (await now())[0].id, link = await about(`/bounties/${event}`);
+  assert.deepEqual([link.title, link.text, link.card.diff], ['Bounty: Christmas event', 'First FC. Reward: €1 to €50.', 'Any ranked specific']);
+  assert.equal((await about(`/bounties/${id}`)).text, 'First FC with HR. Reward: $15 ($5 extra for an SS).');
+  await post(11, { do: 'unbounty', id: event });
+  assert.equal(await about(`/bounties/${event}`), null);
   await post(11, { do: 'unbounty', id });
 });
 
@@ -91,6 +95,7 @@ test('the ones in events.js can be edited, finished, opened again and removed to
   for (const [who, status] of [['', 400], ['nobody', 404], ['https://osu.ppy.sh/scores/404', 404], ['https://osu.ppy.sh/scores/1', 400]]) assert.equal((await won(who)).status, status, who);
   assert.equal((await won('https://osu.ppy.sh/scores/5')).did, 'Won by Twelve.');
   assert.deepEqual((await mine()).won, [12, 'Twelve', 5, '2099-01-01T00:00:00Z']);
+  assert.equal((await about(`/bounties/${first.id}`)).text, 'First SS. Won by Twelve.');
   await post(11, { do: 'openbounty', id: first.id });
   assert.ok(!bountyOver(await mine()));
   await won('Twelve'); // without a score, like on a map with no leaderboard

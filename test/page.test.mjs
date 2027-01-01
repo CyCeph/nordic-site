@@ -27,7 +27,7 @@ test('a player, also one further down, a map, a weekly map, a cup and a comparis
   assert.equal((await about('/events/votes')).title, 'Top players by vote'); // no vote is open in the tests
 });
 test('what isn’t there gives a 404, still with the site', async () => {
-  for (const path of ['/player/1', '/player', '/map/x', '/map/__proto__', '/cup/nope', '/nope', '/constructor', '/compare/1/2', '/player/0012863098', '/player/1e3']) {
+  for (const path of ['/player/1', '/player', '/map/x', '/map/__proto__', '/cup/nope', '/nope', '/constructor', '/compare/1/2', '/player/0012863098', '/player/1e3', '/bounties/999', '/bounties/x']) {
     const r = await fetch(base + path);
     assert.equal(r.status, 404, path);
     assert.match(await r.text(), /src="\/app\.js"/);
@@ -67,7 +67,7 @@ test('each way to sort the leaderboard has its own embed, for every country too'
 });
 test('a picture is a PNG of the right size, also without anything from osu!, and then it isn’t kept', async () => {
   const [p, r] = data('nordic').players, [id] = Object.keys(data('best').maps);
-  for (const path of ['/leaderboard', `/player/${p.id}`, `/compare/${p.id}/${r.id}`, `/map/${id}`, '/challenges', '/bounties', ...tournamentsPast.map(cupSlug).filter(Boolean).map(s => `/cup/${s}`)]) {
+  for (const path of ['/leaderboard', `/player/${p.id}`, `/compare/${p.id}/${r.id}`, `/map/${id}`, '/challenges', '/bounties', '/bounties/1', '/bounties/3', ...tournamentsPast.map(cupSlug).filter(Boolean).map(s => `/cup/${s}`)]) {
     const out = await draw((await about(path)).card);
     assert.ok(png(out.png) && !out.whole, path);
   }
