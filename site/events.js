@@ -117,17 +117,24 @@ export const tournamentsPast = [
     top: [[...p.kiwi, 'K i u i'], p.mile, p.cameragod] },
 ];
 
-// Bounties on Challenges: the first full combo wins. months of osu!supporter, or usd. since: when it was put up, which its timer counts from. by: who pays, on a map only when it is someone else than the one below. Add won: [osu! id, name, score id, when] when someone gets it
+// Bounties, on /bounties and Challenges. Two prizes on one map are two bounties.
+// Bounty managers add and change them on /bounties (api/_bounties.js). What they save is in the database under the same id, and wins over what is here.
+// goal: what to do for it, in a few words. prize: what you get, and also: a few words under it, if any, like a second prize. since: when it was put up.
+// Only when needed: by: [osu! id, name] of who pays, when it is someone else than the one below. ends: the deadline, which its timer counts down to.
+// won: [osu! id, name, score id, when] moves it to Done, and so does the deadline. loved: in place of ranked; leave both out for a map that is neither.
+// Without a map: title and about in place of everything about the map, and url if there's more to read.
 export const bounties = {
   by: p.cyceph,
   maps: [
-    { map: 3889606, set: 1888620, artist: 'trung-nova', title: 'Howl in the Night Sky', diff: "Jemzuu vs. Rocma's BroXen XroniXle", sr: 9.54, len: 345, ranked: '2023-01-01', since: '2025-12-08T20:43+01:00', months: 24, usd: 52 },
-    { map: 4020375, set: 1943533, artist: 'Camellia', title: 'NIGHTMARE CITY', diff: "RUSTYY & ROCMA'S PARANOIA", sr: 8.97, len: 417, ranked: '2023-06-29', since: '2025-12-08T20:43+01:00', months: 24, usd: 52 },
-    { map: 4185911, set: 2011570, artist: 'Halv vs. kuro', title: 'Evreka', diff: 'Chronosync', sr: 9.25, len: 333, ranked: '2023-07-09', since: '2025-12-08T20:43+01:00', months: 24, usd: 52, won: [12863098, 'Veeti', 6269289326, '2026-02-23T19:43:53Z'] },
-    { map: 4238479, set: 1970965, artist: 'Winterhorde', title: 'Worms of Soul', diff: 'Terminus', sr: 9.59, len: 329, ranked: '2023-11-16', since: '2025-12-08T20:43+01:00', months: 24, usd: 52 },
-    { map: 3910122, set: 1897184, artist: 'sasakure.UK', title: 'AMARA (The Great Intelligence)', diff: 'Master', sr: 6.24, len: 185, ranked: '2024-01-19', since: '2025-12-08T20:43+01:00', months: 12, usd: 26 },
+    { id: 1, map: 3889606, set: 1888620, artist: 'trung-nova', title: 'Howl in the Night Sky', diff: "Jemzuu vs. Rocma's BroXen XroniXle", sr: 9.54, len: 345, ranked: '2023-01-01', since: '2025-12-08T20:43+01:00', goal: 'First FC, without HT or EZ', prize: '24 months', also: 'supporter or $52' },
+    { id: 2, map: 4020375, set: 1943533, artist: 'Camellia', title: 'NIGHTMARE CITY', diff: "RUSTYY & ROCMA'S PARANOIA", sr: 8.97, len: 417, ranked: '2023-06-29', since: '2025-12-08T20:43+01:00', goal: 'First FC, without HT or EZ', prize: '24 months', also: 'supporter or $52' },
+    { id: 3, map: 4185911, set: 2011570, artist: 'Halv vs. kuro', title: 'Evreka', diff: 'Chronosync', sr: 9.25, len: 333, ranked: '2023-07-09', since: '2025-12-08T20:43+01:00', goal: 'First FC, without HT or EZ', prize: '24 months', also: 'supporter or $52', won: [12863098, 'Veeti', 6269289326, '2026-02-23T19:43:53Z'] },
+    { id: 4, map: 4238479, set: 1970965, artist: 'Winterhorde', title: 'Worms of Soul', diff: 'Terminus', sr: 9.59, len: 329, ranked: '2023-11-16', since: '2025-12-08T20:43+01:00', goal: 'First FC, without HT or EZ', prize: '24 months', also: 'supporter or $52' },
+    { id: 5, map: 3910122, set: 1897184, artist: 'sasakure.UK', title: 'AMARA (The Great Intelligence)', diff: 'Master', sr: 6.24, len: 185, ranked: '2024-01-19', since: '2025-12-08T20:43+01:00', goal: 'First FC, without HT or EZ', prize: '12 months', also: 'supporter or $26' },
   ],
 };
+export const bountiesNow = (saved = {}) => [...Object.values(saved).filter(b => b && !bounties.maps.some(x => x.id === b.id)).sort((a, b) => b.id - a.id), ...bounties.maps.map(b => b.id in saved ? saved[b.id] : b).filter(Boolean)];
+export const bountyOver = (b, now = Date.now()) => !!b.won || new Date(b.ends) < now;
 
 // A tournament's name on wyBin. Its mappools and results are in site/data/cups.json, saved by tools/cups.mjs
 export const cupSlug = t => t.url.match(/^https:\/\/wybin\.xyz\/([^/]+)/)?.[1];

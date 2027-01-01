@@ -3,14 +3,16 @@
 // Moderators can't see or change roles, Discord invites and who is blocked from Feedback.
 // POST: { do: 'role', who: 'osu! name or profile link', role }, { do: 'unrole', user }, { do: 'tournament', name, url, date, note }, { do: 'untournament', id }, { do: 'signup', slug, show: true or false } (a tournament from site/data/signups.json),
 //   { do: 'feed', off: ['converts', …] }, { do: 'notice', text, url }, { do: 'server', place, url }, { do: 'block', who }, { do: 'unblock', user }, { do: 'map', week, level, map: 'link, or empty for the automatic pick' }
+// and what bounty managers do on /bounties (api/_bounties.js)
 // Only the owner (site/events.js) can make, change or remove admins, and the owner's own role can't be changed here.
 import { askOsu, cookie, json, open } from './_session.js';
-import { FEED, PLACES, ROLES, body, invites, looksAfter, manages, on, query, roleOf, settings, site, text, toVote } from './_events.js';
+import { changeBounty, isBounty } from './_bounties.js';
+import { FEED, PLACES, ROLES, body, invites, looksAfter, managers, manages, on, query, roleOf, runsBounties, settings, site, text, toVote } from './_events.js';
 import { owners, weekLevels } from '../site/events.js';
 import { make } from './members.js';
 
 const lists = [
-  ['SELECT user_id AS id, username AS name, role FROM roles ORDER BY role, username COLLATE NOCASE'],
+  [`SELECT * FROM (SELECT user_id AS id, username AS name, role FROM roles UNION ALL ${managers}) ORDER BY role, name COLLATE NOCASE`],
   ['SELECT id, name, url, date, note FROM tournaments ORDER BY date, id'],
   settings,
   ['SELECT country, COUNT(*) AS n FROM (SELECT country FROM members UNION ALL SELECT country FROM guests) GROUP BY country ORDER BY n DESC, country'], // everyone who ever signed in, also those who took their plays off
@@ -25,9 +27,12 @@ async function player(who) {
 }
 
 const web = url => url.length <= 300 && URL.canParse(url) && new URL(url).protocol === 'https:';
+// The statement that keeps one setting
+const save = (me, key, value) => ['INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at', key, value, me.id, new Date().toISOString()];
 // The statement for one change, or the reason it can't be done: [status, text]
 async function change(b, me, role) {
   const now = new Date().toISOString(), owner = role === 'owner' ? 1 : 0;
+  const set = (key, value, did) => ({ sql: save(me, key, value), did });
   const locked = async id => !owner && await roleOf(id) === 'admin';
   if (b.do === 'role') {
     const who = text(b.who);
@@ -38,12 +43,14 @@ async function change(b, me, role) {
     if (!p) return [404, `osu! has no player called “${who}”. Check the spelling.`];
     if (owners.includes(p.id)) return [409, `${p.name} is the owner already.`];
     if (await locked(p.id)) return [403, 'Only the owner can change an admin.'];
-    return { sql: ['INSERT INTO roles (user_id, username, role, added_by, added_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET username = excluded.username, role = excluded.role, added_by = excluded.added_by, added_at = excluded.added_at', p.id, p.name, b.role, me.id, now], did: `${p.name} is now ${b.role === 'moderator' ? 'a' : 'an'} ${b.role}.` };
+    const did = `${p.name} is now ${/^[ao]/.test(b.role) ? 'an' : 'a'} ${b.role}.`, key = `manager:${p.id}`;
+    if (b.role === 'bounty manager') return { all: [save(me, key, p.name), ['DELETE FROM roles WHERE user_id = ?', p.id]], did };
+    return { all: [['INSERT INTO roles (user_id, username, role, added_by, added_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET username = excluded.username, role = excluded.role, added_by = excluded.added_by, added_at = excluded.added_at', p.id, p.name, b.role, me.id, now], ['DELETE FROM settings WHERE key = ?', key]], did };
   }
   if (b.do === 'unrole') {
     const user = Number.isSafeInteger(b.user) ? b.user : 0;
     if (await locked(user)) return [403, 'Only the owner can remove an admin.'];
-    return { sql: ['DELETE FROM roles WHERE user_id = ?', user], did: 'Role removed.' };
+    return { all: [['DELETE FROM roles WHERE user_id = ?', user], ['DELETE FROM settings WHERE key = ?', `manager:${user}`]], did: 'Role removed.' };
   }
   if (b.do === 'tournament') {
     const name = text(b.name), note = text(b.note), url = text(b.url), date = text(b.date);
@@ -54,7 +61,6 @@ async function change(b, me, role) {
     return { sql: ['INSERT INTO tournaments (name, url, date, note, added_by, added_at) VALUES (?, ?, ?, ?, ?, ?)', name, url, date, note, me.id, now], did: `${name} is on the list.` };
   }
   if (b.do === 'untournament') return { sql: ['DELETE FROM tournaments WHERE id = ?', Number.isSafeInteger(b.id) ? b.id : 0], did: 'Tournament removed.' };
-  const set = (key, value, did) => ({ sql: ['INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at', key, value, me.id, now], did });
   if (b.do === 'notice') {
     const say = text(b.text), url = text(b.url);
     if (say.length > 200) return [400, 'Keep the notice under 200 characters.'];
@@ -111,13 +117,14 @@ export default async function handler(req, res) {
     const role = await roleOf(me.id);
     let sql = [], did;
     if (req.method === 'POST') {
-      if (!looksAfter(role)) return json(res, 403, { error: 'Only admins and moderators can do that.' });
+      if (!looksAfter(role) && !runsBounties(role)) return json(res, 403, { error: 'Only admins and moderators can do that.' });
       const b = await body(req, res);
       if (!b) return;
-      if (!manages(role) && !['notice', 'map', 'tournament', 'untournament', 'signup'].includes(b.do)) return json(res, 403, { error: 'Only admins can do that.' });
-      const c = await change(b, me, role);
+      if (isBounty(b) ? !runsBounties(role) : !manages(role) && !(looksAfter(role) && ['notice', 'map', 'tournament', 'untournament', 'signup'].includes(b.do))) return json(res, 403, { error: 'Only admins can do that.' });
+      const c = isBounty(b) ? await changeBounty(b, me, site((await query([settings]))[0]).bounties, player) : await change(b, me, role);
       if (Array.isArray(c)) return json(res, c[0], { error: c[1] });
-      sql = [c.sql]; did = c.did;
+      sql = c.key ? [save(me, c.key, c.value)] : c.all ?? [c.sql]; did = c.did;
+      if (!looksAfter(role)) return json(res, 200, { ready: true, role, did, site: site((await query([...sql, settings])).at(-1)) }); // a bounty manager
     } else if (!looksAfter(role)) return json(res, 200, { ready: true, role });
     const [people, tournaments, saved, members] = (await query([...sql, make, ...lists])).slice(-lists.length);
     json(res, 200, { ready: true, role, did, tournaments, members, site: site(saved), ...manages(role) && { owners, people, servers: invites(saved), blocked: saved.filter(r => r.value && r.key.startsWith('block:')).map(r => ({ id: +r.key.slice(6), name: r.value })) } });

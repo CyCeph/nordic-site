@@ -1,6 +1,6 @@
 import { plain, starKey } from './mods.js';
 import { ENOUGH, traitsOf } from './traits.js';
-import { bounties, byPp, countries as COUNTRY, cupSlug, cupStatus, firstYear, levelName, next, past, remembered, specialists, topLists, tournamentsPast } from './events.js';
+import { bounties, bountiesNow, bountyOver, byPp, countries as COUNTRY, cupSlug, cupStatus, firstYear, levelName, next, past, remembered, specialists, topLists, tournamentsPast } from './events.js';
 import { cupNames, worldCups } from './world-cups.js';
 const lands = () => Object.keys(COUNTRY).filter(c => data.counts[c]); // the ones with players, for menus and lists
 const inCountry = c => (c === 'FO' ? 'the ' : '') + COUNTRY[c];
@@ -40,6 +40,7 @@ const who = (p, name = named(p), under = '') => `<span class="who"><img src="htt
 const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const stars = m => `<span class="stars"><svg aria-label="Stars"><use href="#star"/></svg>${m.sr.toFixed(2)}</span>`;
 const score = ([uid, map, pp, acc, combo, miss, mods, date, grade]) => ({ uid, map, pp, acc, combo, miss, mods, date: new Date(date + 'Z'), grade });
+addEventListener('error', e => { if (e.target.matches?.('img.cover')) e.target.replaceWith(Object.assign(document.createElement('span'), { className: 'cover' })); }, true); // some old maps have no cover: an empty box, not a broken picture
 const cover = m => `<img class="cover" src="https://assets.ppy.sh/beatmaps/${m.set}/covers/list.jpg" alt="" loading="lazy">`;
 // The rating with the play's own mods, or without mods while osu!'s number for them isn't in yet
 const starsOf = s => ({ sr: data.stars?.[`${s.map}:${starKey(s.mods)}`]?.[0] ?? data.maps[s.map]?.sr ?? s.m?.sr });
@@ -445,14 +446,63 @@ function pastWeeks(now) {
     `<span class="mark gold">1st</span> ${[...new Set(maps.flatMap(p => p.passed.slice(0, 1).map(s => s.uid)))].map(id => named(byId.get(id))).join(', ')}`,
     `<ul class="past">${maps.map(p => `<li><h4>${levelName(k, p.level)}</h4>${mapText(p.map, p.m)}${p.passed.length ? `<ol>${p.passed.slice(0, 5).map((s, i) => `<li><span class="nth">${nth(i + 1)}</span><span>${userLink(s.uid, byId.get(s.uid).name)}${side(s)}</span></li>`).join('')}</ol>${p.passed.length > 5 ? `<p class="soft small">${plural(p.passed.length - 5, 'more player', 'more players')} passed it.</p>` : ''}` : '<p class="soft small">Nobody passed it.</p>'}</li>`).join('')}</ul>`)).join('')}</ul>${more(list.length, size, 'Show older')}</section>` : '';
 }
-// How long a bounty has been up. It stands still once someone has won it
-const upFor = (from, to = Date.now()) => { const min = Math.max(0, Math.floor((new Date(to) - new Date(from)) / 6e4)), two = x => String(x).padStart(2, '0'); return [n(Math.floor(min / 1440)), two(Math.floor(min / 60) % 24), two(min % 60)]; };
-const clockFor = m => { const now = upFor(m.since, m.won?.[3]); return `<div class="up"><p>${m.won ? 'Won after' : 'Bounty up for'}</p><div class="boxes" role="img" aria-label="${now[0]} days"${m.won ? '' : ` data-since="${m.since}"`}>${['Days', 'Hours', 'Minutes'].map((k, i) => `<span>${k}<b>${now[i]}</b></span>`).join('')}</div></div>`; };
-// On Challenges and on /bounties. Open ones first
-function bountyList() {
-  const { by: [id, name], maps } = bounties, host = `<a href="https://osu.ppy.sh/users/${id}">${name}</a>`;
-  return `<ul class="list bounties">${[...maps].sort((a, b) => !!a.won - !!b.won).map(m => `<li>${cover(m)}<div class="map"><a href="${osuMap(m.set, m.map)}">${esc(m.artist)} – ${esc(m.title)}</a><p>${stars(m)} ${esc(m.diff)}, ${clock(m.len)}</p><p>Ranked ${plural(Math.floor((Date.now() - new Date(m.ranked)) / 864e5), 'day')} ago, <span class="piece">bounty by ${userLink(...m.by ?? bounties.by)}</span></p></div>${clockFor(m)}<div class="side"><span class="pp">${m.months} months</span>${m.won ? `<a href="https://osu.ppy.sh/scores/${m.won[2]}" title="See the score">Won</a> by ${userLink(...m.won)}` : `or $${m.usd}`}</div></li>`).join('')}</ul>
-    <details class="rest"><summary>How to claim one</summary><ul class="soft small"><li>Message ${host} as soon as you have the FC.</li><li>A stream or a recording of your screen and keyboard helps, but you don’t need one.</li><li>Want to add to the bounties? Message ${host} too.</li></ul></details>`;
+// A bounty's timer: how long it has been up, or how long is left until its deadline. It stands still once someone has won it or it has ended
+const span = (from, to) => { const min = Math.max(0, Math.floor((new Date(to) - new Date(from)) / 6e4)), two = x => String(x).padStart(2, '0'); return [n(Math.floor(min / 1440)), two(Math.floor(min / 60) % 24), two(min % 60)]; };
+const ticking = ({ since, ends }) => ends ? span(Date.now(), ends) : span(since, Date.now());
+function clockFor(b) {
+  const [say, now] = b.won ? [`${b.won[2] ? `<a href="https://osu.ppy.sh/scores/${+b.won[2]}" title="See the score">Won</a>` : 'Won'} by ${userLink(...b.won)} after`, span(b.since, b.won[3])] : bountyOver(b) ? ['Ended after', span(b.since, b.ends)] : [b.ends ? 'Ends in' : 'Been up for', ticking(b)];
+  return `<div class="up"><p>${say}</p><div class="boxes" role="img" aria-label="${now[0]} days"${bountyOver(b) ? '' : b.ends ? ` data-ends="${b.ends}"` : ` data-since="${b.since}"`}>${['Days', 'Hours', 'Minutes'].map((k, i) => `<span>${k}<b>${now[i]}</b></span>`).join('')}</div></div>`;
+}
+function bountyRow(b, tools) {
+  const age = [['Ranked', b.ranked], ['Loved', b.loved]].filter(([, d]) => d).map(([how, d]) => `${how} ${plural(Math.floor((Date.now() - new Date(d)) / 864e5), 'day')} ago, `)[0] ?? '';
+  const what = b.map ? `<a href="${osuMap(b.set, b.map)}">${esc(b.artist)} – ${esc(b.title)}</a><p>${stars(b)} ${esc(b.diff)}, ${clock(b.len)}</p>` : `${b.url ? `<a href="${esc(b.url)}">${esc(b.title)}</a>` : `<b>${esc(b.title)}</b>`}<p>${esc(b.about)}</p>`;
+  return `<li>${b.map ? cover(b) : '<span class="cover"><svg aria-hidden="true"><use href="#star"/></svg></span>'}<p class="goal">${esc(b.goal)}</p><div class="side"><span class="pp">${esc(b.prize)}</span>${b.also ? ` <span class="piece">${esc(b.also)}</span>` : ''}</div><div class="map">${what}<p>${age}<span class="piece">${age ? 'bounty' : 'Bounty'} by ${userLink(...b.by ?? bounties.by)}</span></p></div>${clockFor(b)}${tools ? bountyCog(b) : ''}${tools && bountyForm?.id === b.id ? bountyEdit(b) : ''}</li>`;
+}
+// Admins and bounty managers change them on /bounties. The server checks everything again (api/_bounties.js)
+let bountyForm = null, bountySaid = ''; // the row being changed: { id, won: true for who won it }
+const runsBounties = () => manages() || staff?.role === 'bounty manager';
+const bountyCog = b => cog(b.id, `${b.goal}, ${b.title}`, [['edit', 'Edit'], b.won ? ['open', 'Open again'] : ['won', 'Mark as done'], ['remove', 'Remove']].map(([k, label]) => `<button class="chip" data-bounty="${k}" data-id="${b.id}">${label}</button>`).join(''));
+function bountyEdit(b) {
+  const buttons = label => `<div><button class="btn main">${label}</button>${b ? ` <button type="button" class="btn" data-bounty="cancel" data-id="${b.id}">Cancel</button>` : ''}</div><p class="miss" role="alert"></p></form>`;
+  if (b && bountyForm.won) return `<form class="bounty-form fields wide" data-id="${b.id}" data-won="1">${field('Link to the score, or the winner’s osu! name', `name="who" required maxlength="200" placeholder="https://osu.ppy.sh/scores/…"`)}${buttons('Mark as done')}`;
+  const event = `${field('Name', `name="title" maxlength="60" value="${esc(b?.title ?? '')}" placeholder="Christmas event"`)}${field('Which maps', `name="about" maxlength="80" value="${esc(b?.about ?? '')}" placeholder="Any ranked specific, 6 stars and up"`)}`;
+  return `<form class="bounty-form fields" data-id="${b?.id ?? 0}">${b ? b.map ? '' : event : `${choice('For', 'for', [['map', 'One map'], ['maps', 'Several maps']], 'map')}<div class="fields one">${field('Link to the difficulty', 'name="map" type="url" maxlength="300" placeholder="https://osu.ppy.sh/beatmapsets/…"')}</div><div class="fields several">${event}</div>`}
+    ${field('What to do', `name="goal" required maxlength="80" value="${esc(b?.goal ?? '')}" placeholder="First FC with HR"`)}${field('Bounty by', `name="by" required maxlength="100" data-list="players" value="${esc((b ? b.by ?? bounties.by : [0, session.user.name])[1])}"`)}
+    ${field('Reward', `name="prize" required maxlength="24" value="${esc(b?.prize ?? '')}" placeholder="12 months"`)}${field('More about the reward (optional)', `name="also" maxlength="40" value="${esc(b?.also ?? '')}" placeholder="supporter or $26"`)}
+    ${field('Deadline, in your own time zone (optional)', `name="ends" type="datetime-local" value="${b?.ends ? localTime(b.ends) : ''}"`)}${buttons(b ? 'Save' : 'Add bounty')}`;
+}
+function bountyBar() {
+  if (!runsBounties()) return '';
+  return `<div class="bounty-bar">${fold('Add a bounty', bountyEdit())}<p class="soft" id="bounty-said" role="status">${esc(bountySaid)}</p></div>`;
+}
+async function changeBounty(body, form) {
+  const buttons = [...main.querySelectorAll('.bounties button, .bounty-bar button')];
+  for (const b of buttons) b.disabled = true;
+  const error = await askStaff(body);
+  if (error) {
+    for (const b of buttons) b.disabled = false;
+    (form?.querySelector('.miss') ?? document.getElementById('bounty-said')).textContent = error;
+    return;
+  }
+  bountyForm = null; bountySaid = staff.did; again();
+  main.querySelector('.bounty-bar summary')?.focus({ preventScroll: true });
+  document.getElementById('bounty-said')?.scrollIntoView({ block: 'nearest' });
+}
+function pressBounty({ bounty: what, id }) {
+  const b = bountiesNow(site.bounties).find(x => x.id === +id), menu = main.querySelector('.cog[open]');
+  if (menu) menu.open = false;
+  if (what === 'remove') { if (confirm(`Remove “${b.goal}” on ${b.title}? It can’t be undone.`)) changeBounty({ do: 'unbounty', id: b.id }); return; }
+  if (what === 'open') { if (confirm(`Open “${b.goal}” on ${b.title} again?`)) changeBounty({ do: 'openbounty', id: b.id }); return; }
+  bountySaid = ''; bountyForm = what === 'cancel' ? null : { id: b.id, won: what === 'won' };
+  again();
+  main.querySelector(bountyForm ? '.bounties .bounty-form input' : `[data-cog="${id}"]`)?.focus();
+}
+// On Challenges and on /bounties, where the heading over the done ones is a level higher and managers can change them
+function bountyList(h = 'h3', tools = false) {
+  const { by: [id, name] } = bounties, maps = bountiesNow(site.bounties), host = `<a href="https://osu.ppy.sh/users/${id}">${name}</a>`;
+  const open = maps.filter(b => !bountyOver(b)), done = maps.filter(b => bountyOver(b)), list = l => `<ul class="list bounties${tools ? ' managed' : ''}">${l.map(b => bountyRow(b, tools)).join('')}</ul>`;
+  return `${open.length ? list(open) : '<p class="empty">No open bounties right now.</p>'}
+    <details class="rest"><summary>How to claim one</summary><ul class="soft small"><li>Message ${host} as soon as you’ve done it.</li><li>A stream or a recording of your screen and keyboard helps, but you don’t need one.</li><li>Want to add to the bounties? Message ${host} too.</li></ul></details>${done.length ? `<${h} class="gap">Done</${h}>${list(done)}` : ''}`;
 }
 function weeklyCards() {
   const week = latestWeek(), over = weekOver(week.key);
@@ -811,17 +861,17 @@ function voteAdmin(error = '', said = '') {
       : waits ? `Voting for ${waits.year} has closed. ${plural(waits.votes, 'person', 'people')} voted. Only admins can see <a href="/events/votes">the results</a>, until you show them to everyone.` : 'No vote is open right now.'}</p>
     ${waits && !now ? `<button class="btn main" type="button" data-show="${waits.year}">Show the results to everyone</button>` : ''}
     <p class="${error ? 'miss' : 'soft'}" role="status" id="poll-said" tabindex="-1">${esc(error || said)}</p>
-    <form id="poll-form" class="fields">${now ? '' : `<h3>Open a vote</h3><label>Year<select name="year">${years.map(y => `<option${y === (new Date().getMonth() < 6 ? years[1] : years[0]) ? ' selected' : ''}>${y}</option>`).join('')}</select></label>`}
+    ${fold(now ? 'Change when it closes' : 'Open a vote', `<form id="poll-form" class="fields">${now ? '' : `<label>Year<select name="year">${years.map(y => `<option${y === (new Date().getMonth() < 6 ? years[1] : years[0]) ? ' selected' : ''}>${y}</option>`).join('')}</select></label>`}
       <label>Closes, in your own time zone<input name="closes" type="datetime-local" required value="${now ? localTime(now.closes) : ''}"></label>
-      <button class="btn main">${now ? 'Save closing time' : 'Open the vote'}</button></form>
-    <p class="soft small">${now ? `It closes by itself. After that only admins see the results, until you show them to everyone. <button class="plain" type="button" data-close="${now.year}">Close it now</button>` : 'Only one vote can be open at a time. Opening a year that has results hides them again, and keeps its votes.'}</p>`;
+      <button class="btn main">${now ? 'Save closing time' : 'Open the vote'}</button></form>${now ? '' : '<p class="soft small">Only one vote can be open at a time. Opening a year that has results hides them again, and keeps its votes.</p>'}`, !!error)}
+    ${now ? `<p class="soft small">It closes by itself. After that only admins see the results, until you show them to everyone. <button class="plain" type="button" data-close="${now.year}">Close it now</button></p>` : ''}`;
 }
 function drawVoteAdmin(error, said, focus) {
   const box = document.getElementById('vote-admin'), typed = document.querySelector('#poll-form [name=closes]')?.value;
   if (!box) return;
   box.innerHTML = voteAdmin(error, said);
   if (error && typed) document.querySelector('#poll-form [name=closes]').value = typed;
-  if (focus) box.querySelector(focus)?.focus({ preventScroll: true });
+  if (focus) focusOn(box.querySelector(focus));
 }
 // miss: what's wrong with the name in the box, said right under it
 const missPick = miss => drawPoll('', '', '#pick', miss);
@@ -965,9 +1015,11 @@ const finishForms = miss => `<h4>Finish the round</h4>
       <ul>${found.maps.map(m => `<li><label><span>${esc(m.diff)} <span class="soft">${stars(m)}</span></span><select name="${m.id}" required><option value="">Pick a mapper</option>${found.names.map(p => `<option value="${p.id}"${p.id === m.mapper ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label></li>`).join('')}</ul>
       <p class="soft small">Someone missing? Set them as the difficulty’s mapper on osu!, then look it up again.</p><button class="btn main">Finish round ${roundNo()}</button>${miss.finish ?? ''}</form>`
     : reopenLine()}`;
+const songForm = (title, button) => `<form id="song-form">${title}<label>Artist<input name="artist" required maxlength="100" autocomplete="off"></label><label>Title<input name="title" required maxlength="100" autocomplete="off"></label><label>Link to listen (optional)<input name="url" type="url" maxlength="300" placeholder="https://youtu.be/…" autocomplete="off"></label><button class="btn main">${button}</button></form>`;
 function drawSongs(error = '', said = '', from = '') {
   const box = document.getElementById('songs');
   if (!box) return;
+  const adding = !!box.querySelector('.rest[open] #song-form'); // stays open, to add several
   const now = vote?.now ?? next;
   const idle = noRound(), setup = idle && starting && vote.admin;
   document.getElementById('round-title').textContent = !idle || setup ? `Round ${roundNo()}` : vote.admin ? 'Start a new round?' : 'Next round';
@@ -989,7 +1041,7 @@ function drawSongs(error = '', said = '', from = '') {
   // What went wrong shows by the button they pressed: these forms are far down the page
   const near = error && admin && ['round', 'look', 'finish'].includes(from), miss = `<p class="miss" role="alert">${esc(error)}</p>`;
   box.innerHTML = `${setup ? `${roundSettings(now, said, near ? { [from]: miss } : {}, true)}<h4 class="gap">Songs</h4>${list}` : round}${near ? '' : miss}
-    ${admin || now.suggestions && taking && !mine ? `<form id="song-form"><h4>${admin ? 'Add a song' : 'Suggest a song'}</h4><label>Artist<input name="artist" required maxlength="100" autocomplete="off"></label><label>Title<input name="title" required maxlength="100" autocomplete="off"></label><label>Link to listen (optional)<input name="url" type="url" maxlength="300" placeholder="https://youtu.be/…" autocomplete="off"></label><button class="btn main">${admin ? 'Add song' : 'Suggest song'}</button></form>` : ''}
+    ${admin ? fold('Add a song', songForm('', 'Add song'), adding) : now.suggestions && taking && !mine ? songForm('<h4>Suggest a song</h4>', 'Suggest song') : ''}
     ${removes && !setup ? roundForm(now, songs, people.filter(p => p.removed !== 2), said, admin, near ? { [from]: miss } : {}) : ''}`.trim();
 }
 async function changeSongs(body, focus) {
@@ -1013,7 +1065,13 @@ let staff; // the last answer from /api/admin
 const manages = () => staff?.role === 'owner' || staff?.role === 'admin';
 const looksAfter = () => manages() || staff?.role === 'moderator';
 const staffTabs = () => Object.entries(STAFF).filter(([k]) => manages() || !['roles', 'discords'].includes(k));
-const ROLE = { admin: 'Admin', organizer: 'Event organizer', moderator: 'Moderator' };
+const ROLE = { admin: 'Admin', organizer: 'Event organizer', moderator: 'Moderator', 'bounty manager': 'Bounty manager' };
+// What only some people need stays out of the way: a form behind a line that opens it, and what can be done with a row behind a cogwheel
+const fold = (label, form, open) => `<details class="rest"${open ? ' open' : ''}><summary>${label}</summary>${form}</details>`;
+const cog = (id, name, buttons) => `<details class="pick cog"><summary class="icon" data-cog="${id}" title="Change"><svg aria-hidden="true"><use href="#cog"/></svg><span class="sr">Change ${esc(name)}</span></summary><div class="menu">${buttons}</div></details>`;
+const focusOn = el => (el?.closest('details:not([open])')?.querySelector('summary') ?? el)?.focus({ preventScroll: true });
+const field = (label, attrs) => `<label>${label}<input ${attrs} autocomplete="off"></label>`;
+const choice = (label, name, options, now) => `<fieldset class="choice"><legend>${label}</legend>${options.map(([v, text]) => `<label><input type="radio" name="${name}" value="${v}" ${v === now ? 'checked' : ''}><span class="chip">${text}</span></label>`).join('')}</fieldset>`;
 async function askStaff(body) {
   try {
     const r = await fetch('/api/admin', body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), d = await r.json();
@@ -1068,36 +1126,36 @@ function drawStaff(where = '', error = '') {
   seg.innerHTML = looksAfter() ? staffTabs().map(([k, label]) => `<a class="chip" href="/admin${k && `/${k}`}" aria-current="${k === view.staff ? 'page' : 'false'}">${label}</a>`).join('') : '';
   if (!looksAfter() || !staffTabs().some(([k]) => k === view.staff)) { box.innerHTML = `<p class="empty">${error ? esc(error) : !session.user ? '<a href="/api/login">Sign in with osu!</a> to open this page.' : looksAfter() ? 'Only admins can open this part.' : 'Only admins and moderators can open this page.'}</p>`; return; }
   const owner = staff.role === 'owner', today = new Date().toISOString().slice(0, 10);
-  const roles = Object.keys(ROLE).filter(r => owner || r !== 'admin'), choice = (label, name, options, now) => `<fieldset class="choice"><legend>${label}</legend>${options.map(([v, text]) => `<label><input type="radio" name="${name}" value="${v}" ${v === now ? 'checked' : ''}><span class="chip">${text}</span></label>`).join('')}</fieldset>`;
+  const roles = Object.keys(ROLE).filter(r => owner || r !== 'admin');
   const face = (id, name) => `<span class="who"><img src="https://a.ppy.sh/${+id}" alt="" loading="lazy" width="36" height="36">${userLink(id, name)}</span>`;
   const said = part => `<p class="${where === part && error ? 'miss' : 'soft'}" role="status">${where === part ? esc(error || staff.did || '') : ''}</p>`;
   const tab = STAFF[view.staff] ? view.staff : '';
-  const week = latestWeek(), field = (label, attrs) => `<label>${label}<input ${attrs} autocomplete="off"></label>`;
+  const week = latestWeek();
   box.innerHTML = {
     '': () => `<section><h2>Notice on every page</h2>
-        <form id="notice-form" class="fields wide">${field('Text', `name="text" maxlength="200" value="${esc(site.notice?.text ?? '')}" placeholder="Speedmapping round 5 is on Saturday!"`)}${field('Link (optional)', `name="url" type="url" maxlength="300" value="${esc(site.notice?.url ?? '')}"`)}<div><button class="btn main">${site.notice ? 'Save' : 'Show it'}</button>${site.notice ? ' <button type="button" class="btn" data-unnotice>Take it down</button>' : ''}</div></form>${said('notice')}</section>
+        ${said('notice')}${fold(site.notice ? 'Change the notice' : 'Add a notice', `<form id="notice-form" class="fields wide">${field('Text', `name="text" maxlength="200" value="${esc(site.notice?.text ?? '')}" placeholder="Speedmapping round 5 is on Saturday!"`)}${field('Link (optional)', `name="url" type="url" maxlength="300" value="${esc(site.notice?.url ?? '')}"`)}<div><button class="btn main">${site.notice ? 'Save' : 'Show it'}</button>${site.notice ? ' <button type="button" class="btn" data-unnotice>Take it down</button>' : ''}</div></form>`)}</section>
       ${manages() ? `<section><h2>Blocked from Feedback</h2>${staff.blocked.length ? `<ul class="list staff">${staff.blocked.map(p => `<li>${face(p.id, p.name)}<button class="plain" data-unblock="${p.id}">Unblock<span class="sr"> ${esc(p.name)}</span></button></li>`).join('')}</ul>` : ''}${said('block')}
-        <form id="block-form" class="fields">${field('osu! name or profile link', 'name="who" required maxlength="100" data-list="players"')}<button class="btn main">Block</button></form></section>
+        ${fold('Block someone', `<form id="block-form" class="fields">${field('osu! name or profile link', 'name="who" required maxlength="100" data-list="players"')}<button class="btn main">Block</button></form>`)}</section>
       <section><h2>What the Feed shows</h2><form id="feed-form">${Object.entries(FEED_PARTS).map(([k, label]) => `<label class="check"><input name="${k}" type="checkbox" ${site.feedOff.includes(k) ? '' : 'checked'}> ${label}</label>`).join('')}<button class="btn main">Save</button></form>${said('feed')}</section>` : ''}
       <section><h2>How the site is doing</h2><dl class="can">
         <dt>Leaderboard</dt><dd>${n(data.listed)} players, updated ${stamp(data.updated)}.${Date.now() - new Date(data.updated) > 864e5 ? ' That’s over a day old: new data is waiting for the next push.' : ''}</dd>
         <dt>Live scores</dt><dd id="live-said">${liveState()}</dd></dl></section>
       ${signIns(staff.members)}`,
     roles: () => `<section><h2>Roles</h2>
-      <ul class="list staff">${staff.owners.map(id => `<li>${face(id, byId.get(id)?.name ?? 'Owner')}<span class="soft">Owner</span></li>`).join('')}${staff.people.map(p => `<li>${face(p.id, p.name)}${p.role === 'admin' && !owner ? '<span class="soft">Admin</span>' : `<span class="chips" role="group" aria-label="Role for ${esc(p.name)}">${roles.map(r => `<button class="chip" data-give="${r}" data-user="${p.id}" aria-pressed="${r === p.role}">${ROLE[r]}</button>`).join('')}</span><button class="plain" data-unrole="${p.id}" data-name="${esc(p.name)}">Remove<span class="sr"> ${esc(p.name)}</span></button>`}</li>`).join('')}</ul>
+      <ul class="list staff">${staff.owners.map(id => `<li>${face(id, byId.get(id)?.name ?? 'Owner')}<span class="soft">Owner</span></li>`).join('')}${staff.people.map(p => `<li>${face(p.id, p.name)}${p.role === 'admin' && !owner ? '<span class="soft">Admin</span>' : `<span class="given"><span class="soft">${ROLE[p.role]}</span>${cog(p.id, p.name, `${roles.map(r => `<button class="chip" data-give="${r}" data-user="${p.id}" aria-pressed="${r === p.role}">${ROLE[r]}</button>`).join('')}<button class="chip" data-unrole="${p.id}" data-name="${esc(p.name)}">Remove</button>`)}</span>`}</li>`).join('')}</ul>
       ${said('role')}
-      <form id="role-form" class="fields"><h3>Give someone a role</h3>${field('osu! name or profile link', 'name="who" required maxlength="100" data-list="players"')}${choice('Role', 'role', roles.map(r => [r, ROLE[r]]), 'moderator')}<button class="btn main">Give role</button></form>
-      <dl class="can"><dt>Admin</dt><dd>Everything, including roles and Discord links. Only the owner can add or remove admins.</dd><dt>Event organizer</dt><dd>Runs the speedmapping round: date, sign-ups, songs, voting, who takes part and finishing it.</dd><dt>Moderator</dt><dd>Looks after the site: the notice, weekly maps, upcoming tournaments, song suggestions and who takes part in the round.</dd></dl></section>`,
+      ${fold('Give someone a role', `<form id="role-form" class="fields">${field('osu! name or profile link', 'name="who" required maxlength="100" data-list="players"')}${choice('Role', 'role', roles.map(r => [r, ROLE[r]]), 'moderator')}<button class="btn main">Give role</button></form>`)}
+      <dl class="can"><dt>Admin</dt><dd>Everything, including roles and Discord links. Only the owner can add or remove admins.</dd><dt>Event organizer</dt><dd>Runs the speedmapping round: date, sign-ups, songs, voting, who takes part and finishing it.</dd><dt>Moderator</dt><dd>Looks after the site: the notice, weekly maps, upcoming tournaments, song suggestions and who takes part in the round.</dd><dt>Bounty manager</dt><dd>Adds, changes and finishes bounties on the <a href="/bounties">Bounties</a> page.</dd></dl></section>`,
     challenges: () => `<section><h2>Maps of week ${+week.key.slice(6)}</h2><p>Swap a map if this week’s pick is a bad one. Passes on the old map stop counting.</p>
       <ul class="list">${week.picks.map(p => { const m = week.maps[p.map]; return `<li>${cover(m)}${mapText(p.map, m, `. ${levelName(week.key, p.level)}`)}${p.map !== p.auto ? `<button class="plain" data-unmap="${p.level}">Undo<span class="sr"> the swap of ${esc(m.title)}</span></button>` : ''}</li>`; }).join('')}</ul>
       ${said('map')}
-      <form id="map-form" class="fields"><h3>Swap a map</h3>${choice('Level', 'level', week.picks.map(p => [p.level, levelName(week.key, p.level)]), week.picks[0].level)}${field('Link to the new map', 'name="map" type="url" required placeholder="https://osu.ppy.sh/beatmapsets/…"')}<button class="btn main">Swap map</button></form></section>`,
+      ${fold('Swap a map', `<form id="map-form" class="fields">${choice('Level', 'level', week.picks.map(p => [p.level, levelName(week.key, p.level)]), week.picks[0].level)}${field('Link to the new map', 'name="map" type="url" required placeholder="https://osu.ppy.sh/beatmapsets/…"')}<button class="btn main">Swap map</button></form>`)}</section>`,
     events: () => `<section><h2>Speedmapping round ${roundNo()}</h2><p id="round-state">${roundState()}</p>${noRound() && !vote.admin ? '' : `<a class="btn" href="/events/speedmapping?manage">${noRound() ? 'Start a new round' : 'Manage the round'}</a>`}</section>
     ${manages() ? `<section><h2>Top players by vote</h2><div id="vote-admin">${voteAdmin()}</div><div id="voters"></div></section>` : ''}
     <section><h2>Tournaments coming up</h2>
       ${staff.tournaments.length ? `<ul class="list">${staff.tournaments.map(t => cupRow(t.date < today ? { ...t, note: `${t.note ? `${t.note} · ` : ''}Over, no longer shown` } : t, `<button class="plain" data-uncup="${t.id}" data-name="${esc(t.name)}">Remove<span class="sr"> ${esc(t.name)}</span></button>`)).join('')}</ul>` : '<p class="empty">None added yet.</p>'}
       ${said('tournament')}
-      <form id="cup-form" class="fields"><h3>Add a tournament</h3>${field('Name', 'name="name" required maxlength="100"')}${field('First day', 'name="date" type="date" required')}${field('Link (optional)', 'name="url" type="url" maxlength="300"')}${field('Note (optional)', 'name="note" maxlength="200" placeholder="2v2, sign-ups close 10 January"')}<button class="btn main">Add tournament</button></form></section>
+      ${fold('Add a tournament', `<form id="cup-form" class="fields">${field('Name', 'name="name" required maxlength="100"')}${field('First day', 'name="date" type="date" required')}${field('Link (optional)', 'name="url" type="url" maxlength="300"')}${field('Note (optional)', 'name="note" maxlength="200" placeholder="2v2, sign-ups close 10 January"')}<button class="btn main">Add tournament</button></form>`)}</section>
     <section><h2>From wyBin</h2><p>osu!catch tournaments with sign-ups, checked on the 1st and 15th${data.signups?.checked ? `, last on ${stamp(data.signups.checked)}` : ''}. The ones for Nordic countries are shown by themselves. For the rest wyBin doesn’t say who can join, so look first, then pick Show or Hide.</p>
       ${loading('signups') ? '<p class="empty">Loading…</p>' : files.signups === 'failed' ? `<p class="empty">${NOT_LOADED}</p>` : signupsNow().length ? `<ul class="list staff">${signupsNow().map(s => `<li><div class="map"><a href="${onWybin(s)}" rel="noopener">${esc(s.name)}</a><p>${decided(s) ? '' : '<b>Waiting for you.</b> '}Starts ${shortDay(new Date(s.start))}. ${signupNote(s)}</p>${s.about ? `<p>${esc(s.about)}</p>` : ''}</div><span class="chips" role="group" aria-label="${esc(s.name)}">${decided(s) ? `<button class="switch" type="button" role="switch" aria-checked="${isShown(s)}" data-signup="${esc(s.slug)}" data-show="${!isShown(s)}">On the site<span class="sr">: ${esc(s.name)}</span></button>` : [['Show', true], ['Hide', false]].map(([label, on]) => `<button class="chip" data-signup="${esc(s.slug)}" data-show="${on}">${label}</button>`).join('')}</span></li>`).join('')}</ul>` : '<p class="empty">Nothing to join right now.</p>'}
       ${said('signup')}</section>`,
@@ -1118,10 +1176,10 @@ const weekSpan = key => {
 const nextMonday = key => new Date(+weekMonday(key) + 7 * 864e5), weekOver = key => Date.now() >= nextMonday(key); // the new maps come with the first refresh of the week, hours into Monday
 const latestWeek = () => { const key = Object.keys(weekly.weeks).sort().pop(); return { key, ...weekly.weeks[key] }; };
 // the notice and swapped weekly maps, from /api/site
-let site = { notice: null, weeks: {}, feedOff: [], signups: {} };
+let site = { notice: null, weeks: {}, feedOff: [], signups: {}, bounties: {} };
 function applySite(s) {
-  const redraw = lastPath !== undefined && (onFeed() && String(site.feedOff) !== String(s.feedOff ?? []) || lastPath === 'discords' && String(site.servers) !== String(s.servers));
-  site = { feedOff: [], signups: {}, ...s };
+  const redraw = lastPath !== undefined && (onFeed() && String(site.feedOff) !== String(s.feedOff ?? []) || lastPath === 'discords' && String(site.servers) !== String(s.servers) || ['challenges', 'bounties'].includes(lastPath) && JSON.stringify(site.bounties) !== JSON.stringify(s.bounties ?? {}));
+  site = { feedOff: [], signups: {}, bounties: {}, ...s };
   const coming = document.getElementById('coming');
   if (coming) coming.innerHTML = comingUp();
   for (const [key, w] of Object.entries(weekly.weeks)) for (const p of w.picks) {
@@ -1151,11 +1209,13 @@ async function changeStaff(body, focus) {
   const where = body.do.replace(/^un/, ''), sent = { role: '#role-form', tournament: '#cup-form', map: '#map-form', notice: '#notice-form', feed: '#feed-form', block: '#block-form', server: `[data-server="${body.place}"]` }[body.do];
   for (const b of main.querySelectorAll('#staff button')) b.disabled = true;
   const typed = [...main.querySelectorAll('#staff form input:not([type=radio]:not(:checked))')].map(i => [i.form.id ? `#${i.form.id}` : `[data-server="${i.form.dataset.server}"]`, i.name, i.value]);
+  const opened = [...main.querySelectorAll('#staff .rest[open] form')].map(f => `#${f.id}`);
   const error = await askStaff(body);
   drawStaff(where, error);
   drawVoters();
+  for (const f of opened) if (f !== sent || error) { const box = main.querySelector(f)?.closest('details'); if (box) box.open = true; }
   for (const [form, k, v] of typed) if (form !== sent || error) { const all = [...main.querySelectorAll(`${form} [name="${k}"]`)], radio = all.find(i => i.type === 'radio' && i.value === v); if (radio) radio.checked = true; else if (all[0]) all[0].value = v; } // keep what was being typed
-  main.querySelector(focus)?.focus({ preventScroll: true });
+  focusOn(main.querySelector(focus));
 }
 
 const pages = {
@@ -1239,7 +1299,7 @@ const pages = {
       html: `${head('Challenges', '', 2)}<div class="wrap">
         <section><h2>Maps of week ${+key.slice(6)} <span class="soft">· ${weekSpan(key)}</span></h2><p>${weekOver(key) ? 'This week is over. New maps come with the next update.' : `Most pp wins. New maps on ${longDay(nextMonday(key))}.`}</p><div class="week">${week.picks.map(card).join('')}</div><p class="soft small gap">Last checked ${stampToday(data.updated)}. New passes can take up to a day.</p>
         <details class="rest"><summary>Which passes count</summary><ul class="soft small"><li>Set this week, without NoFail. It’s fine if you’ve passed the map before.</li><li>By the top 25 in each country, and Nordic players who ${session.ready && !session.user ? '<a href="/api/login">sign in here</a>' : 'sign in here'}.</li><li>If it’s a tie, whoever got it first wins.</li></ul></details></section>
-        <section><h2 id="bounties" tabindex="-1"><a href="/bounties">Bounties</a></h2><p>The first FC wins osu!supporter, or the money. HT and EZ don’t count.</p>${bountyList()}</section>
+        <section><h2 id="bounties" tabindex="-1"><a href="/bounties">Bounties</a></h2><p>Win osu!supporter or money.</p>${bountyList()}</section>
         ${pastWeeks(key)}
         <div id="done">${done && !loading('best') ? completion() : '<section><h2>Clearing every ranked map</h2><p class="soft">Loading…</p></section>'}</div>
 </div>`,
@@ -1247,7 +1307,7 @@ const pages = {
     };
   },
 
-  bounties: () => ({ title: 'Bounties', html: `${head('Bounties', 'The first FC wins osu!supporter, or the money. HT and EZ don’t count.', 2)}<div class="wrap"><section>${bountyList()}</section></div>` }),
+  bounties: () => ({ title: 'Bounties', html: `${head('Bounties', 'Win osu!supporter or money.', 2)}<div class="wrap"><section>${bountyBar()}${bountyList('h2', runsBounties())}</section></div>` }),
 
   feed: () => {
     const { show, pp, span, month: asked, country } = feedFilter(), off = site.feedOff, firsts = data.firsts ?? { global: [], nordic: [] };
@@ -1574,7 +1634,7 @@ function render() {
   const first = lastPath === undefined, moved = path !== lastPath;
   if (here && seen !== here) places.set(here, { view: spot(), y: places.has(seen) ? null : scrollY }); // after Back or Forward the browser may have scrolled already, so that number can't be trusted
   if (moved || query !== lastQuery) { view.pages = view.left = view.leftConv = 1; view.opened.clear(); }
-  if (moved) Object.assign(view, { find: '' }, noTry());
+  if (moved) { Object.assign(view, { find: '' }, noTry()); bountyForm = null; bountySaid = ''; }
   const back = seen !== here ? places.get(seen) : null;
   if (back) Object.assign(view, back.view, { try: { ...back.view.try }, own: { ...back.view.own }, opened: new Set(back.view.opened) });
   if (seen && (back || seen === here)) here = seen;
@@ -1738,7 +1798,7 @@ main.addEventListener('click', e => {
   const row = e.target.closest('.folds'), b = e.target.closest('button') ?? (row && !e.target.closest('a, .diffs') && !String(getSelection()) ? row.querySelector('.fold') : null);
   if (!b) return;
   if (b.dataset.go) { const h = document.getElementById(b.dataset.go); h.tabIndex = -1; h.scrollIntoView(); h.focus({ preventScroll: true }); }
-  else if (b.dataset.give) { if (b.getAttribute('aria-pressed') !== 'true' && (b.dataset.give !== 'admin' || sureAdmin(b.closest('li').querySelector('[data-unrole]').dataset.name))) changeStaff({ do: 'role', who: `https://osu.ppy.sh/users/${b.dataset.user}`, role: b.dataset.give }, `[data-user="${b.dataset.user}"][data-give="${b.dataset.give}"]`); }
+  else if (b.dataset.give) { if (b.getAttribute('aria-pressed') !== 'true' && (b.dataset.give !== 'admin' || sureAdmin(b.closest('li').querySelector('[data-unrole]').dataset.name))) changeStaff({ do: 'role', who: `https://osu.ppy.sh/users/${b.dataset.user}`, role: b.dataset.give }, `[data-cog="${b.dataset.user}"]`); }
   else if (b.dataset.vote) changeSongs({ do: 'vote', song: +b.dataset.vote, on: b.getAttribute('aria-pressed') !== 'true' }, `[data-vote="${b.dataset.vote}"]`);
   else if ('join' in b.dataset) { if (b.dataset.join || 'asking' in b.dataset || confirm('Leave the round? Your votes won’t count any more.')) changeSongs({ do: 'join', on: !!b.dataset.join }, '[data-join]'); }
   else if (b.dataset.let) changeSongs({ do: 'let', user: +b.dataset.let, on: !!b.dataset.on }, `[data-let="${b.dataset.let}"]`);
@@ -1746,6 +1806,7 @@ main.addEventListener('click', e => {
   else if ('start' in b.dataset) { starting = !!b.dataset.start; drawSongs(); main.querySelector(starting ? '#round-form input' : '#songs [data-start]')?.focus({ preventScroll: true }); }
   else if (b.dataset.reopen) { if (confirm(`Reopen round ${b.dataset.reopen}? It leaves Earlier rounds until you finish it again.`)) changeSongs({ do: 'reopen', round: roundNo() }, '#look-form input'); }
   else if (b.dataset.unrole) { if (confirm(`Take the role away from ${b.dataset.name}?`)) changeStaff({ do: 'unrole', user: +b.dataset.unrole }, '#role-form input'); }
+  else if (b.dataset.bounty) pressBounty(b.dataset);
   else if (b.dataset.unblock) changeStaff({ do: 'unblock', user: +b.dataset.unblock }, '#block-form input');
   else if ('unnotice' in b.dataset) { if (confirm('Take the notice down for everyone?')) changeStaff({ do: 'notice', text: '', url: '' }, '#notice-form input'); }
   else if ('cast' in b.dataset) castVote();
@@ -1821,6 +1882,13 @@ main.addEventListener('submit', e => {
   if (e.target.id === 'look-form') { e.preventDefault(); changeSongs({ do: 'look', round: roundNo(), set: e.target.elements.set.value }, '#look-form input').then(() => main.querySelector('#finish-form select')?.focus({ preventScroll: true })); return; }
   if (e.target.id === 'finish-form') { e.preventDefault(); changeSongs({ do: 'finish', round: roundNo(), set: `https://osu.ppy.sh/beatmapsets/${found.set}`, mappers: Object.fromEntries([...new FormData(e.target)].map(([k, v]) => [k, +v])) }, '#round-form button'); return; }
   if (e.target.id === 'role-form') { e.preventDefault(); const to = Object.fromEntries(new FormData(e.target)); if (to.role !== 'admin' || sureAdmin(to.who.trim())) changeStaff({ do: 'role', ...to }, '#role-form input'); return; }
+  if (e.target.matches('.bounty-form')) {
+    e.preventDefault();
+    const sent = Object.fromEntries(new FormData(e.target)), id = +e.target.dataset.id || undefined;
+    if (sent.for === 'map') delete sent.title, delete sent.about; else delete sent.map;
+    changeBounty(e.target.dataset.won ? { do: 'wonbounty', id, ...sent } : { do: 'bounty', id, ...sent, ends: sent.ends && new Date(sent.ends).toISOString() }, e.target);
+    return;
+  }
   if (e.target.id === 'block-form') { e.preventDefault(); changeStaff({ do: 'block', ...Object.fromEntries(new FormData(e.target)) }, '#block-form input'); return; }
   if (e.target.id === 'feed-form') { e.preventDefault(); changeStaff({ do: 'feed', off: Object.keys(FEED_PARTS).filter(k => !e.target.elements[k].checked) }, '#feed-form button'); return; }
   if (e.target.id === 'notice-form') { e.preventDefault(); changeStaff({ do: 'notice', ...Object.fromEntries(new FormData(e.target)) }, '#notice-form input'); return; }
@@ -1855,9 +1923,9 @@ try {
   addEventListener('popstate', render); // go() too
   getLive().catch(() => {}).finally(() => { liveTried = true; const said = document.getElementById('live-said'); if (said) said.textContent = liveState(); if (onFeed() && !live.plays) again(); });
   if (!early) settings.then(s => { if (!s) return; applySite(s); if (Object.keys(s.weeks).length && /^\/(challenges)?$/.test(address()) && !main.querySelector('input:focus')) again(); });
-  if (session.user) askStaff().then(() => { if (looksAfter()) document.getElementById('account').insertAdjacentHTML('afterbegin', '<a class="icon" href="/admin">Admin</a> '); });
+  if (session.user) askStaff().then(() => { if (looksAfter()) document.getElementById('account').insertAdjacentHTML('afterbegin', '<a class="icon" href="/admin">Admin</a> '); if (runsBounties() && lastPath === 'bounties') again(); });
   setInterval(checkLive, EVERY);
-  setInterval(() => { for (const c of main.querySelectorAll('[data-since]')) upFor(c.dataset.since).forEach((x, i) => { const b = c.children[i].lastChild; if (b.textContent !== x) b.textContent = x; }); }, 1000);
+  setInterval(() => { for (const c of main.querySelectorAll('[data-since], [data-ends]')) ticking(c.dataset).forEach((x, i) => { const b = c.children[i].lastChild; if (b.textContent !== x) b.textContent = x; }); }, 1000);
   setInterval(() => { const t = document.getElementById('closes-in'); if (t) t.textContent = countdown(t.dateTime); }, 1e4);
   addEventListener('popstate', checkLive);
   document.addEventListener('visibilitychange', checkLive);

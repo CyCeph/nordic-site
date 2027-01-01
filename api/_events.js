@@ -21,12 +21,15 @@ export async function query(statements) {
 }
 
 // Read from the database on every request, so taking a role away works at once.
-export const ROLES = ['admin', 'organizer', 'moderator'];
+export const ROLES = ['admin', 'organizer', 'moderator', 'bounty manager'];
+// A bounty manager is in settings as 'manager:123', because the roles table in the database only takes the other three
+export const managers = "SELECT CAST(substr(key, 9) AS INTEGER) AS id, value AS name, 'bounty manager' AS role FROM settings WHERE key LIKE 'manager:%'";
 export async function roleOf(id) {
   if (owners.includes(id)) return 'owner';
-  return (await query([['SELECT role FROM roles WHERE user_id = ?', id]]))[0][0]?.role ?? null;
+  return (await query([[`SELECT role FROM roles WHERE user_id = ? UNION ALL SELECT role FROM (${managers}) WHERE id = ?`, id, id]]))[0][0]?.role ?? null;
 }
 export const manages = role => role === 'owner' || role === 'admin';
+export const runsBounties = role => manages(role) || role === 'bounty manager';
 export const looksAfter = role => manages(role) || role === 'moderator'; // the notice, weekly maps and tournaments
 
 export const text = v => typeof v === 'string' ? v.normalize('NFC').replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim() : '';
@@ -42,7 +45,7 @@ export async function body(req, res) {
 }
 
 export const FEED = ['global', 'converts', 'nordic', 'milestones', 'ranked']; // the parts of the Feed admins can turn off
-// What admins set for the whole site: key 'notice', 'feed', 'server:NO', 'block:123', 'week:2026-W52:easy' or 'signup:' and a tournament's name on wyBin ('show' or 'hide'). An empty value takes it away.
+// What admins set for the whole site: key 'notice', 'feed', 'server:NO', 'block:123', 'week:2026-W52:easy', 'bounty:' and its id (api/_bounties.js), 'manager:123' or 'signup:' and a tournament's name on wyBin ('show' or 'hide'). An empty value takes it away.
 // api/event.js keeps 'round:5' and 'finished:5' in the same table, and api/ballot.js 'topvote:2026' and 'topshown:2026'.
 export const settings = ['SELECT key, value, updated_at FROM settings'];
 export const NORDIC = Object.keys(countries);
@@ -68,5 +71,6 @@ export function site(rows, now = new Date().toISOString()) {
   const at = Object.fromEntries(rows.filter(r => r.value).map(r => [r.key, r.value])), weeks = {};
   for (const key of Object.keys(at)) if (key.startsWith('week:')) { const [, week, level] = key.split(':'); (weeks[week] ??= {})[level] = JSON.parse(at[key]); }
   const signups = Object.fromEntries(Object.entries(at).filter(([k]) => k.startsWith('signup:')).map(([k, v]) => [k.slice(7), v]));
-  return { notice: at.notice && !over(rows, now) ? JSON.parse(at.notice) : null, weeks, feedOff: at.feed ? JSON.parse(at.feed) : [], signups, servers: servers(rows) };
+  const bounties = Object.fromEntries(Object.entries(at).filter(([k]) => k.startsWith('bounty:')).map(([k, v]) => [k.slice(7), JSON.parse(v)]));
+  return { bounties, notice: at.notice && !over(rows, now) ? JSON.parse(at.notice) : null, weeks, feedOff: at.feed ? JSON.parse(at.feed) : [], signups, servers: servers(rows) };
 }

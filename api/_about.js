@@ -1,7 +1,7 @@
 // What each page is about, for the embed Discord shows with a link: { title, text, card }. card is what api/_card.js draws the picture from.
 // The leaderboards follow the same rules as the ones in site/app.js, so an embed never shows another order than the page.
 import { readFile } from 'node:fs/promises';
-import { bounties, byPp, countries, cupSlug, firstYear, lastDay, remembered, tournamentsPast } from '../site/events.js';
+import { bountiesNow, bountyOver, byPp, countries, cupSlug, firstYear, lastDay, remembered, tournamentsPast } from '../site/events.js';
 import { on, query as ask, settings, site } from './_events.js';
 
 export const read = name => readFile(new URL(`../site/${name}`, import.meta.url), 'utf8');
@@ -116,10 +116,10 @@ async function challenges() {
   return { title: 'This week’s maps', text: 'One easy, one medium and one hard. Most pp wins each map.', card: { kind: 'week', title: 'This week’s maps', sub: `Pass them by ${lastDay(key)}`, maps } };
 }
 // The ones nobody has won yet
-function bounty() {
-  const open = bounties.maps.filter(m => !m.won);
-  return { title: 'Bounties', text: 'The first FC on each map wins osu!supporter, or the money.',
-    card: open.length && { kind: 'list', title: 'Bounties', sub: 'First FC wins osu!supporter, or the money', rows: open.slice(0, 5).map(m => ({ set: m.set, name: m.title, value: `$${m.usd}` })) } };
+async function bounty() {
+  const open = bountiesNow((await now().catch(() => ({}))).bounties).filter(b => !bountyOver(b));
+  return { title: 'Bounties', text: 'Win osu!supporter or money.',
+    card: open.length && { kind: 'list', title: 'Bounties', sub: 'Win osu!supporter or money', rows: open.slice(0, 5).map(b => ({ set: b.set ?? 0, name: b.title, value: b.prize })) } };
 }
 function cup(slug) {
   const t = tournamentsPast.find(t => slug && cupSlug(t) === slug);

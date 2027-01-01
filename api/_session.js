@@ -52,8 +52,8 @@ function siteLogin() {
 }
 const forget = old => { if (login === old) login = null; };
 // null when osu! doesn't have it
-export async function askOsu(path) {
-  const signal = AbortSignal.timeout(8000), ask = async ({ token }) => fetch(`${osu()}/api/v2/${path}`, { headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${await token}` }, signal });
+export async function askOsu(path, body) { // with a body it is a POST
+  const signal = AbortSignal.timeout(8000), ask = async ({ token }) => fetch(`${osu()}/api/v2/${path}`, { headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${await token}` }, signal, ...body && { method: 'POST', body: JSON.stringify(body) } });
   const mine = siteLogin();
   let u = await ask(mine);
   if (u.status === 401) { forget(mine); u = await ask(siteLogin()); } // osu! ended it early: once more with a new one

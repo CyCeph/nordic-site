@@ -1,0 +1,56 @@
+// Adding and changing bounties on /bounties, for admins and bounty managers. Served by api/admin.js: Vercel's free plan takes 12 functions, and that's how many there are.
+// { do: 'bounty', id, map: 'link', title, about, goal, prize, also, ends, by: 'osu! name' } without an id adds one, { do: 'wonbounty', id, who: 'score link or osu! name' }, { do: 'openbounty', id } and { do: 'unbounty', id }
+// Each is saved whole in the settings table under 'bounty:' and its id. null there means it was removed.
+import { askOsu } from './_session.js';
+import { text } from './_events.js';
+import { bountiesNow } from '../site/events.js';
+
+export const isBounty = b => ['bounty', 'wonbounty', 'openbounty', 'unbounty'].includes(b.do);
+
+async function mapOf(link) {
+  const id = link.match(/^https:\/\/osu\.ppy\.sh\/(?:beatmapsets\/\d+#\w+\/|beatmaps\/|b\/)(\d+)/)?.[1];
+  if (!id) return [400, 'Paste the link to one difficulty, like https://osu.ppy.sh/beatmapsets/…#fruits/…'];
+  const m = await askOsu(`beatmaps/${id}`);
+  if (!m) return [404, 'osu! doesn’t have that map.'];
+  if (!['fruits', 'osu'].includes(m.mode)) return [400, 'That map can’t be played in osu!catch.'];
+  const s = m.beatmapset, sr = m.mode === 'fruits' ? m.difficulty_rating : (await askOsu(`beatmaps/${id}/attributes`, { ruleset: 'fruits' })).attributes.star_rating; // a convert has other stars in osu!catch
+  const when = s.ranked_date?.slice(0, 10);
+  return { map: m.id, set: s.id, artist: s.artist, title: s.title, diff: m.version, sr: Math.round(sr * 100) / 100, len: m.total_length, ...when && ([1, 2].includes(m.ranked) ? { ranked: when } : m.ranked === 4 ? { loved: when } : {}) };
+}
+
+// player: finds someone by osu! name or profile link. Returns { key, value, did }, or the reason it can't be done: [status, text]
+export async function changeBounty(b, me, saved, player) {
+  const now = new Date(), old = b.id ? bountiesNow(saved).find(x => x.id === b.id) : null;
+  if ((b.id || b.do !== 'bounty') && !old) return [404, 'That bounty is gone. Reload the page.'];
+  const save = (x, did) => ({ key: `bounty:${x.id}`, value: JSON.stringify(x), did });
+  const find = async who => who.length > 100 ? null : who.toLowerCase() === me.name.toLowerCase() ? { id: me.id, name: me.name } : player(who);
+  if (b.do === 'unbounty') return { key: `bounty:${old.id}`, value: 'null', did: 'Bounty removed.' };
+  if (b.do === 'openbounty') { const { won, ...open } = old; return save(open, 'The bounty is open again.'); }
+  if (b.do === 'wonbounty') {
+    const who = text(b.who), score = who.match(/^https:\/\/osu\.ppy\.sh\/scores\/(\d+)/)?.[1];
+    if (!who) return [400, 'Paste the link to the score, or write who won.'];
+    if (!score) {
+      const p = await find(who);
+      return p ? save({ ...old, won: [p.id, p.name, 0, now.toISOString()] }, `Won by ${p.name}.`) : [404, `osu! has no player called “${who}”. Check the spelling.`];
+    }
+    const s = await askOsu(`scores/${score}`);
+    if (!s) return [404, 'osu! doesn’t have that score.'];
+    if (s.mode !== 'fruits' || old.map && s.beatmap.id !== old.map) return [400, 'That score is on another map.'];
+    if (new Date(s.created_at) < new Date(old.since)) return [400, 'That score is from before the bounty was put up.'];
+    return save({ ...old, won: [s.user.id, s.user.username, +score, s.created_at] }, `Won by ${s.user.username}.`);
+  }
+  const goal = text(b.goal), prize = text(b.prize), also = text(b.also), ends = text(b.ends), by = text(b.by), title = text(b.title), about = text(b.about);
+  const link = text(b.map), event = old ? !old.map : !link;
+  if (event && (!title || title.length > 60 || !about || about.length > 80)) return [400, b.id || title || about ? 'Write a name, up to 60 characters, and which maps it’s for, up to 80.' : 'Paste the link to the map.'];
+  if (!goal || goal.length > 80) return [400, 'Write what to do for it, up to 80 characters.'];
+  if (!prize || prize.length > 24) return [400, 'Write the reward, up to 24 characters.'];
+  if (also.length > 40) return [400, 'Keep the rest of the reward under 40 characters.'];
+  const end = ends && new Date(ends);
+  if (end && (Number.isNaN(+end) || end <= now && end.toISOString() !== old?.ends)) return [400, 'Pick a deadline that hasn’t passed.'];
+  const what = old ? event ? { title, about } : {} : event ? { title, about } : await mapOf(link);
+  if (Array.isArray(what)) return what;
+  const payer = old?.by && by.toLowerCase() === old.by[1].toLowerCase() ? { id: old.by[0], name: old.by[1] } : await find(by || me.name);
+  if (!payer) return [404, `osu! has no player called “${by}”. Check the spelling.`];
+  const { ends: _, also: __, ...rest } = old ?? { id: +now, since: now.toISOString() };
+  return save({ ...rest, ...what, goal, prize, ...also && { also }, ...end && { ends: end.toISOString() }, by: [payer.id, payer.name] }, old ? 'Saved.' : 'The bounty is up.');
+}
