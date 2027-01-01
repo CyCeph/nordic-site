@@ -1355,8 +1355,8 @@ const pages = {
       html: `${head('Challenges', '', 2)}<div class="wrap">
         <section><h2>Maps of week ${+key.slice(6)} <span class="soft">· ${weekSpan(key)}</span></h2><p>${weekOver(key) ? 'This week is over. New maps come with the next update.' : `Most pp wins. New maps on ${longDay(nextMonday(key))}.`}</p><div class="week">${week.picks.map(card).join('')}</div><p class="soft small gap">Last checked ${stampToday(data.updated)}. New passes can take up to a day.</p>
         <details class="rest"><summary>Which passes count</summary><ul class="soft small"><li>Set this week, without NoFail. It’s fine if you’ve passed the map before.</li><li>By the top 25 in each country, and Nordic players who ${session.ready && !session.user ? '<a href="/api/login">sign in here</a>' : 'sign in here'}.</li><li>If it’s a tie, whoever got it first wins.</li></ul></details></section>
-        <section><h2 id="bounties" tabindex="-1"><a href="/bounties">Bounties</a></h2><p>Win osu!supporter or money.</p>${openBounties(3)}<a class="btn more" href="/bounties">See all bounties</a></section>
         ${pastWeeks(key)}
+        <section><h2 id="bounties" tabindex="-1"><a href="/bounties">Bounties</a></h2><p>Win osu!supporter or money.</p>${openBounties(3)}<a class="btn more" href="/bounties">See all bounties</a></section>
         <div id="done">${done && !loading('best') ? completion() : '<section><h2>Clearing every ranked map</h2><p class="soft">Loading…</p></section>'}</div>
 </div>`,
       after: () => { if (!done || (view.land && !clears) || (view.convYear && !convertMaps[view.convYear])) showCompletion(); jumpToLeft(); },
