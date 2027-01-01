@@ -308,7 +308,7 @@ tbody tr.me { background: var(--you); }
 .week .map { flex: none; }
 /* Bounties: the map, what to do on it and what you get for it, then the timer, as high as the two small lines beside it */
 .list.bounties > li { display: grid; grid-template: auto auto 1fr / auto minmax(0, 1.5fr) minmax(13.75rem, 1fr) 12rem auto; gap: 0 1rem; align-items: start; }
-.bounties .cover { grid-row: 1 / -1; margin-top: .25rem; }
+.bounties .cover { grid-row: 1 / -1; align-self: center; }
 .bounties span.cover { display: grid; place-items: center; color: var(--soft); }
 .bounties .cover svg { width: 1.25rem; height: 1.25rem; }
 .bounties .map { grid-area: 1 / 2 / -1; }
@@ -320,6 +320,9 @@ tbody tr.me { background: var(--you); }
 .bounties .side { grid-area: 2 / 3; text-align: left; overflow-wrap: anywhere; }
 .bounties .side .pp { display: inline; color: var(--action); line-height: 1; white-space: normal; } /* its line is as high as the small text beside it */
 .bounties .side .piece { color: var(--ink); }
+.bounties .side p { margin: 0; }
+.bounties .side a { color: var(--ink); font-weight: 650; text-decoration: none; }
+.bounties .side a:hover { text-decoration: underline; }
 .bounties .piece { display: inline-block; } /* goes to the next line in one piece */
 .bounties .up { grid-area: 1 / 4 / -1; max-width: 12rem; }
 .up p { padding-top: 1px; margin-bottom: -1px; color: var(--soft); font-size: .875rem; line-height: 1.5rem; } /* on the same line as the title */
@@ -334,6 +337,7 @@ tbody tr.me { background: var(--you); }
 @media (max-width: 1000px) {
   .list.bounties > li { grid-template: auto auto 1fr / auto minmax(0, 1.4fr) minmax(0, 1fr) auto; }
   .bounties .up { grid-area: 3 / 3; }
+  .bounties .cover { align-self: start; margin-top: .25rem; } /* the row is much taller than the title here */
   .bounties .does { grid-area: 1 / 4; }
 }
 @media (max-width: 620px) {
