@@ -100,7 +100,7 @@ export async function draw(card) {
         box({ position: 'absolute', left: 20, bottom: 20, alignItems: 'center', fontSize: 32, fontWeight: 600, width: 301 }, m.leader ? [avatar(m.leader.id, 48), box({ display: 'block', marginLeft: 12, maxWidth: 160, ...cut }, plain(m.leader.name)), box({ marginLeft: 9 }, 'leads')] : box({ color: SOFT }, 'No passes yet'))); }))),
 
     map: () => box({ ...page, background: '#10201c', color: '#fff' }, covers.get(card.set) && pic(covers.get(card.set), 1200, 630, { position: 'absolute', left: 0, top: 0 }),
-      box({ position: 'absolute', left: 0, top: 0, width: 1200, height: 630, background: 'linear-gradient(90deg, rgba(11,23,20,.94) 25%, rgba(11,23,20,.6))' }),
+      box({ position: 'absolute', left: 0, top: 0, width: 1200, height: 630, background: `linear-gradient(90deg, rgba(11,23,20,.94) ${card.bounty ? 50 : 25}%, rgba(11,23,20,.6))` }),
       box({ flexDirection: 'column', padding: '64px 64px 0', position: 'relative' },
         box({ display: 'block', fontSize: 44, maxWidth: 1070, ...cut }, plain(card.artist)),
         box({ display: 'block', fontSize: Math.max(60, fit(card.title, 104, 1070, .52)), fontWeight: 800, letterSpacing: '-.02em', maxWidth: 1070, lineClamp: 2 }, plain(card.title)),

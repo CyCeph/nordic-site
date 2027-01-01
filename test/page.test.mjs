@@ -23,8 +23,8 @@ test('a player, also one further down, a map, a weekly map, a cup and a comparis
   assert.equal((await about(`/map/${id}`)).title, `${m.artist} – ${m.title}`);
   assert.ok(await about(`/map/${w}`));
   assert.match((await about('/cup/ndcc')).text, /Won by/);
-  assert.match((await about('/bounties/3')).text, /Won by Veeti\.$/);
-  assert.match((await about('/bounties/19')).text, /Won by Phob and Kyako\.$/); // two winners
+  assert.match((await about('/bounties/3')).alt, /Won by Veeti\.$/);
+  assert.match((await about('/bounties/19')).alt, /Won by Phob and Kyako\.$/); // two winners
   assert.equal((await about(`/compare/${p.id}/${r.id}`)).title, `${p.name} vs ${r.name}`);
   assert.equal((await about('/events/votes')).title, 'Top players by vote'); // no vote is open in the tests
 });

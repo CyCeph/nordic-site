@@ -8,20 +8,20 @@ const SITE = 'https://ctbnordic.com', DEFAULT = '/img/share.png?2';
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // v changes with what is in the picture, so Discord asks for a new one when there is something new, and keeps the old one otherwise
-const LOOK = 1; // one up when the design changes
+const LOOK = 2; // one up when the design changes
 export function pictureOf(path, q, card) {
   const [plain, keep] = plainPath(path, q);
   keep.set('v', createHash('sha256').update(JSON.stringify([LOOK, card])).digest('base64url').slice(0, 10));
   return `/embed${plain}.png?${keep}`;
 }
 
-export const fill = (html, path, { title, text, image }) => { // path: with what it is sorted by, if anything
+export const fill = (html, path, { title, text, alt = text, image }) => { // path: with what it is sorted by, if anything
   const put = (attr, value) => { html = html.replace(new RegExp(`(<meta ${attr} content=")[^"]*`), (_, start) => start + esc(value)); };
   html = html.replace(/<title>[^<]*/, () => `<title>${esc(title)} · Nordic Catch`);
   put('property="og:title"', title);
   put('property="og:url"', SITE + path);
-  if (text) { put('name="description"', text); put('property="og:description"', text); }
-  if (image) { put('property="og:image"', SITE + image); put('property="og:image:alt"', `${title}. ${text}`); }
+  if (text) { put('name="description"', alt); put('property="og:description"', text); }
+  if (image) { put('property="og:image"', SITE + image); put('property="og:image:alt"', `${title}. ${alt}`); }
   return html;
 };
 

@@ -6,6 +6,7 @@ import site from '../api/site.js';
 import { about } from '../api/_about.js';
 import { seal } from '../api/_session.js';
 import { bounties, bountiesNow, bountyOver, payers } from '../site/events.js';
+import { goalKey } from '../site/mods.js';
 import { turso } from './turso.mjs';
 
 const listen = s => new Promise(r => s.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${s.address().port}`)));
@@ -14,10 +15,11 @@ const set = { id: 5, title: 'Song', artist: 'A', ranked_date: '2020-02-03T10:00:
 const maps = { 50: { mode: 'fruits', ranked: 1 }, 51: { mode: 'osu', ranked: 1 }, 52: { mode: 'mania', ranked: 1 }, 53: { mode: 'fruits', ranked: 4 }, 54: { mode: 'fruits', ranked: -2 } };
 const score = (map, at = '2099-01-01T00:00:00Z', mode = 'fruits') => ({ mode, created_at: at, beatmap: { id: map }, user: { id: 12, username: 'Twelve' } });
 const scores = { 1: score(50), 2: score(51), 3: score(50, '2001-01-01T00:00:00Z'), 4: score(50, undefined, 'osu'), 5: score(first.map) };
-const osu = createServer((req, res) => {
+const osu = createServer(async (req, res) => {
   const [, , , kind, id, more] = req.url.split('/').map(decodeURIComponent), send = x => { res.writeHead(x ? 200 : 404); res.end(JSON.stringify(x ?? {})); };
   if (req.url === '/oauth/token') return send({ access_token: 't' });
-  if (kind === 'beatmaps') return send(more ? req.method === 'POST' && { attributes: { star_rating: 7.126 } } : maps[id] && { id: +id, difficulty_rating: 5.314, version: 'Rain', total_length: 90, beatmapset: set, ...maps[id] });
+  if (kind === 'beatmaps' && more) { let body = ''; for await (const x of req) body += x; const { ruleset, mods } = JSON.parse(body); return send(ruleset === 'fruits' && { attributes: { star_rating: { '': 5.314, HR: 7.126, DT: 8.5 }[mods.join('')] } }); }
+  if (kind === 'beatmaps') return send(maps[id] && { id: +id, difficulty_rating: 5.314, version: 'Rain', total_length: 90, beatmapset: set, ...maps[id] });
   if (kind === 'scores') return send(scores[id]);
   const found = Object.keys(known).find(k => `@${known[k]}`.toLowerCase() === id.toLowerCase() || k === id);
   send(found && { id: +found, username: known[found] });
@@ -60,9 +62,9 @@ test('a bounty gets its map from osu!, and is newest first', async () => {
   assert.deepEqual(await now(), bounties.maps);
   await post(11, { ...one, ends: '2099-05-01T10:00:00.000Z' });
   const [b] = await now(), { id, since, ...rest } = b;
-  assert.deepEqual(rest, { map: 50, set: 5, artist: 'A', title: 'Song', diff: 'Rain', sr: 5.31, len: 90, ranked: '2020-02-03', goal: one.goal, prize: '$15', also: one.also, ends: '2099-05-01T10:00:00.000Z', by: [11, 'Eleven'] });
+  assert.deepEqual(rest, { map: 50, set: 5, artist: 'A', title: 'Song', diff: 'Rain', sr: 7.13, len: 90, ranked: '2020-02-03', goal: one.goal, prize: '$15', also: one.also, ends: '2099-05-01T10:00:00.000Z', by: [11, 'Eleven'] });
   assert.ok(Math.abs(new Date(since) - Date.now()) < 5000 && !bountyOver(b));
-  for (const [map, want] of [[51, { sr: 7.13, ranked: '2020-02-03' }], [53, { sr: 5.31, loved: '2020-02-03' }], [54, { sr: 5.31 }]]) { // a convert, a loved map and a graveyard one
+  for (const [map, want] of [[51, { sr: 7.13, ranked: '2020-02-03' }], [53, { sr: 7.13, loved: '2020-02-03' }], [54, { sr: 7.13 }]]) { // a convert, a loved map and a graveyard one
     await post(11, { ...one, map: `https://osu.ppy.sh/beatmaps/${map}` });
     const [{ sr, ranked, loved, id }] = await now();
     assert.deepEqual(JSON.parse(JSON.stringify({ sr, ranked, loved })), want);
@@ -72,10 +74,19 @@ test('a bounty gets its map from osu!, and is newest first', async () => {
   assert.deepEqual([(await now())[0].title, (await now())[0].by], ['Christmas event', [12, 'Twelve']]);
   assert.ok((await about('/bounties')).card.rows.some(r => r.name === 'Christmas event' && r.value === '€1 to €50')); // in the picture on Discord too
   const event = (await now())[0].id, link = await about(`/bounties/${event}`);
-  assert.deepEqual([link.title, link.text, link.card.diff], ['Bounty: Christmas event', 'First FC. Reward: €1 to €50.', 'Any ranked specific']);
-  assert.equal((await about(`/bounties/${id}`)).text, 'First FC with HR. Reward: $15 ($5 extra for an SS).');
+  assert.deepEqual([link.title, link.text, link.alt, link.card.diff], ['Bounty: Christmas event', 'Bounty by Twelve.', 'First FC. Reward: €1 to €50.', 'Any ranked specific']);
+  const dated = await about(`/bounties/${id}`);
+  assert.deepEqual([dated.text, dated.alt], ['Bounty by Eleven. Ends 1 May 2099.', 'First FC with HR. Reward: $15 ($5 extra for an SS).']);
   await post(11, { do: 'unbounty', id: event });
   assert.equal(await about(`/bounties/${event}`), null);
+  await post(11, { do: 'unbounty', id });
+});
+
+test('the stars are with the mods the goal asks for, also after the goal changes', async () => {
+  assert.deepEqual(['First FC with HDHR', 'First FC with DT, HDDT or NFDT', 'First FC with EZNC', 'First pass with HR, without HT or NF', 'First FC with NM', 'FC with less than 90% accuracy, with NM, HD or HR', 'First FC, without HT or EZ', 'First FC'].map(goalKey), ['HR', 'DT', 'EZDT', 'HR', '', '', '', '']);
+  await post(11, one);
+  const [{ id }] = await now(), sr = async goal => { assert.equal((await post(11, { ...one, id, goal })).status, 200); return (await now())[0].sr; };
+  assert.deepEqual([await sr('First FC with HDDT'), await sr('First FC'), await sr('First FC with HDHR')], [8.5, 5.31, 7.13]);
   await post(11, { do: 'unbounty', id });
 });
 
@@ -115,7 +126,7 @@ test('the ones in events.js can be edited, finished, opened again and removed to
   for (const [who, status] of [['', 400], ['nobody', 404], ['https://osu.ppy.sh/scores/404', 404], ['https://osu.ppy.sh/scores/1', 400]]) assert.equal((await won(who)).status, status, who);
   assert.equal((await won('https://osu.ppy.sh/scores/5')).did, 'Won by Twelve.');
   assert.deepEqual((await mine()).won, [12, 'Twelve', 5, '2099-01-01T00:00:00Z']);
-  assert.equal((await about(`/bounties/${first.id}`)).text, 'First SS. Won by Twelve.');
+  assert.equal((await about(`/bounties/${first.id}`)).alt, 'First SS. Won by Twelve.');
   await post(11, { do: 'openbounty', id: first.id });
   assert.ok(!bountyOver(await mine()));
   await won('Twelve'); // without a score, like on a map with no leaderboard
