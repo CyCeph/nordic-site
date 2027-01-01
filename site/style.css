@@ -311,6 +311,13 @@ tbody tr.me { background: var(--you); }
 .bounties .cover { grid-row: 1 / -1; align-self: center; }
 span.cover:has(svg) { display: grid; place-items: center; color: var(--soft); }
 .cover svg { width: 1.25rem; height: 1.25rem; }
+/* a milestone among the plays in the Feed, in gold so it is seen */
+.list > li[data-mark]:has(> .cover) { background: var(--you); }
+.list > li[data-mark]:has(> .cover):first-child { border-radius: 10px 10px 0 0; }
+.list > li[data-mark]:has(> .cover):last-child { border-radius: 0 0 10px 10px; }
+.list > li[data-mark]:has(> .cover):only-child { border-radius: 10px; }
+[data-mark] > .cover:has(svg) { background: var(--you-line); color: #11291f; }
+[data-mark] > .cover svg { width: 1.75rem; height: 1.75rem; }
 .bounties .map { grid-area: 1 / 2 / -1; }
 .bounties :is(.goal, .pp), .bounties .map > :is(a, b) { color: var(--ink); font-size: 1.125rem; font-weight: 750; line-height: 1.35; overflow-wrap: anywhere; }
 .bounties .map > :is(a, b) { display: block; width: fit-content; text-wrap: pretty; }
