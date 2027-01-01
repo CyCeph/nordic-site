@@ -1,6 +1,6 @@
 import { plain, starKey } from './mods.js';
 import { ENOUGH, traitsOf } from './traits.js';
-import { bounties, bountiesNow, bountyOver, byPp, countries as COUNTRY, cupSlug, cupStatus, firstFc, firstYear, levelName, next, past, payers, remembered, specialists, topLists, tournamentsPast, winners } from './events.js';
+import { bounties, bountiesNow, bountyOver, byPp, countries as COUNTRY, cupSlug, cupStatus, firstFc, firstYear, levelName, next, openNow, past, payers, remembered, specialists, topLists, tournamentsPast, winners } from './events.js';
 import { cupNames, worldCups } from './world-cups.js';
 const lands = () => Object.keys(COUNTRY).filter(c => data.counts[c]); // the ones with players, for menus and lists
 const inCountry = c => (c === 'FO' ? 'the ' : '') + COUNTRY[c];
@@ -509,7 +509,7 @@ async function copyLink(b) {
   b.timer = setTimeout(() => { icon.setAttribute('href', '#link'); b.title = 'Copy link'; said.textContent = ''; }, 2000);
 }
 const bountyRows = (list, tools) => `<ul class="list bounties${bountyOver(list[0]) ? ' done' : ''}${tools ? ' managed' : ''}">${list.map(b => bountyRow(b, tools)).join('')}</ul>`; // all open, or all done
-const openBounties = (most, tools) => { const open = bountiesNow(site.bounties).filter(b => !bountyOver(b)); return open.length ? bountyRows(open.slice(0, most), tools) : '<p class="empty">No open bounties right now.</p>'; };
+const openBounties = (most, tools) => { const open = openNow(site.bounties); return open.length ? bountyRows(open.slice(0, most), tools) : '<p class="empty">No open bounties right now.</p>'; };
 // Two tabs, Current and Completed. The sorting of the completed ones is in the address, which also opens that tab: /bounties?sort=hard
 const overAt = b => +new Date(b.won?.[3] ?? b.ends), upFor = b => overAt(b) - new Date(b.since);
 const DONE_SORTS = { new: ['Newest', (a, b) => overAt(b) - overAt(a)], hard: ['Highest stars', (a, b) => (b.sr ?? 0) - (a.sr ?? 0)], fast: ['Shortest time up', (a, b) => upFor(a) - upFor(b)], slow: ['Longest time up', (a, b) => upFor(b) - upFor(a)] };

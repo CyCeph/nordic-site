@@ -5,7 +5,7 @@ import admin from '../api/admin.js';
 import site from '../api/site.js';
 import { about } from '../api/_about.js';
 import { seal } from '../api/_session.js';
-import { bounties, bountiesNow, bountyOver, payers } from '../site/events.js';
+import { bounties, bountiesNow, bountyOver, openNow, payers } from '../site/events.js';
 import { goalKey, goalShort } from '../site/mods.js';
 import { turso } from './turso.mjs';
 
@@ -89,6 +89,16 @@ test('the stars are with the mods the goal asks for, also after the goal changes
   const [{ id }] = await now(), sr = async goal => { assert.equal((await post(11, { ...one, id, goal })).status, 200); return (await now())[0].sr; };
   assert.deepEqual([await sr('First FC with HDDT'), await sr('First FC'), await sr('First FC with HDHR')], [8.5, 5.31, 7.13]);
   await post(11, { do: 'unbounty', id });
+});
+
+test('the open ones are newest first, also in the picture, which says how many it leaves out', async () => {
+  const saved = Object.fromEntries([2090, 2092, 2091].map((y, i) => [1e6 + i, { id: 1e6 + i, title: `${y}`, goal: 'First FC', prize: '$1', since: `${y}-01-01T00:00:00Z` }]));
+  const open = openNow(saved);
+  assert.deepEqual(open.slice(0, 3).map(b => b.title), ['2092', '2091', '2090']);
+  assert.ok(open.every((b, i) => !bountyOver(b) && (!i || new Date(open[i - 1].since) >= new Date(b.since))));
+  const { card } = await about('/bounties'), all = openNow();
+  assert.deepEqual(card.rows.map(r => r.name), all.slice(0, 6).map(b => b.title));
+  assert.equal(card.more, all.length > 6 ? `and ${all.length - 6} more` : undefined);
 });
 
 test('more than one player can put up a bounty', async () => {

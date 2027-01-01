@@ -66,15 +66,16 @@ export async function draw(card) {
   const KINDS = {
     list: () => box({ ...page, padding: '48px 64px' }, side(symbols, BAND, card.plant, card.wide), head(card.title, card.sub, 830),
       box({ flexDirection: 'column', background: '#fff', borderRadius: 20, marginTop: 22, width: card.wide ? 970 : 820, color: DARK },
-        card.rows.map((r, i) => box({ alignItems: 'center', height: r.ids ? 122 : card.rows.length > 5 ? 65 : 78, padding: '0 28px', fontSize: r.ids?.length > 1 ? 34 : card.wide ? 36 : 40, borderTop: i ? `2px solid ${LINE}` : 'none' },
-          'set' in r ? covers.get(r.set) ? pic(covers.get(r.set), 104, card.rows.length > 5 ? 49 : 54, { borderRadius: 10, marginRight: 22 }) : box({ width: 104, height: card.rows.length > 5 ? 49 : 54, borderRadius: 10, marginRight: 22, background: LINE, flexShrink: 0 }) : box({ width: 50, fontWeight: 800, color: SOFT }, `${i + 1}`),
+        card.rows.map((r, i) => box({ alignItems: 'center', height: r.ids ? 122 : card.more ? 60 : card.rows.length > 5 ? 65 : 78, padding: '0 28px', fontSize: r.ids?.length > 1 ? 34 : card.wide ? 36 : 40, borderTop: i ? `2px solid ${LINE}` : 'none' },
+          'set' in r ? covers.get(r.set) ? pic(covers.get(r.set), 104, card.more ? 46 : card.rows.length > 5 ? 49 : 54, { borderRadius: 10, marginRight: 22 }) : box({ width: 104, height: card.more ? 46 : card.rows.length > 5 ? 49 : 54, borderRadius: 10, marginRight: 22, background: LINE, flexShrink: 0 }) : box({ width: 50, fontWeight: 800, color: SOFT }, `${i + 1}`),
           box({ alignItems: 'center', flex: 1, minWidth: 0, opacity: r.faded ? .5 : 1 },
             (r.ids ?? (r.id ? [r.id] : [])).map(id => avatar(id, 58, '50%', { marginRight: r.ids ? 10 : 20 })),
             r.country && flagPic(r.country, 34, { marginRight: 20, borderRadius: 5 }),
             box({ display: 'block', fontWeight: 600, flexShrink: 1, minWidth: 0, ...r.ids ? { marginLeft: 10, lineClamp: 2 } : cut }, plain(r.name)),
             r.asks && box({ fontWeight: 800, marginLeft: 14, flexShrink: 0, whiteSpace: 'nowrap' }, r.asks),
             r.heart && heart(symbols, 32)),
-          r.value && box({ alignItems: 'baseline', marginLeft: 20, flexShrink: 0, whiteSpace: 'nowrap', opacity: r.faded ? .5 : 1 }, box({ fontWeight: 800, color: GREEN }, r.value), r.unit && box({ fontSize: 28, color: SOFT, marginLeft: 10 }, r.unit)))))),
+          r.value && box({ alignItems: 'baseline', marginLeft: 20, flexShrink: 0, whiteSpace: 'nowrap', opacity: r.faded ? .5 : 1 }, box({ fontWeight: 800, color: GREEN }, r.value), r.unit && box({ fontSize: 28, color: SOFT, marginLeft: 10 }, r.unit))))),
+      card.more && box({ fontSize: 32, color: '#23505c', marginTop: 12, marginLeft: 154 }, card.more)),
 
     // a long name gets the plants' room
     player: () => { const size = fit(card.name, 104, card.heart ? 350 : 430), long = size < 48; return box(page, !long && corner(symbols, card.country),
