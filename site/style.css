@@ -362,6 +362,9 @@ tbody tr.me { background: var(--you); }
 .bounty-form .one label { grid-column: 1 / -1; }
 .bounty-form:has([value=map]:checked) .several, .bounty-form:has([value=maps]:checked) .one { display: none; }
 .bounties ~ section { margin-top: 2.25rem; } /* who is closest, on a bounty's own page */
+.more-about { max-width: 42rem; margin: 1rem 0 0; white-space: pre-line; overflow-wrap: anywhere; }
+.bounty-form label:has(textarea) { grid-column: 1 / -1; }
+.bounty-form textarea { min-height: 6rem; }
 .yours { margin: .5rem 0 0; color: var(--soft); text-wrap: pretty; }
 .yours b { color: var(--ink); }
 /* the done ones step back, so they never pass for open */

@@ -131,3 +131,16 @@ test('a score only counts on the same map, in osu!catch, after the bounty was pu
   const [{ id }] = await now();
   for (const [s, status] of [[2, 400], [3, 400], [4, 400], [1, 200]]) assert.equal((await post(11, { do: 'wonbounty', id, who: `https://osu.ppy.sh/scores/${s}` })).status, status, `score ${s}`);
 });
+
+test('the details keep their line breaks, and go when they are emptied', async () => {
+  await post(11, { ...one, more: '  Posted  on\u200b Discord.\r\n\r\n\r\n\r\nSee https://osu.ppy.sh/ \n' });
+  const [b] = await now(), more = async x => { const r = await post(11, { ...one, id: b.id, ...x }); return r.status === 200 ? (await now()).find(y => y.id === b.id).more : r.status; };
+  assert.equal(b.more, 'Posted on Discord.\n\nSee https://osu.ppy.sh/');
+  await post(11, { do: 'wonbounty', id: b.id, who: 'Twelve' }); await post(11, { do: 'openbounty', id: b.id });
+  assert.equal((await now()).find(y => y.id === b.id).more, b.more); // still there after it's done and opened again
+  assert.equal(await more({ more: 'x'.repeat(1001) }), 400);
+  assert.equal(await more({ more: ['x'] }), undefined);
+  assert.equal(await more({ more: 'x' }), 'x');
+  assert.equal(await more({ more: ' \n ' }), undefined);
+  await post(11, { do: 'unbounty', id: b.id });
+});

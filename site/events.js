@@ -122,6 +122,7 @@ export const tournamentsPast = [
 // goal: what to do for it, in a few words. prize: what you get, and also: a few words under it, if any, like a second prize. since: when it was put up.
 // Only when needed: by: [osu! id, name] of who pays, or a list of those, when it isn't just the one below. ends: the deadline, which its timer counts down to.
 // won: [osu! id, name, score id, when] moves it to Done, and so does the deadline. Others who won it with them go last, as [osu! id, name]. loved: in place of ranked; leave both out for a map that is neither.
+// more: anything else to know, only shown on its own page (/bounties/<id>). Line breaks are kept, and https links can be clicked.
 // Without a map: title and about in place of everything about the map, and url if there's more to read.
 export const bounties = {
   by: p.cyceph,

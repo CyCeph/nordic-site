@@ -470,9 +470,10 @@ function bountyEdit(b) {
   if (b && bountyForm.won) return `<form class="bounty-form fields wide" data-id="${b.id}" data-won="1">${field('Link to the score, or the winner’s osu! name', `name="who" required maxlength="200" placeholder="https://osu.ppy.sh/scores/…"`)}${buttons('Mark as done')}`;
   const event = `${field('Name', `name="title" maxlength="60" value="${esc(b?.title ?? '')}" placeholder="Christmas event"`)}${field('Which maps', `name="about" maxlength="80" value="${esc(b?.about ?? '')}" placeholder="Any ranked specific, 6 stars and up"`)}`;
   return `<form class="bounty-form fields" data-id="${b?.id ?? 0}">${b ? b.map ? '' : event : `${choice('For', 'for', [['map', 'One map'], ['maps', 'Several maps']], 'map')}<div class="fields one">${field('Link to the difficulty', 'name="map" type="url" maxlength="300" placeholder="https://osu.ppy.sh/beatmapsets/…"')}</div><div class="fields several">${event}</div>`}
-    ${field('What to do', `name="goal" required maxlength="80" value="${esc(b?.goal ?? '')}" placeholder="First FC with HR"`)}${field('Bounty by', `name="by" required maxlength="200" data-list="players" data-several value="${esc(b ? andList(payers(b).map(x => x[1])) : session.user.name)}"`)}
+    ${field('What to do', `name="goal" required maxlength="80" value="${esc(b?.goal ?? '')}" placeholder="First FC with HR"`)}${field('Bounty by', `name="by" required maxlength="200" data-list="players" data-several value="${esc(b ? andList(payers(b).map(x => x[1])) : '')}" placeholder="Player"`)}
     ${field('Reward', `name="prize" required maxlength="24" value="${esc(b?.prize ?? '')}" placeholder="12 months"`)}${field('More about the reward (optional)', `name="also" maxlength="40" value="${esc(b?.also ?? '')}" placeholder="supporter or $26"`)}
-    ${field('Deadline, in your own time zone (optional)', `name="ends" type="datetime-local" value="${b?.ends ? localTime(b.ends) : ''}"`)}${buttons(b ? 'Save' : 'Add bounty')}`;
+    ${field('Deadline, in your own time zone (optional)', `name="ends" type="datetime-local" value="${b?.ends ? localTime(b.ends) : ''}"`)}
+    <label>More details, only shown on the bounty’s own page (optional)<textarea name="more" maxlength="1000">${esc(b?.more ?? '')}</textarea></label>${buttons(b ? 'Save' : 'Add bounty')}`;
 }
 function bountyBar() {
   if (!runsBounties()) return '';
@@ -520,6 +521,7 @@ function doneBounties(q, tools) {
 }
 // Who to message about bounties: the owner and the bounty managers. Always to osu!, since that's where you can message them
 const hosts = () => andList([...new Map([bounties.by, ...site.bountyManagers])].map(([id, name]) => `<a href="https://osu.ppy.sh/users/${+id}">${esc(byId.get(+id)?.name ?? name)}</a>`), 'or');
+const linked = s => s.split(/(https:\/\/[^\s<>"]*[^\s<>"'.,:;!?)])/).map((x, i) => i % 2 ? `<a href="${esc(x)}" rel="noopener">${esc(x.slice(8))}</a>` : esc(x)).join(''); // text with its links
 const howToClaim = (open = '') => `<details class="rest" ${open}><summary>How to claim one</summary><ul class="soft small"><li>Message ${hosts()} as soon as you’ve done it.</li><li>A stream or a recording of your screen and keyboard helps, but you don’t need one.</li></ul></details>`;
 // Who has come closest to an FC nobody has yet, on that bounty's own page (api/_closest.js)
 const hunted = b => b.map && firstFc(b) && !bountyOver(b), closestTo = {};
@@ -1351,7 +1353,7 @@ const pages = {
   // /bounties, where managers can change them, and /bounties/1 for one of them
   bounties: (q, id) => {
     const all = bountiesNow(site.bounties), b = all.find(b => `${b.id}` === id), tools = runsBounties();
-    if (b) return { title: `Bounty: ${b.title}`, html: `${head('Bounty', '', 2)}<div class="wrap"><a href="/bounties${bountyOver(b) ? '?sort=new' : ''}">All bounties</a>${bountyRows([b])}${bountyOver(b) ? '' : howToClaim('open')}${hunted(b) ? '<section><h2>Closest so far</h2><div id="closest" role="status"><p class="empty">Loading…</p></div></section>' : ''}</div>`, after: () => showClosest(b) };
+    if (b) return { title: `Bounty: ${b.title}`, html: `${head('Bounty', '', 2)}<div class="wrap"><a href="/bounties${bountyOver(b) ? '?sort=new' : ''}">All bounties</a>${bountyRows([b])}${b.more ? `<p class="more-about">${linked(b.more)}</p>` : ''}${bountyOver(b) ? '' : howToClaim('open')}${hunted(b) ? '<section><h2>Closest so far</h2><div id="closest" role="status"><p class="empty">Loading…</p></div></section>' : ''}</div>`, after: () => showClosest(b) };
     if (id) return site.late ? wait : missing('That bounty doesn’t exist.');
     return { title: 'Bounties', html: `${head('Bounties', 'Win osu!supporter or money.', 2)}<div class="wrap">${bountyTabs(q.has('sort'))}${q.has('sort') ? doneBounties(q, tools) : `<section>${bountyBar()}${openBounties(undefined, tools)}${howToClaim()}${addYours()}</section>`}</div>` };
   },
