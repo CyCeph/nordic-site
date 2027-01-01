@@ -1,6 +1,6 @@
 import { plain, starKey } from './mods.js';
 import { ENOUGH, traitsOf } from './traits.js';
-import { bounties, bountiesNow, bountyOver, byPp, countries as COUNTRY, cupSlug, cupStatus, firstFc, firstYear, levelName, next, openNow, past, payers, remembered, specialists, topLists, tournamentsPast, winners } from './events.js';
+import { bounties, bountiesNow, bountyOver, byPp, countries as COUNTRY, cupSlug, cupStatus, firstFc, firstYear, levelName, next, openNow, past, payers, remembered, renumbered, specialists, topLists, tournamentsPast, winners } from './events.js';
 import { cupNames, worldCups } from './world-cups.js';
 const lands = () => Object.keys(COUNTRY).filter(c => data.counts[c]); // the ones with players, for menus and lists
 const inCountry = c => (c === 'FO' ? 'the ' : '') + COUNTRY[c];
@@ -1673,6 +1673,8 @@ let here;
 const spot = () => ({ pages: view.pages, find: view.find, left: view.left, leftConv: view.leftConv, try: { ...view.try }, own: { ...view.own }, opened: new Set(view.opened) });
 function render() {
   if (location.hash.startsWith('#/')) history.replaceState(history.state, '', address()); // an old address
+  const bounty = renumbered[address().match(/^\/bounties\/(\d+)$/)?.[1]];
+  if (bounty) history.replaceState(history.state, '', `/bounties/${bounty}`);
   const seen = history.state?.at; // set when they have been here before
   if (!seen && /^\/challenges\?(?!left$)./.test(address()) && lastPath === undefined) toLeft = /[?&]converts=\w+-\d/.test(address()) ? 'conv-left' : 'help'; // a shared list opens at the list
   if (!seen && location.hash === '#bounties') toLeft = 'bounties'; // /challenges#bounties

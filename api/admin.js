@@ -123,7 +123,10 @@ export default async function handler(req, res) {
       if (isBounty(b) ? !runsBounties(role) : !manages(role) && !(looksAfter(role) && ['notice', 'map', 'tournament', 'untournament', 'signup'].includes(b.do))) return json(res, 403, { error: 'Only admins can do that.' });
       const c = isBounty(b) ? await changeBounty(b, me, site((await query([settings]))[0]).bounties, player) : await change(b, me, role);
       if (Array.isArray(c)) return json(res, c[0], { error: c[1] });
-      sql = c.key ? [save(me, c.key, c.value)] : c.all ?? [c.sql]; did = c.did;
+      // Two people can add one at the same moment, so a number that was just taken is left alone and the next one is tried
+      if (c.add) for (let { id } = c.add; !(await query([['INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (key) DO NOTHING RETURNING key', `bounty:${id}`, JSON.stringify({ ...c.add, id }), me.id, new Date().toISOString()]]))[0].length; id++);
+      else sql = c.key ? [save(me, c.key, c.value)] : c.all ?? [c.sql];
+      did = c.did;
       if (!looksAfter(role)) return json(res, 200, { ready: true, role, did, site: site((await query([...sql, settings])).at(-1)) }); // a bounty manager
     } else if (!looksAfter(role)) return json(res, 200, { ready: true, role });
     const [people, tournaments, saved, members] = (await query([...sql, make, ...lists])).slice(-lists.length);

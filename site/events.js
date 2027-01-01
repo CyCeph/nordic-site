@@ -157,7 +157,12 @@ export const bounties = {
     { id: 28, map: 5730866, set: 2573892, artist: 'Lorna Shore', title: "Pain Remains II: After All I've Done, I'll Disappear", diff: 'Erasure', sr: 9.45, len: 322, since: '2026-07-16T21:26+02:00', goal: 'First pass with HR and 10 misses or fewer', prize: '$80', more: 'The map is in the graveyard, so osu! doesn’t keep scores on it. Save your replay.', by: [26271291, 'Downbeat'] },
   ],
 };
-export const bountiesNow = (saved = {}) => [...Object.values(saved).filter(b => b && !bounties.maps.some(x => x.id === b.id)).sort((a, b) => b.id - a.id), ...bounties.maps.map(b => b.id in saved ? saved[b.id] : b).filter(Boolean)];
+// The first one from the form had the time it was added as its number. It has a short one now, and its old link still works
+export const renumbered = { 1798815799039: 101 };
+const short = saved => ({ ...Object.fromEntries(Object.entries(renumbered).filter(([old]) => old in saved).map(([old, id]) => [id, saved[old] && { ...saved[old], id }])), ...Object.fromEntries(Object.entries(saved).filter(([id]) => !(id in renumbered))) });
+// The number for a new one from the form: 101 and up, so never one that is used here, nor one that was removed
+export const nextBounty = (saved = {}) => Math.max(100, ...Object.keys(short(saved)).map(Number).filter(id => id < 1e6)) + 1;
+export const bountiesNow = (all = {}, saved = short(all)) => [...Object.values(saved).filter(b => b && !bounties.maps.some(x => x.id === b.id)).sort((a, b) => b.id - a.id), ...bounties.maps.map(b => b.id in saved ? saved[b.id] : b).filter(Boolean)];
 export const payers = ({ by = bounties.by }) => Array.isArray(by[0]) ? by : [by];
 export const winners = ({ won: [id, name, , , ...more] }) => [[id, name], ...more];
 export const firstFc = b => /^first fc\b/i.test(b.goal);

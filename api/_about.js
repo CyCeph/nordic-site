@@ -1,7 +1,7 @@
 // What each page is about, for the embed Discord shows with a link: { title, text, card }. card is what api/_card.js draws the picture from. alt: what the picture says, when text says something else. Search engines and screen readers get that one.
 // The leaderboards follow the same rules as the ones in site/app.js, so an embed never shows another order than the page.
 import { readFile } from 'node:fs/promises';
-import { bountiesNow, bountyOver, byPp, countries, cupSlug, firstYear, lastDay, openNow, payers, remembered, tournamentsPast, winners } from '../site/events.js';
+import { bountiesNow, bountyOver, byPp, countries, cupSlug, firstYear, lastDay, openNow, payers, remembered, renumbered, tournamentsPast, winners } from '../site/events.js';
 import { goalShort } from '../site/mods.js';
 import { on, query as ask, settings, site } from './_events.js';
 
@@ -131,7 +131,7 @@ async function bounty() {
 }
 // One of them. Without the database it isn't known which there are, so that is an error and not a 404
 async function oneBounty(id) {
-  const b = bountiesNow((await now()).bounties).find(b => `${b.id}` === id);
+  const b = bountiesNow((await now()).bounties).find(b => `${b.id}` === `${renumbered[id] ?? id}`);
   if (!b) return null;
   const end = b.won ? `Won by ${winners(b).map(x => x[1]).join(' and ')}` : bountyOver(b) ? 'Ended' : '', goal = b.goal.replace(/\.$/, '');
   const by = payers(b).map(x => x[1]), last = by.pop(), year = new Date(b.ends).getFullYear();

@@ -5,7 +5,7 @@ import admin from '../api/admin.js';
 import site from '../api/site.js';
 import { about } from '../api/_about.js';
 import { seal } from '../api/_session.js';
-import { bounties, bountiesNow, bountyOver, openNow, payers } from '../site/events.js';
+import { bounties, bountiesNow, bountyOver, nextBounty, openNow, payers, renumbered } from '../site/events.js';
 import { goalKey, goalShort } from '../site/mods.js';
 import { turso } from './turso.mjs';
 
@@ -99,6 +99,21 @@ test('the open ones are newest first, also in the picture, which says how many i
   const { card } = await about('/bounties'), all = openNow();
   assert.deepEqual(card.rows.map(r => r.name), all.slice(0, 6).map(b => b.title));
   assert.equal(card.more, all.length > 6 ? `and ${all.length - 6} more` : undefined);
+});
+
+test('a new one gets a short number of its own, and the first one keeps its old link', async () => {
+  const add = async () => { assert.equal((await post(11, one)).did, 'The bounty is up.'); return (await now())[0].id; }, a = await add(), b = await add();
+  assert.ok(a > 100 && a < 1000 && b === a + 1, `${a}, ${b}`);
+  await post(11, { do: 'unbounty', id: b });
+  assert.equal(await add(), b + 1); // a removed one's number isn't used again, so its link never opens another one
+  const before = (await now()).length, both = await Promise.all(Array.from({ length: 4 }, () => post(11, one)));
+  assert.ok(both.every(r => r.status === 200));
+  assert.equal((await now()).length, before + 4); // added at the same moment, and all there
+  for (const { id } of (await now()).filter(x => x.id > 100 && x.goal === one.goal && x.also === one.also)) await post(11, { do: 'unbounty', id });
+  const [long, id] = Object.entries(renumbered)[0], old = { [long]: { id: +long, title: 'Old', goal: 'First FC', prize: '$1', since: '2027-01-01T00:00:00Z' } };
+  assert.deepEqual([bountiesNow(old)[0].id, nextBounty(old), nextBounty({}), nextBounty({ 101: null })], [id, id + 1, 101, 102]);
+  assert.equal(bountiesNow({ ...old, [id]: { ...old[long], id, title: 'Changed' } }).filter(x => x.title === 'Old').length, 0); // once it's changed, only that counts
+  assert.ok(!bountiesNow({ ...old, [id]: null }).some(x => x.title === 'Old'));
 });
 
 test('more than one player can put up a bounty', async () => {

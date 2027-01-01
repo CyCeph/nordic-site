@@ -1,9 +1,9 @@
 // Adding and changing bounties on /bounties, for admins and bounty managers. Served by api/admin.js: Vercel's free plan takes 12 functions, and that's how many there are.
 // { do: 'bounty', id, map: 'link', title, about, goal, prize, also, ends, more, by: 'osu! name, or several: A, B and C' } without an id adds one, { do: 'wonbounty', id, who: 'score link or osu! name' }, { do: 'openbounty', id } and { do: 'unbounty', id }
-// Each is saved whole in the settings table under 'bounty:' and its id. null there means it was removed.
+// Each is saved whole in the settings table under 'bounty:' and its id. null there means it was removed. A new one comes back as { add }, for api/admin.js to save under the first free number.
 import { askOsu } from './_session.js';
 import { text } from './_events.js';
-import { bountiesNow, payers } from '../site/events.js';
+import { bountiesNow, nextBounty, payers } from '../site/events.js';
 import { goalKey } from '../site/mods.js';
 
 export const isBounty = b => ['bounty', 'wonbounty', 'openbounty', 'unbounty'].includes(b.do);
@@ -71,6 +71,7 @@ export async function changeBounty(b, me, saved, player) {
   const before = old ? payers(old) : [];
   const paying = await everyone(by || me.name, who => { const same = before.find(x => x[1].toLowerCase() === who.toLowerCase()); return same ? { id: same[0], name: same[1] } : find(who); });
   if (Array.isArray(paying)) return paying;
-  const { ends: _, also: __, more: ___, ...kept } = old ?? { id: +now, since: now.toISOString() };
-  return save({ ...kept, ...what, goal, prize, ...also && { also }, ...end && { ends: end.toISOString() }, ...more && { more }, by: paying.all.length > 1 ? paying.all : paying.all[0] }, old ? 'Saved.' : 'The bounty is up.');
+  const { ends: _, also: __, more: ___, ...kept } = old ?? { id: nextBounty(saved), since: now.toISOString() };
+  const full = { ...kept, ...what, goal, prize, ...also && { also }, ...end && { ends: end.toISOString() }, ...more && { more }, by: paying.all.length > 1 ? paying.all : paying.all[0] };
+  return old ? save(full, 'Saved.') : { add: full, did: 'The bounty is up.' };
 }
