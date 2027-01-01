@@ -385,10 +385,17 @@ span.cover:has(svg) { display: grid; place-items: center; color: var(--soft); }
 .stand .p2 .step { height: 5.5rem; }
 .stand .p1 .step { height: 8rem; background: var(--you); box-shadow: inset 0 0 0 1px var(--you-line); }
 .stand .p1 .who > img { width: 5rem; height: 5rem; }
-.stats section:has(.stand) { margin-top: 1.5rem; }
+.stats section:has(.stand) { margin-top: 1.75rem; } /* the three tabs start at the same height */
+.board + .tools:has(~ .bounties) { margin-top: 1.75rem; }
+@media (min-width: 981px) { .stats .totals:has(+ .race) { column-gap: 1.5rem; } } /* the third total starts where the second list does */
 .stats section:has(.stand) + .totals { margin-top: 0; }
 .stats .totals dd a { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-decoration-thickness: 2px; }
-.bounties ~ section { margin-top: 2.25rem; } /* who is closest, on a bounty's own page */
+.bounties ~ section { margin-top: 2.25rem; } /* who is closest, on a bounty's own page: in line with the bounty above it */
+#closest { --in: 1rem; }
+#closest :is(th, td):first-child { padding-left: var(--in); }
+#closest :is(th, td):last-child { padding-right: var(--in); }
+#closest .empty { padding-inline: var(--in); }
+@media (max-width: 620px) { #closest { --in: .75rem; } .board + .tools:has(~ .bounties) { margin-top: 1.5rem; } }
 .more-about { max-width: 42rem; margin: 1rem 0 0; white-space: pre-line; overflow-wrap: anywhere; }
 .bounty-form label:has(textarea) { grid-column: 1 / -1; }
 .bounty-form textarea { min-height: 6rem; }
@@ -581,6 +588,7 @@ footer p { flex: 1 1 24rem; }
   table .opt { display: none; }
   table .ph { display: inline; margin-left: .4rem; }
   table p.ph { display: block; margin: .15rem 0 0; overflow-wrap: anywhere; }
+  .played td:is(.pos, .r) { padding-bottom: 1.9625rem; } /* level with the name, not with the name and the score under it */
 }
 @media (max-width: 620px) {
   h1 { font-size: 2rem; }
@@ -989,11 +997,16 @@ section:has(> .matches) > h2 + h3 { margin-top: .75rem; }
 .invites input { width: 100%; }
 @media (max-width: 560px) { .invites form { align-items: end; } .invites label { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 620px) { .part :is(.can div, .fields, .pie), .part > .empty, #vote-admin > .empty { padding-inline: .75rem; } .can div { grid-template-columns: 7rem minmax(0, 1fr); } } /* like the rows of a list there */
-/* gold in light and dark, the only thing on the site in this colour, so it isn't taken for part of the banner */
-#notice { background: #f2b54d; color: #11291f; }
-#notice p { font-size: 1.125rem; font-weight: 750; line-height: 1.35; }
-#notice p:not(:has(a)) { padding-block: .7rem; }
-#notice a { display: flex; align-items: center; gap: .75rem; padding-block: .7rem; color: inherit; text-decoration: none; }
+/* floats over the title, and takes no room itself. Gold in light and dark, the only thing on the site in this colour, so it isn't taken for part of the banner */
+#notice { position: relative; z-index: 2; height: 0; pointer-events: none; }
+#notice p { display: flex; align-items: center; justify-content: flex-end; min-height: 7.5rem; padding-block: .75rem; font-weight: 750; line-height: 1.35; }
+#notice p > * { display: flex; align-items: center; gap: .75rem; max-width: 27.5rem; padding: .7rem 1rem; border-radius: 10px; background: #f2b54d; box-shadow: 0 4px 16px #0004; color: #11291f; overflow-wrap: anywhere; text-decoration: none; pointer-events: auto; }
+@media (max-width: 1071px) { /* no room beside the title, so the title starts below it (--notice is set in app.js) */
+  #notice p { min-height: 0; }
+  #notice p > * { flex: 1; max-width: none; justify-content: space-between; }
+  #notice:not([hidden]) + main :is(.band, .loading) { padding-top: var(--notice, 0); }
+  #notice:not([hidden]) + main .slim .print { top: var(--notice, 0); }
+}
 #notice a:hover { text-decoration: underline; }
 #notice a:focus-visible { outline-color: #11291f; outline-offset: -4px; }
 #notice svg { flex: none; width: 1.75rem; height: 1.75rem; fill: #11291f; }

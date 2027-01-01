@@ -1248,10 +1248,13 @@ function applySite(s) {
   drawNotice(s);
   if (redraw) again();
 }
+const noticeRoom = () => document.documentElement.style.setProperty('--notice', `${document.getElementById('notice').firstChild.offsetHeight}px`), noticeSize = new ResizeObserver(noticeRoom); // above the title on a phone
 function drawNotice(s) {
+  noticeSize.disconnect();
   const box = document.getElementById('notice'), said = s.notice && esc(s.notice.text);
   box.hidden = !said;
-  box.innerHTML = said ? `<p class="wrap">${/^https:\/\//.test(s.notice.url) ? `<a href="${esc(s.notice.url)}" rel="noopener">${said}<svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><circle cx="14" cy="14" r="14"/><path d="M8 14h12M15 9l5 5-5 5"/></svg></a>` : said}</p>` : '';
+  box.innerHTML = said ? `<p class="wrap">${/^https:\/\//.test(s.notice.url) ? `<a href="${esc(s.notice.url)}" rel="noopener">${said}<svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><circle cx="14" cy="14" r="14"/><path d="M8 14h12M15 9l5 5-5 5"/></svg></a>` : `<span>${said}</span>`}</p>` : '';
+  if (said) { noticeRoom(); noticeSize.observe(box.firstChild); }
 }
 function roundFacts() {
   if (!vote?.ready) return `<p class="empty">${vote || staffAsked ? 'The round didn’t load. Refresh the page to try again.' : 'Loading…'}</p>`;
@@ -2007,15 +2010,17 @@ try {
   document.getElementById('updated').textContent = `Updated ${new Date(data.updated).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.`;
   document.getElementById('account').innerHTML = session.user ? `<a class="me-name icon" ${guest() ? `href="https://osu.ppy.sh/users/${+session.user.id}/fruits" title="Your osu! profile"` : `href="/player/${session.user.id}" title="Your profile"`}><img src="https://a.ppy.sh/${+session.user.id}" alt="" width="28" height="28"><span>${esc(session.user.name)}</span></a> <form action="/api/login" method="post"><button class="icon">Sign out</button></form>` : session.ready ? '<a class="icon" href="/api/login">Sign in</a>' : '';
   document.getElementById('feedback').hidden = !session.feedback;
-  const soon = new Promise(r => setTimeout(r, 300));
-  const [early, now] = await Promise.all([Promise.race([settings, soon]), Promise.race([firstLive.catch(() => {}), soon])]);
-  if (early) applySite(early);
+  const soon = ms => new Promise(r => setTimeout(r, ms)), known = session.user && askStaff();
+  // Nothing moves after it is drawn: that waits for the notice and the newest bounties and, for who changes the bounties, for the form above them
+  const [early, now] = await Promise.all([Promise.race([settings, soon(3000)]), Promise.race([firstLive.catch(() => {}), soon(300)]),
+    known && store.get('staff') && /^\/bounties(\/completed)?(\?|$)/.test(address()) && Promise.race([known, soon(3000)])]);
+  if (early && !staff?.site) applySite(early);
   if (now?.plays) live = { ...now, off: !now.ready }; // in time to be drawn with the rest, so the numbers don't change after
   render();
   addEventListener('popstate', render); // go() too
   if (!live.plays) getLive(firstLive).catch(() => {}).finally(() => { liveTried = true; if (!live.plays) { const refocus = holdFocus(); showAtlas(); refocus(); } const said = document.getElementById('live-said'); if (said) said.textContent = liveState(); if (onFeed() && !live.plays) again(); });
   if (!early) settings.then(s => { if (!s) { site.late = false; if (/^bounties\/./.test(lastPath)) again(); return; } applySite(s); if (Object.keys(s.weeks).length && /^\/(challenges|map\/\d+)?$/.test(address()) && !main.querySelector('input:focus')) again(); });
-  if (session.user) askStaff().then(() => { if (looksAfter()) document.getElementById('account').insertAdjacentHTML('afterbegin', '<a class="icon" href="/admin">Admin</a> '); if (runsBounties() && /^bounties(\/completed)?$/.test(lastPath)) again(); });
+  known?.then(() => { store.set('staff', staff?.role && '1'); if (looksAfter()) document.getElementById('account').insertAdjacentHTML('afterbegin', '<a class="icon" href="/admin">Admin</a> '); if (runsBounties() && !main.querySelector('.bounty-bar') && /^bounties(\/completed)?$/.test(lastPath)) again(); });
   setInterval(checkLive, EVERY);
   setInterval(() => { for (const c of main.querySelectorAll('[data-since], [data-ends]')) parts(ticking(c.dataset)).forEach(([x, k], i) => { const { firstChild: b, lastChild: l } = c.children[i]; if (b.textContent !== x) b.textContent = x; if (l.data !== k) l.data = k; }); }, 1000);
   setInterval(() => { const t = document.getElementById('closes-in'); if (t) t.textContent = countdown(t.dateTime); }, 1e4);
