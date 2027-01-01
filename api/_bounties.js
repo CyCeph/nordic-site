@@ -54,12 +54,14 @@ export async function changeBounty(b, me, saved, player) {
     if (new Date(s.created_at) < new Date(old.since)) return [400, 'That score is from before the bounty was put up.'];
     return save({ ...old, won: [s.user.id, s.user.username, +score, s.created_at] }, `Won by ${s.user.username}.`);
   }
-  const goal = text(b.goal), prize = text(b.prize), also = text(b.also), ends = text(b.ends), by = text(b.by), title = text(b.title), about = text(b.about);
+  // '12 months supporter or $26': the months are the big part, and what follows is the small part after it
+  const [, months, rest] = text(b.prize).match(/^(\d+ months?)\s+(.+)$/i) ?? [], prize = months ?? text(b.prize), also = [rest, text(b.also)].filter(Boolean).join(', ');
+  const goal = text(b.goal), ends = text(b.ends), by = text(b.by), title = text(b.title), about = text(b.about);
   const more = typeof b.more === 'string' ? b.more.split(/\r\n|\r|\n/).map(text).join('\n').replace(/\n{3,}/g, '\n\n').trim() : ''; // the only one that keeps its line breaks
   const link = text(b.map), event = old ? !old.map : !link;
   if (event && (!title || title.length > 60 || !about || about.length > 80)) return [400, b.id || title || about ? 'Write a name, up to 60 characters, and which maps it’s for, up to 80.' : 'Paste the link to the map.'];
   if (!goal || goal.length > 80) return [400, 'Write what to do for it, up to 80 characters.'];
-  if (!prize || prize.length > 24) return [400, 'Write the reward, up to 24 characters.'];
+  if (!prize || prize.length > 24) return [400, prize ? 'Keep the reward under 25 characters, and write the rest under “More about the reward”.' : 'Write the reward.'];
   if (also.length > 40) return [400, 'Keep the rest of the reward under 40 characters.'];
   if (more.length > 1000) return [400, 'Keep the details under 1000 characters.'];
   const end = ends && new Date(ends);
@@ -69,6 +71,6 @@ export async function changeBounty(b, me, saved, player) {
   const before = old ? payers(old) : [];
   const paying = await everyone(by || me.name, who => { const same = before.find(x => x[1].toLowerCase() === who.toLowerCase()); return same ? { id: same[0], name: same[1] } : find(who); });
   if (Array.isArray(paying)) return paying;
-  const { ends: _, also: __, more: ___, ...rest } = old ?? { id: +now, since: now.toISOString() };
-  return save({ ...rest, ...what, goal, prize, ...also && { also }, ...end && { ends: end.toISOString() }, ...more && { more }, by: paying.all.length > 1 ? paying.all : paying.all[0] }, old ? 'Saved.' : 'The bounty is up.');
+  const { ends: _, also: __, more: ___, ...kept } = old ?? { id: +now, since: now.toISOString() };
+  return save({ ...kept, ...what, goal, prize, ...also && { also }, ...end && { ends: end.toISOString() }, ...more && { more }, by: paying.all.length > 1 ? paying.all : paying.all[0] }, old ? 'Saved.' : 'The bounty is up.');
 }

@@ -133,6 +133,14 @@ test('the ones in events.js can be edited, finished, opened again and removed to
   await post(11, edit);
   const { also, ...kept } = first;
   assert.deepEqual(await mine(), { ...kept, goal: 'First SS', prize: '12 months', by: [owner, 'CyCeph'] }); // its map and how long it has been up stay
+  // The whole reward in one box: the months are the big part. The two parts as they come back from there stay the same
+  for (const [typed, more, prize, rest] of [['12 months supporter or $26', '', '12 months', 'supporter or $26'], ['1 month supporter', '3 each', '1 month', 'supporter, 3 each'], ['12 months', 'supporter or $26', '12 months', 'supporter or $26'], ['15$ (or 20)', '', '15$ (or 20)'], ['€1 to €50', 'x', '€1 to €50', 'x']]) {
+    await post(11, { ...edit, prize: typed, also: more });
+    const b = await mine();
+    assert.deepEqual([b.prize, b.also], [prize, rest], typed);
+  }
+  for (const [typed, says] of [['', /^Write the reward/], ['$26 and a very long story about it', /under 25/], [`12 months ${'x'.repeat(41)}`, /under 40/]]) { const r = await post(11, { ...edit, prize: typed }); assert.equal(r.status, 400); assert.match(r.error, says); }
+  await post(11, edit);
   const won = who => post(11, { do: 'wonbounty', id: first.id, who });
   for (const [who, status] of [['', 400], ['nobody', 404], ['https://osu.ppy.sh/scores/404', 404], ['https://osu.ppy.sh/scores/1', 400]]) assert.equal((await won(who)).status, status, who);
   assert.equal((await won('https://osu.ppy.sh/scores/5')).did, 'Won by Twelve.');
