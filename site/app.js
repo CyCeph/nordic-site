@@ -194,7 +194,7 @@ const board = () => view.by === 'pp' ? rows() : view.by === 'score' ? scoreRows(
 
 // Signed in from outside the Nordics: they never get a place or a profile here
 const guest = () => !!session.user && !COUNTRY[session.user.country] && !byId.has(session.user.id);
-const welcome = () => `Hi ${esc(session.user.name)}! The leaderboard is for Nordic players, but you’re welcome to look around and <a href="/discords">join the Discords</a>.`;
+const welcome = () => `Hi ${esc(session.user.name)}! The leaderboard is for Nordic players, but you’re welcome to look around and <a href="${OPEN}" rel="noreferrer">join Catch the Beat on Discord</a>.`;
 function youBar() {
   const p = byId.get(myId());
   if (guest()) return `<div class="you"><span>${welcome()}</span></div>`;
@@ -357,6 +357,8 @@ async function showModStats(id) {
   }
 }
 
+// The server for every osu!catch player. Its invite is public, the Nordic ones aren't
+const OPEN = 'https://discord.com/invite/catchthebeat';
 // The whole-Nordic server first (INVITES key "NORDIC"), then one per country
 const servers = () => [['NORDIC', 'osu!catch nordic'], ...lands().map(c => [c, COUNTRY[c]])];
 const serverIcon = c => c === 'NORDIC' ? '<img class="flag" src="/img/nordic-server.webp" alt="" width="40" height="40">' : flag(c);
@@ -1253,7 +1255,7 @@ function drawStaff(where = '', error = '') {
       ${staff.tournaments.length ? `<ul class="list">${[...staff.tournaments].sort((a, b) => over(a) - over(b)).map(t => cupRow(over(t) ? { ...t, note: `${t.note ? `${t.note} · ` : ''}Over, no longer shown` } : t, `<button class="plain" data-uncup="${t.id}" data-name="${esc(t.name)}">Remove<span class="sr"> ${esc(t.name)}</span></button>`)).join('')}</ul>` : '<p class="empty">None added yet.</p>'}</section>
     <section class="part"><h2>Tournaments on wyBin</h2><p class="soft">The ones for Nordic countries are shown by themselves. Look up who can join the others before you show them.${data.signups?.checked ? ` Last checked ${stamp(data.signups.checked)}.` : ''}</p>${said('signup')}
       ${loading('signups') ? '<p class="empty">Loading…</p>' : files.signups === 'failed' ? `<p class="empty">${NOT_LOADED}</p>` : signupsNow().length ? `<ul class="list staff">${signupsNow().map(s => `<li><div class="map"><a href="${onWybin(s)}" rel="noopener">${esc(s.name)}</a>${decided(s) ? '' : ' <span class="mark soon">Waiting for you</span>'}<p>Starts ${shortDay(new Date(s.start))}. ${signupNote(s)}</p>${s.about ? `<p>${esc(s.about)}</p>` : ''}</div><span class="chips" role="group" aria-label="${esc(s.name)}">${decided(s) ? `<button class="switch" type="button" role="switch" aria-checked="${isShown(s)}" data-signup="${esc(s.slug)}" data-show="${!isShown(s)}">On the site<span class="sr">: ${esc(s.name)}</span></button>` : [['Show', true], ['Hide', false]].map(([label, on]) => `<button class="chip" data-signup="${esc(s.slug)}" data-show="${on}">${label}</button>`).join('')}</span></li>`).join('')}</ul>` : '<p class="empty">Nothing to join right now.</p>'}</section>`,
-    discords: () => `<section class="part"><h2>Discord invites</h2><p class="soft">Only signed-in visitors see these. Use invites that never expire.</p>
+    discords: () => `<section class="part"><h2>Discord invites</h2><p class="soft">Only signed-in Nordic players see these. Use invites that never expire.</p>
       <ul class="list invites">${servers().map(([c, name]) => `<li><form data-server="${c}"><label><b>${serverIcon(c)}${name}</b><input name="url" type="url" maxlength="100" value="${esc(staff.servers[c] ?? '')}" placeholder="No server listed" autocomplete="off"></label><button class="btn">Save<span class="sr"> ${name}</span></button></form>${said(`server-${c}`)}</li>`).join('')}</ul></section>`,
   }[tab]();
   freshInvites();
@@ -1550,14 +1552,15 @@ const pages = {
 
   discords: q => {
     const why = LOGIN[q.get('login')];
-    const signedIn = !!session.user, has = ([c]) => +!!site.servers?.includes(c);
+    const nordic = !!COUNTRY[session.user?.country], has = ([c]) => +!!site.servers?.includes(c);
     return {
       title: 'Discords',
-      html: `${head('Discords', signedIn ? '' : session.ready ? 'Sign in to see the invites.' : 'Invites show here once sign-in opens.', 1)}<div class="wrap">
-        ${why && !signedIn ? `<p class="you" role="alert">${why}</p>` : ''}
-        ${signedIn ? '' : session.ready ? '<a class="btn main" href="/api/login">Sign in with osu!</a>' + signNote() : ''}
-        <ul class="list"${signedIn || !session.ready ? '' : ' style="margin-top:1.5rem"'}>${servers().sort((a, b) => has(b) - has(a)).map(([c, name]) => `<li class="server">${serverIcon(c)}<b>${c === 'NORDIC' ? `${name} <span class="soft small">all countries</span>` : name}</b>${signedIn ? `<span data-invite="${c}" class="soft">Loading…</span>` : site.servers ? `<span class="soft">${site.servers.includes(c) ? 'Has a server' : 'No server listed yet'}</span>` : ''}</li>`).join('')}</ul></div>`,
-      after: signedIn && showInvites,
+      html: `${head('Discords', '', 1)}<div class="wrap">
+        ${why && !session.user ? `<p class="you" role="alert">${why}</p>` : ''}
+        <section><ul class="list"><li class="server"><svg class="flag" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#2f7a4f"/><circle cx="20" cy="20" r="12.5" fill="none" stroke="#fff" stroke-width="3"/><g fill="#fff"><circle cx="16" cy="15" r="2.75"/><circle cx="16" cy="25" r="2.75"/><circle cx="24.5" cy="20" r="2.75"/></g></svg><b>Catch the Beat <span class="soft small">all osu!catch players</span></b><a class="btn main" href="${OPEN}" rel="noreferrer">Join<span class="sr"> Catch the Beat</span></a></li></ul></section>
+        <section><h2>Nordic servers</h2>${nordic ? '' : session.user ? `<p>These are for Nordic players. Are you one, but with another flag on osu!? Message <a href="https://osu.ppy.sh/users/${bounties.by[0]}">${esc(bounties.by[1])}</a>.</p>` : session.ready ? `<p>Nordic players see the invites when they sign in.</p><a class="btn main" href="/api/login" style="margin-top:.75rem">Sign in with osu!</a>${signNote()}` : '<p>Invites show here once sign-in opens.</p>'}
+        <ul class="list">${servers().sort((a, b) => has(b) - has(a)).map(([c, name]) => `<li class="server">${serverIcon(c)}<b>${c === 'NORDIC' ? `${name} <span class="soft small">all countries</span>` : name}</b>${nordic ? `<span data-invite="${c}" class="soft">Loading…</span>` : site.servers ? `<span class="soft">${site.servers.includes(c) ? 'Has a server' : 'No server listed yet'}</span>` : ''}</li>`).join('')}</ul></section></div>`,
+      after: nordic && showInvites,
     };
   },
 

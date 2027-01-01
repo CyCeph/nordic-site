@@ -57,6 +57,15 @@ test('signing in gives the invites', async () => {
   assert.equal((await (await go('/api/me', session.split(';')[0])).json()).user.name, 'Tester');
 });
 
+test('only Nordic players get the invites', async () => {
+  for (const country of ['DE', 'US', '', undefined]) {
+    const r = await go('/api/invites', `session=${seal({ id: 8, name: 'Hans', country }, 60)}`);
+    assert.equal(r.status, 403, country);
+    assert.ok(!(await r.text()).includes('discord.gg'));
+  }
+  for (const country of ['NO', 'SE', 'FI', 'DK', 'IS', 'FO', 'GL', 'AX']) assert.equal((await go('/api/invites', `session=${seal({ id: 7, country }, 60)}`)).status, 200, country);
+});
+
 test('a callback with the wrong state does not sign in', async () => {
   const r = await go('/api/callback?code=abc&state=evil', 'login_state=mine');
   assert.ok(!r.headers.getSetCookie().some(c => c.startsWith('session=')));

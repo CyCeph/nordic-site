@@ -112,7 +112,7 @@ test('a tournament from wyBin can be shown or hidden, and everyone sees which', 
   await post(owner, { do: 'signup', slug: 'some-cup', show: false });
 });
 
-test('the notice, Discord invites and weekly maps can be changed, and everyone but signed-in visitors gets no invites', async () => {
+test('the notice, Discord invites and weekly maps can be changed, and nobody signed out gets the invites', async () => {
   for (const b of [{ do: 'notice', text: 'x'.repeat(201) }, { do: 'notice', text: 'hi', url: 'javascript:alert(1)' }, { do: 'server', place: 'US', url: '' }, { do: 'server', place: 'NO', url: 'https://evil.com/discord.gg/x' }]) assert.equal((await post(owner, b)).status, 400);
   assert.deepEqual((await post(owner, { do: 'notice', text: 'Round 5 soon', url: 'https://ctbnordic.com/' })).site.notice, { text: 'Round 5 soon', url: 'https://ctbnordic.com/' });
   await post(owner, { do: 'server', place: 'NO', url: 'https://discord.gg/new' });

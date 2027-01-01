@@ -52,7 +52,7 @@ export const FEED = ['global', 'converts', 'nordic', 'milestones', 'ranked']; //
 export const settings = ['SELECT key, value, updated_at FROM settings'];
 export const NORDIC = Object.keys(countries);
 export const PLACES = ['NORDIC', ...NORDIC]; // the Discord servers
-// The INVITES setting on the host, with what admins saved on top. Only ever sent to signed-in visitors.
+// The INVITES setting on the host, with what admins saved on top. Only ever sent to signed-in Nordic players.
 export function invites(rows) {
   const links = JSON.parse(process.env.INVITES || '{}');
   for (const { key, value } of rows) if (key.startsWith('server:')) links[key.slice(7)] = value;
