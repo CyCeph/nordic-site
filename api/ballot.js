@@ -3,7 +3,7 @@
 // Next to that they can name one player for each specialty (specialists in site/events.js), or skip it. There the most votes win.
 // Until a vote closes, everyone (admins too) only gets how many have voted. Who voted for whom is never sent to anyone else.
 // After that only admins get the results, for the video, until one of them shows them to everyone. The others get { waiting: [{ year, votes }] }.
-// GET ?voters tells admins who has voted and when (the newest vote, open or closed), never for whom.
+// GET ?voters tells admins who has voted, when, and their osu!catch rank when they first did (the newest vote, open or closed), never for whom.
 // GET gives the open vote with your own list, and the results of closed ones. POST: { do: 'vote', year, picks: [osu! ids, best first], best: { hr: osu! id, … } } (nothing in either takes your vote back),
 // and for admins { do: 'open', year, closes } (also to move the closing time, or to open a closed one again) { do: 'close', year } and { do: 'show', year }
 import { askOsu, cookie, json, open, origin } from './_session.js';
@@ -17,7 +17,7 @@ const known = new Map(topLists.flatMap(t => t.top).filter(x => x[1]).map(([, id,
 // settings: 'topvote:2026' = when it closes, 'topshown:2026' = '1' once everyone may see the results
 const kept = ["SELECT key, value FROM settings WHERE key LIKE 'topvote:%' OR key LIKE 'topshown:%'"];
 const save = (key, value, me, now) => ['INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at', key, value, me.id, now];
-const make = ['CREATE TABLE IF NOT EXISTS ballots (year INTEGER NOT NULL, user_id INTEGER NOT NULL, picks TEXT NOT NULL, best TEXT NOT NULL DEFAULT \'{}\', voted_at TEXT NOT NULL, PRIMARY KEY (year, user_id))']; // when a vote opens, so there is nothing to set up by hand
+const make = ['CREATE TABLE IF NOT EXISTS ballots (year INTEGER NOT NULL, user_id INTEGER NOT NULL, picks TEXT NOT NULL, best TEXT NOT NULL DEFAULT \'{}\', voted_at TEXT NOT NULL, rank INTEGER, PRIMARY KEY (year, user_id))']; // when a vote opens, so there is nothing to set up by hand
 const count = year => ['SELECT count(*) AS n FROM ballots WHERE year = ?', year];
 const mine = (year, id) => ['SELECT picks, best FROM ballots WHERE year = ? AND user_id = ?', year, id];
 // picks is [[osu! id, name], …], best first, so j.key is 0 for first place
@@ -74,11 +74,11 @@ async function change(b, me, at, now, req) {
     if (gone) return [400, remembered[gone].text];
     const still = await idle(b.year, req);
     if (all.some(id => still.includes(id))) return [400, `Someone on your list hasn’t played osu!catch in ${b.year}, so they can’t be picked.`];
-    // osu! says who they are, so nobody can slip in a made-up name or a player from elsewhere
-    const found = new Map((await askOsu(`users?${all.map(id => `ids[]=${id}`).join('&')}`))?.users.map(u => [u.id, u]));
+    // osu! says who they are, so nobody can slip in a made-up name or a player from elsewhere. And what rank the voter has, to keep with the vote
+    const found = new Map((await askOsu(`users?${[...all, me.id].map(id => `ids[]=${id}`).join('&')}`))?.users.map(u => [u.id, u]));
     if (all.some(id => found.has(id) ? !NORDIC.includes(found.get(id).country_code) : !known.has(id))) return [400, 'You can only vote for Nordic players.'];
     const named = id => [id, found.get(id)?.username ?? known.get(id)];
-    return [['INSERT INTO ballots (year, user_id, picks, best, voted_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (year, user_id) DO UPDATE SET picks = excluded.picks, best = excluded.best, voted_at = excluded.voted_at', b.year, me.id, JSON.stringify(ids.map(named)), JSON.stringify(Object.fromEntries(Object.entries(best).map(([k, id]) => [k, named(id)]))), now]];
+    return [['INSERT INTO ballots (year, user_id, picks, best, voted_at, rank) VALUES (?, ?, ?, ?, ?, nullif(?, 0)) ON CONFLICT (year, user_id) DO UPDATE SET picks = excluded.picks, best = excluded.best, voted_at = excluded.voted_at, rank = coalesce(rank, excluded.rank)', b.year, me.id, JSON.stringify(ids.map(named)), JSON.stringify(Object.fromEntries(Object.entries(best).map(([k, id]) => [k, named(id)]))), now, found.get(me.id)?.statistics_rulesets?.fruits?.global_rank ?? 0]];
   }
   if (!['open', 'close', 'show'].includes(b.do)) return [400, 'Unknown action'];
   if (!manages(me.role)) return [403, 'Only admins can open and close the vote.'];
@@ -91,7 +91,7 @@ async function change(b, me, at, now, req) {
   return [make, save(`topvote:${b.year}`, b.closes, me, now), save(`topshown:${b.year}`, '', me, now)]; // opened again: hidden again
 }
 async function voters(year) {
-  const [rows] = await query([['SELECT user_id AS id, voted_at AS at FROM ballots WHERE year = ? ORDER BY voted_at DESC, user_id', year]]);
+  const [rows] = await query([['SELECT user_id AS id, voted_at AS at, rank FROM ballots WHERE year = ? ORDER BY voted_at DESC, user_id', year]]);
   const groups = Array.from({ length: Math.ceil(rows.length / 50) }, (_, i) => rows.slice(i * 50, i * 50 + 50)); // osu! takes 50 at a time
   const users = new Map((await Promise.all(groups.map(g => askOsu(`users?${g.map(r => `ids[]=${r.id}`).join('&')}`)))).flatMap(r => r?.users ?? []).map(u => [u.id, u]));
   return rows.map(r => ({ ...r, name: users.get(r.id)?.username ?? null, country: users.get(r.id)?.country_code ?? null }));

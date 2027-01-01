@@ -96,6 +96,7 @@ CREATE TABLE IF NOT EXISTS ballots (
   picks       TEXT    NOT NULL,                -- [[osu! id, name], …], best first, up to 10
   best        TEXT    NOT NULL DEFAULT '{}',   -- the optional specialists: { hr: [osu! id, name], … }, keys in site/events.js
   voted_at    TEXT    NOT NULL,                -- ISO 8601 UTC
+  rank        INTEGER,                         -- the voter's osu!catch global rank when they first voted, empty when osu! had none
   PRIMARY KEY (year, user_id)
 );
 

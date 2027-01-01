@@ -107,7 +107,7 @@ const missing = (text, back = '<a href="/leaderboard">Back to the leaderboard</a
 const myId = () => session.user?.id ?? null;
 
 // Under the sign-in buttons: what we see, and what signing in puts on the site (api/members.js)
-const signNote = (first = '') => `<p class="soft small" style="margin-top:.6rem">${first}We save your osu! name, id and country, and show your top plays if you’re Nordic.</p>`;
+const signNote = (first = '', more = '') => `<p class="soft small" style="margin-top:.6rem">${first}We save your osu! name, id${more} and country, and show Nordic players’ top plays.</p>`;
 
 // ---------- leaderboard
 const PRINT = `<svg class="print" viewBox="0 0 540 192" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
@@ -865,7 +865,7 @@ const pickRow = ([id, name], i) => `<li><span class="nth">${nth(i + 1)}</span>${
 // How many specialists have a name so far
 const filled = () => { const some = Object.values(best).filter(x => x.trim()).length; return some ? `${some} of ${Object.keys(specialists).length} filled in` : ''; };
 function pollForm(now, miss) {
-  if (!session.user) return session.ready ? `<p>Open to all Nordic players, and the top ${n(voteRank)} from global rankings.</p><a class="btn main" href="/api/login" style="margin-top:.75rem">Sign in with osu! to vote</a>${signNote()}` : '';
+  if (!session.user) return session.ready ? `<p>Open to all Nordic players, and the top ${n(voteRank)} from global rankings.</p><a class="btn main" href="/api/login" style="margin-top:.75rem">Sign in with osu! to vote</a>${signNote('', ', rank')}` : '';
   if (now.barred) return `<p>From outside the Nordic countries, only the top ${n(voteRank)} of osu!catch can vote.</p>`;
   const empty = PICKS - now.mine.length; // a short list gets a nudge to fill it up
   if (now.mine.length && !editing) return empty
@@ -1150,7 +1150,7 @@ function drawVoters() {
   if (!voters || voters.failed) { box.innerHTML = `<p class="soft small">${voters ? 'The list of voters didn’t load. Refresh the page to try again.' : 'Loading who has voted…'}</p>`; return; }
   const { year, voters: list } = voters, open = box.querySelector('details')?.open;
   box.innerHTML = !year || !list.length ? ''
-    : `<details${open ? ' open' : ''}><summary>Who has voted for ${year}</summary><p class="soft small">Who they picked is secret, also for admins.</p><ul class="list staff">${list.map(v => `<li><span class="who"><img src="https://a.ppy.sh/${+v.id}" alt="" loading="lazy" width="36" height="36"><span>${userLink(v.id, v.name ?? `osu! player ${v.id}`)}<br><span class="soft small">${homeOf(v.country)}</span></span></span><span class="soft small">${stamp(v.at)}</span></li>`).join('')}</ul></details>`;
+    : `<details${open ? ' open' : ''}><summary>Who has voted for ${year}</summary><p class="soft small">Who they picked is secret, also for admins.</p><ul class="list staff">${list.map(v => `<li><span class="who"><img src="https://a.ppy.sh/${+v.id}" alt="" loading="lazy" width="36" height="36"><span>${userLink(v.id, v.name ?? `osu! player ${v.id}`)}<br><span class="soft small">${homeOf(v.country)}</span></span></span><span class="soft small" style="text-align:right">${v.rank ? `#${n(v.rank)}<br>` : ''}${stamp(v.at)}</span></li>`).join('')}</ul></details>`;
 }
 // A pie of { country, n } where every slice is that country's flag. One without a country is everyone else, in grey
 function flagPie(slices) {

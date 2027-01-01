@@ -9,6 +9,7 @@ import { turso } from './turso.mjs';
 const listen = s => new Promise(r => s.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${s.address().port}`)));
 // osu! knows players 1 to 99 from Norway and 100 to 199 from Germany; anyone else is gone
 let ranks = { 150: 1, 160: 5000, 161: 5001, 162: null, 163: 90000, 165: 5000 }, asked = 0;
+let places = { 1: 70000, 150: 12 }; // global ranks in the answer about many players
 let idle = { 2026: [3], 2027: [3] };
 const osu = createServer((req, res) => {
   if (req.url === '/data/idle.json') return idle ? res.end(JSON.stringify(idle)) : (res.statusCode = 500, res.end()); // the site's own file
@@ -16,7 +17,7 @@ const osu = createServer((req, res) => {
   const one = req.url.match(/users\/(\d+)\/fruits/)?.[1]; // someone's own rank
   if (one) { asked++; if (ranks === null) return res.writeHead(500).end(); return +one in ranks ? res.end(JSON.stringify({ country_code: +one === 163 ? 'NO' : 'DE', statistics: { global_rank: ranks[one] } })) : res.writeHead(404).end(); }
   const ids = new URL(req.url, 'http://x').searchParams.getAll('ids[]').map(Number);
-  res.end(JSON.stringify({ users: ids.filter(id => id < 200).map(id => ({ id, username: `p${id}`, country_code: id === 50 ? 'SJ' : id === 51 ? 'BV' : id < 100 ? 'NO' : 'DE' })) }));
+  res.end(JSON.stringify({ users: ids.filter(id => id < 200).map(id => ({ id, username: `p${id}`, country_code: id === 50 ? 'SJ' : id === 51 ? 'BV' : id < 100 ? 'NO' : 'DE', ...places[id] && { statistics_rulesets: { fruits: { global_rank: places[id] } } } })) }));
 });
 process.env.SESSION_SECRET = 'x'.repeat(32); // user() below signs with it
 const db = turso(), site = createServer(ballot), year = new Date().getUTCFullYear();
@@ -184,7 +185,16 @@ test('admins see who has voted and when, but never for whom', async () => {
   for (const c of ['', user(1), user(300), user(301)]) { const r = await list(c); assert.deepEqual([r.status, r.voters], [403, undefined]); } // nor moderators and organizers
   const r = await list(boss);
   assert.deepEqual(r.voters.map(({ id, name, country }) => [id, name, country]), [[150, 'p150', 'DE'], [1, 'p1', 'NO']]);
-  assert.deepEqual(Object.keys(r.voters[0]).sort(), ['at', 'country', 'id', 'name']);
+  assert.deepEqual(Object.keys(r.voters[0]).sort(), ['at', 'country', 'id', 'name', 'rank']);
+  // the rank is the one from when they first voted, and a list that is taken back starts over
+  const rankOf = async id => (await list(boss)).voters.find(v => v.id === id).rank ?? null;
+  assert.deepEqual([await rankOf(1), await rankOf(150)], [70000, 12]);
+  places = { 1: 80000 }; await vote(1, [2, 3]); await vote(5, [2]);
+  assert.deepEqual([await rankOf(1), await rankOf(5)], [70000, null]); // osu! has none for 5
+  places = { 1: 80000, 5: 9 }; await vote(5, [3]); await vote(1, []); await vote(1, [2]);
+  assert.deepEqual([await rankOf(1), await rankOf(5)], [80000, 9]);
+  await vote(5, []);
+  for (const c of ['', user(7)]) assert.ok(!/80000|"rank"/.test(JSON.stringify(await get(c)))); // for admins only
   await post(boss, { do: 'close', year });
   assert.deepEqual([(await list(boss)).open, (await list(boss)).voters.length], [false, 2]); // also after it closes
 });
