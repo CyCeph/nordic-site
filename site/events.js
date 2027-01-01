@@ -117,7 +117,7 @@ export const tournamentsPast = [
     top: [[...p.kiwi, 'K i u i'], p.mile, p.cameragod] },
 ];
 
-// Bounties on Challenges: the first full combo wins. months of osu!supporter, or usd. since: when it was put up, which its timer counts from. Add won: [osu! id, name, score id, when] when someone gets it
+// Bounties on Challenges: the first full combo wins. months of osu!supporter, or usd. since: when it was put up, which its timer counts from. by: who pays, on a map only when it is someone else than the one below. Add won: [osu! id, name, score id, when] when someone gets it
 export const bounties = {
   by: p.cyceph,
   maps: [

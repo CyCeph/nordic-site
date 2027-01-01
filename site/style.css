@@ -308,6 +308,7 @@ tbody tr.me { background: var(--you); }
 .week .map { flex: none; }
 /* Bounties: how long each has been up, in boxes */
 .list.bounties > li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 6rem; }
+.bounties .piece { display: inline-block; } /* goes to the next line in one piece */
 .up p { color: var(--soft); font-size: .875rem; }
 .boxes { display: flex; gap: 1rem; }
 .boxes span { position: relative; width: 3.25rem; text-align: center; font-size: .75rem; color: var(--action); }
